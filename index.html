@@ -20,6 +20,7 @@
       align-items: center;
       justify-content: center;
     }
+    #signin { scroll-margin-top: 85px; }
     .auth-container { width: 100%; max-width: 400px; padding: 20px; }
     .auth-card {
       background: white; border-radius: 15px; padding: 40px;
@@ -68,7 +69,7 @@
   </style>
 </head>
 <body class="product-site">
-  <nav class="product-nav"><a class="brand" href="#top"><span class="brand-mark">KQ</span> KlimaKoIQ</a><div class="product-links"><a href="#product">Platform</a><a href="#methodology">Methodology</a><a href="#signin">Sign in</a></div><a class="product-cta" href="#signin">Open workspace →</a></nav>
+  <nav class="product-nav"><a class="brand" href="#top"><span class="brand-mark">KQ</span> KlimaKoIQ</a><div class="product-links"><a href="#product">Platform</a><a href="#methodology">Methodology</a><a href="#signin">Sign in</a></div><a class="product-cta" href="#signin">Sign in / Log in</a></nav>
   <main id="top">
   <section class="product-hero"><div class="hero-inner"><div class="hero-copy"><span class="eyebrow">CLIMATE INTELLIGENCE / BUILDING ENGINEERING</span><h1>Weather data.<br>Engineering intelligence.</h1><p>Transform EnergyPlus weather files into reliable climate insights for building design, energy modelling and HVAC engineering.</p><div class="hero-actions"><a class="primary-cta" href="#signin">Start analyzing →</a><a class="secondary-cta" href="#methodology">Our methodology</a></div><div class="hero-proof"><span>Local EPW processing</span><span>SI + Imperial</span><span>Quality-aware calculations</span></div></div>
   <div class="hero-preview" aria-label="Illustrative preview of the climate analysis workspace"><div class="preview-head"><span><i></i> KlimaKoIQ / ANALYSIS</span><span>ILLUSTRATIVE</span></div><div class="preview-title">Climate intelligence dashboard</div><div class="preview-cards"><div>Thermal profile<strong>Temperature</strong></div><div>Solar resource<strong>Radiation</strong></div><div>Weather patterns<strong>Wind</strong></div></div><svg viewBox="0 0 460 150" role="img" aria-label="Illustrative monthly climate trend"><g stroke="#dce5e8" stroke-width="1"><path d="M8 20 H452 M8 55 H452 M8 90 H452 M8 125 H452"/></g><path d="M8 112 C45 111 67 106 105 85 S180 26 225 25 S300 38 340 78 S410 112 452 121 L452 140 H8Z" fill="#d4e9e6"/><path d="M8 112 C45 111 67 106 105 85 S180 26 225 25 S300 38 340 78 S410 112 452 121" fill="none" stroke="#087e78" stroke-width="4"/><path d="M8 125 C60 120 85 99 125 93 S198 60 225 58 S310 79 340 101 S410 132 452 133" fill="none" stroke="#839eae" stroke-width="2" stroke-dasharray="5 5"/></svg><div class="preview-footer">Monthly temperature profile · Actual results depend on your EPW file</div></div></div></section>
@@ -77,7 +78,7 @@
   <section id="signin" class="workspace-entry"><div><span class="eyebrow">ENGINEERING WORKSPACE</span><h2>Bring your climate file.</h2><p>Sign in to analyze weather records. Your EPW data is processed locally in your browser.</p></div><div class="auth-container">
     <div class="auth-card">
       <div class="auth-header">
-        <h1>Open your workspace</h1>
+        <h1>Sign in to KlimaKoIQ</h1>
         <p>Welcome to KlimaKoIQ</p>
       </div>
       
@@ -135,7 +136,7 @@
     if (auth) auth.onAuthStateChanged((user) => {
       if (user) {
         console.log('User authenticated:', user.email);
-        window.location.replace(new URL('./ace.html?v=2.4.1', window.location.href).href);
+        window.location.replace(new URL('./ace.html?v=2.4.2', window.location.href).href);
       }
     });
 
