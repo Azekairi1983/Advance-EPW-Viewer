@@ -100,6 +100,7 @@
           <input type="password" id="password" required>
         </div>
         
+        <label id="newsletter-signup-option" hidden style="display:none;align-items:flex-start;gap:9px;font-size:.85rem;line-height:1.5;margin:12px 0"><input id="newsletter-signup-optin" type="checkbox" style="width:auto;margin:4px 0 0;flex:none"> <span>I would like engineering newsletters and product updates from KlimaKoIQ. Send me an email verification link; I can confirm my subscription after registration. Optional, unsubscribe anytime.</span></label>
         <button type="submit" class="auth-submit" id="authSubmit">Sign In</button>
       </form>
       
@@ -134,13 +135,11 @@
       message.textContent = 'Authentication is unavailable. Check your connection and reload this page. ' + error.message;
     }
     let isSignUp = false;
+    let signupInProgress = false, workspaceEntering = false;
+    function enterWorkspace() { if(workspaceEntering)return; workspaceEntering=true; document.getElementById('login-transition').hidden=false; requestAnimationFrame(()=>window.location.replace(new URL('./ace.html?v=2.8.6',window.location.href).href)); }
 
     if (auth) auth.onAuthStateChanged((user) => {
-      if (user) {
-        console.log('User authenticated:', user.email);
-        document.getElementById('login-transition').hidden=false;
-        requestAnimationFrame(()=>window.location.replace(new URL('./ace.html?v=2.8.6', window.location.href).href));
-      }
+      if (user && !signupInProgress) enterWorkspace();
     });
 
     function switchTab(tab) {
@@ -159,6 +158,10 @@
         signupTab.classList.add('active');
         authSubmit.textContent = 'Sign Up';
       }
+
+      const option = document.getElementById('newsletter-signup-option');
+      option.hidden = !isSignUp; option.style.display = isSignUp ? 'flex' : 'none';
+      if (!isSignUp) document.getElementById('newsletter-signup-optin').checked = false;
       document.getElementById('authMessage').innerHTML = '';
     }
 
@@ -180,7 +183,13 @@
 
       try {
         if (isSignUp) {
-          await auth.createUserWithEmailAndPassword(email, password);
+          signupInProgress = true;
+          const wantsNewsletter = document.getElementById('newsletter-signup-optin').checked;
+          const result = await auth.createUserWithEmailAndPassword(email, password);
+          if (wantsNewsletter && result.user) {
+            try { sessionStorage.setItem('klima-newsletter-intent:'+result.user.uid,'1'); } catch {}
+            try { await Promise.race([result.user.sendEmailVerification(),new Promise(resolve=>setTimeout(resolve,5000))]); } catch {}
+          }
           authMessage.innerHTML = '<div class="auth-message success">Account created successfully!</div>';
         } else {
           await auth.signInWithEmailAndPassword(email, password);
@@ -190,6 +199,8 @@
         authMessage.className = 'auth-message error';
         authMessage.textContent = error.message;
       } finally {
+        signupInProgress = false;
+        if (auth.currentUser) enterWorkspace();
         authSubmit.disabled = false;
         authSubmit.textContent = isSignUp ? 'Sign Up' : 'Sign In';
       }

@@ -1830,7 +1830,8 @@
               <input type="password" id="password" required>
             </div>
             
-            <button type="submit" id="authSubmit">Sign In</button>
+            <label id="newsletter-signup-option" hidden style="display:none;align-items:flex-start;gap:9px;font-size:.85rem;line-height:1.5;margin:12px 0"><input id="newsletter-signup-optin" type="checkbox" style="width:auto;margin:4px 0 0;flex:none"> <span>I would like engineering newsletters and product updates from KlimaKoIQ. Send me an email verification link; I can confirm my subscription after registration. Optional, unsubscribe anytime.</span></label>
+        <button type="submit" id="authSubmit">Sign In</button>
           </form>
           
           <div id="authMessage"></div>
@@ -1856,6 +1857,7 @@
           <span id="userWelcome"></span>
           <button type="button" id="signOutButton" onclick="handleLogout()" class="logout-btn">Sign out / Log out</button>
         </div>
+        <aside id="newsletter-invitation" hidden aria-label="Optional newsletter invitation" style="margin:12px 0;padding:14px;border:1px solid #aacdc8;border-left:4px solid #087e78;border-radius:8px;background:#f3f9f8;color:#183b3a;font-size:.9rem;line-height:1.5"><strong>KlimaKoIQ Engineering Brief</strong><p style="margin:5px 0 10px">Receive illustrated climate case studies, engineering insights and product releases. Optional, free, and you can unsubscribe anytime.</p><div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" data-review style="background:#087e78;color:#fff;border:0;border-radius:5px;padding:8px 12px">Review subscription</button><button type="button" data-dismiss style="border:1px solid #aacdc8;background:transparent;color:#183b3a;border-radius:5px;padding:8px 12px">Not now</button></div></aside>
         <details id="newsletter-preferences" hidden style="margin:10px 0;font-size:.9rem"><summary>Newsletter preferences</summary><p>Optional product updates and engineering newsletters from KlimaKoIQ. You can unsubscribe here or in any newsletter. Your email will be used with Pingram to deliver the updates you request.</p><p role="status" aria-live="polite">Loading preferences…</p><button type="button" data-subscribe disabled>Subscribe</button> <button type="button" data-unsubscribe disabled>Unsubscribe</button> <button type="button" data-verify hidden>Verify my email</button></details>
         <h3 id="weatherFileInfo">Weather File: Not Loaded</h3>
       </div>
@@ -9456,6 +9458,9 @@
       document.getElementById('loginTab').classList.add('active');
       document.getElementById('signupTab').classList.remove('active');
       document.getElementById('authSubmit').textContent = 'Sign In';
+      const option = document.getElementById('newsletter-signup-option');
+      option.hidden = !isSignUp; option.style.display = isSignUp ? 'flex' : 'none';
+      if (!isSignUp) document.getElementById('newsletter-signup-optin').checked = false;
     }
 
     function showSignup() {
@@ -9463,6 +9468,9 @@
       document.getElementById('loginTab').classList.remove('active');
       document.getElementById('signupTab').classList.add('active');
       document.getElementById('authSubmit').textContent = 'Sign Up';
+      const option = document.getElementById('newsletter-signup-option');
+      option.hidden = !isSignUp; option.style.display = isSignUp ? 'flex' : 'none';
+      if (!isSignUp) document.getElementById('newsletter-signup-optin').checked = false;
     }
 
 
@@ -9497,7 +9505,13 @@
 
       try {
         if (isSignUp) {
-          await window.createUserWithEmailAndPassword(window.firebaseAuth, email, password);
+          const wantsNewsletter = document.getElementById('newsletter-signup-optin').checked;
+          const result = await window.createUserWithEmailAndPassword(window.firebaseAuth, email, password);
+          if (wantsNewsletter && result.user) {
+            const preferences = document.getElementById('newsletter-preferences');
+            if (preferences) preferences.open = true;
+            try { await Promise.race([result.user.sendEmailVerification(),new Promise(resolve=>setTimeout(resolve,5000))]); } catch {}
+          }
           authMessage.innerHTML = '<div class="auth-message success">Account created successfully!</div>';
         } else {
           await window.signInWithEmailAndPassword(window.firebaseAuth, email, password);
@@ -9543,6 +9557,6 @@
   <script src="climate-study.js?v=2.8.6"></script>
   <script src="scientific-report.js?v=2.8.6"></script>
   <script>document.getElementById('epw-paste-run').addEventListener('click',()=>{const content=document.getElementById('epw-paste-text').value;if(!content.trim()){document.getElementById('upload-status').textContent='Paste the complete EPW content first.';return;}showLoading();void analyzeWeatherContent(content,'Pasted EPW',++window.klimaUploadId);});</script>
-  <script src="newsletter-preferences.js?v=1"></script>
+  <script src="newsletter-preferences.js?v=2"></script>
 </body>
 </html>
