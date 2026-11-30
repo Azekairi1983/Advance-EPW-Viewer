@@ -505,3 +505,18 @@ test('local multi-model review strictly validates evidence IDs, risk categories 
 test('climate design intent reconciles annual components, coincident peaks and complete mode accounting',()=>{const S=require('./climate-study'),P=require('./scientific-report'),r=analyze(fixture()),b=S.build(r,true),q=b.intent;assert.equal(q.complete,true);assert.equal(q.counts.reduce((a,b)=>a+b,0),8760);assert.equal(q.valid,8760);assert.ok(q.peakRows.length>0);assert.ok(q.chart);assert.match(S.csv(b),/Climate basis of design/);assert.match(P.render(r,'test',true),/Climate-driven design intent/);const missing=S.build(analyze(fixture({missing:true})),true).intent;assert.equal(missing.complete,false);assert.equal(missing.peakRows.length,0);assert.ok(missing.modeRows.every(x=>x[1]===null));});
 
 test('shared reference retrieval supplies climate-relevant reviewed methods to every local model',()=>{const R=require('./local-review');const cold=R.retrieve([{id:'freeze'}]),dry=R.retrieve([{id:'heat-rejection'},{id:'indirect'}]),humid=R.retrieve([{id:'radiant'}]);assert.ok(cold.some(x=>x.id==='freeze'));assert.ok(!cold.some(x=>x.id==='plant'));assert.ok(dry.some(x=>x.id==='plant'));assert.ok(dry.some(x=>x.id==='air'));assert.ok(humid.some(x=>x.id==='moisture'));for(const a of [cold,dry,humid]){assert.ok(a.some(x=>x.id==='weather'));assert.ok(a.every(x=>x.source&&x.method));}});
+
+test('shared outdoor-air component kernel and reference duration accounting are dimensionally consistent',()=>{
+ const E=require('./engine'),S=require('./climate-study'),P=require('./scientific-report'),p=E.DEFAULT_LIMITS;
+ const x={t:35,w:E.humidityRatio(35,30,101325),p:101325},z=E.outdoorAirComponents(x,p);
+ assert.ok(Math.abs(z.cooling-(35-p.indoorCoolC)*(1.006+1.86*x.w/1000))<1e-12);
+ assert.equal(z.combinedCooling,z.cooling+z.latent);
+ assert.equal(E.outdoorAirComponents({...x,w:null},p),null);
+ assert.equal(E.outdoorAirComponents(x,{...p,indoorHeatC:30,indoorCoolC:20}),null);
+ const r=analyze(fixture()),b=S.build(r,true),q=b.intent,ops=E.operationsStudy(r.exposure.samples);
+ for(const [j,k] of ['sensibleHeat','sensibleCool','latent'].entries())assert.equal(q.annual[j],ops.annual[k]);
+ for(const x of q.bins){assert.equal(x.hours.reduce((a,b)=>a+b,0),q.hours);const expected=x.label==='Sensible heating'?q.annual[0]:q.annual[1]+q.annual[2];assert.ok(Math.abs(x.energy.reduce((a,b)=>a+b,0)-expected)<1e-6);}
+ assert.ok(q.standards.length>=10);assert.ok(q.standards.every(x=>x[5].startsWith('Not evaluated')));assert.ok(q.standards.some(x=>x[0]==='recovery'&&x[2].includes('6.5.6.1')));
+ assert.match(P.render(r,'test',true),/ASHRAE 90.1-2022 design-development checklist/);assert.match(S.csv(b),/Observed peak fraction/);
+ const bad=S.build(analyze(fixture({missing:true})),true).intent;assert.equal(bad.bins.length,0);assert.ok(bad.standards.every(x=>x[5].startsWith('Not evaluated')));
+});
