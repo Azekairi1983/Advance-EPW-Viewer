@@ -253,13 +253,13 @@ function advancedScience(r,ops,sys,si,airflow){
    let u=[1,.31,.71];for(let j=0;j<30;j++){const v=C.map(row=>dot(row,u)),norm=Math.hypot(...v);if(!norm)break;u=v.map(x=>x/norm);}
    const eig=dot(u,C.map(row=>dot(row,u)));components.push(['PC1',raw.length,+(100*eig/3).toFixed(1),...u.map(x=>+x.toFixed(3))]);
    // Compare 2–4 clusters using sampled silhouette, with deterministic initialization and minimum group support.
-   const distance=(a,b)=>a.reduce((sum,v,i)=>sum+(v-b[i])**2,0),n=z.length,sub=Array.from({length:Math.min(240,n)},(_,i)=>Math.floor(i*n/Math.min(240,n)));
+   const distance=(a,b)=>(a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2,n=z.length,sub=Array.from({length:Math.min(240,n)},(_,i)=>Math.floor(i*n/Math.min(240,n)));
    let selected=null;
    for(let k=2;k<=4;k++){
     let best=null;
     for(const seed of [0,Math.floor(n/3),Math.floor(2*n/3)]){
      let centers=[z[seed].slice()],assign=[];
-     while(centers.length<k){let far=0,fd=-1;for(let j=0;j<n;j++){const v=Math.min(...centers.map(c=>distance(z[j],c)));if(v>fd){far=j;fd=v;}}centers.push(z[far].slice());}
+     while(centers.length<k){let far=0,fd=-1;for(let j=0;j<n;j++){let v=Infinity;for(const center of centers)v=Math.min(v,distance(z[j],center));if(v>fd){far=j;fd=v;}}centers.push(z[far].slice());}
      const nearest=x=>{let a=0,b=Infinity;for(let h=0;h<k;h++){const v=distance(x,centers[h]);if(v<b){a=h;b=v;}}return a;};
      for(let iter=0;iter<24;iter++){const sums=Array.from({length:k},()=>[0,0,0]),counts=Array(k).fill(0);let changed=false;for(let j=0;j<n;j++){const h=nearest(z[j]);if(assign[j]!==h)changed=true;assign[j]=h;counts[h]++;for(let i=0;i<3;i++)sums[h][i]+=z[j][i];}centers=centers.map((v,h)=>counts[h]?sums[h].map(x=>x/counts[h]):v);if(!changed)break;}
      assign=z.map(nearest);const counts=Array(k).fill(0);let loss=0;assign.forEach((h,j)=>{counts[h]++;loss+=distance(z[j],centers[h]);});if(counts.some(v=>v<Math.max(12,.03*n)))continue;if(!best||loss<best.loss)best={assign,counts,loss};
