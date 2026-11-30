@@ -6,7 +6,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>KlimaKoIQ | Engineering workspace</title>
-  <link rel="stylesheet" href="professional.css?v=2.5.0">
+  <link rel="stylesheet" href="professional.css?v=2.6.1">
   
   <!-- Firebase SDK -->
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
@@ -1792,10 +1792,11 @@
     #authOverlay #authSubmit:hover{background:#124b43}
     #authOverlay .auth-card { padding: clamp(20px, 5vw, 40px); }
     @media (max-height: 620px) { #authOverlay { align-items: flex-start; } }
-      .canonical-study [hidden]{display:none!important}
-    .canonical-study #climate > :not(#verified-summary):not(.climate-zone-card){display:none!important}
-    .canonical-study #advanced > :not(#verified-detail):not(#kq-methodology){display:none!important}
-    .canonical-study.limited-data #advanced > #kq-methodology{display:block!important}
+      .kq-decision{border:1px solid #d5e2df;border-left:4px solid #176b64;border-radius:6px;padding:16px 20px;margin:13px 0;background:#fff}.kq-decision small{color:#176b64;font-weight:700;font-size:12px}.kq-decision h3{font-size:18px;color:#173d43;margin:7px 0}.kq-decision p{font-size:14px;margin:6px 0;line-height:1.45}.canonical-study #verified-detail details{border:1px solid #d5e2df;border-radius:7px;padding:14px;margin:16px 0}.canonical-study #verified-detail label{display:inline-flex;gap:8px;align-items:center;margin:8px;flex-wrap:wrap}.canonical-study #verified-detail input[type=number]{width:110px;padding:8px;border:1px solid #aac2ba;border-radius:5px}
+    .canonical-study [hidden]{display:none!important}
+    .canonical-study #climate > :not(#verified-summary){display:none!important}
+    .canonical-study #advanced > :not(#verified-detail){display:none!important}
+    .canonical-study #kq-methodology{display:none!important}
     .kq-method-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px;margin:15px 0}.kq-method-grid article{border-top:2px solid #176b64;padding:16px;background:#f5f9f7}.kq-method-grid small{color:#176b64;font-weight:700;letter-spacing:.06em}.kq-method-grid h5{font-size:16px;margin:8px 0;color:#183b3a}.kq-method-grid p,.analysis-note{font-size:13px;line-height:1.6;color:#48635f}.analysis-note{padding:12px 16px;border-left:3px solid #176b64;background:#f3f8f6;margin:12px 0}.canonical-study .daylighting-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:20px}.canonical-study .daylighting-grid>div{width:100%;min-width:0}.canonical-study #solar-polar-chart,.canonical-study #sunpath-3d-chart{height:500px!important;min-height:500px!important}
   </style>
 </head>
@@ -1845,7 +1846,7 @@
             KQ
           </div>
           <div>
-            <h2 style="margin: 0; color: #2c3e50;">KlimaKoIQ <span style="font-size:.65em;color:#087a82">2.5.0</span></h2>
+            <h2 style="margin: 0; color: #2c3e50;">KlimaKoIQ <span style="font-size:.65em;color:#087a82">2.6.1</span></h2>
             <p style="margin:5px 0 0;color:#495057;font-size:.9rem;font-weight:500">Climate intelligence · Engineering analytics · Fast dashboard</p>
           </div>
         </div>
@@ -2359,7 +2360,7 @@
           </select>
         </div>
       </div>
-      <div class="controls-group"><label for="heatmapRange">Color scale</label><select id="heatmapRange" onchange="updateHeatMaps()"><option value="robust">2nd–98th percentile</option><option value="full">Full observed range</option></select></div>
+      <div class="controls-group"><label for="heatmapView">Temperature view</label><select id="heatmapView" onchange="updateHeatMaps()"><option value="hourly">Annual hourly calendar</option><option value="monthly">Monthly × hour mean (SVG)</option></select><label for="heatmapRange">Color scale</label><select id="heatmapRange" onchange="updateHeatMaps()"><option value="robust">2nd–98th percentile</option><option value="full">Full observed range</option></select></div>
       <p id="heatmapEvidence" class="analysis-note"></p>
       <div id="heatmap-container">
         <div id="heatmap-chart" style="width:100%;height:600px;"></div>
@@ -2513,6 +2514,7 @@
         fromUnits = currentUnits === 'SI' ? 'Imperial' : 'SI';
       }
       
+      if (!Number.isFinite(value)) return null;
       if (currentUnits === fromUnits) return value;
       
       const conversions = unitConversions[parameterType];
@@ -2532,6 +2534,7 @@
 
     // Format value with appropriate units
     function formatValueWithUnits(value, parameterType, precision = 1, isRange = false) {
+      if (!Number.isFinite(value)) return 'Not available';
       const labels = unitLabels[currentUnits];
       const unit = labels[parameterType] || '';
       
@@ -2687,7 +2690,7 @@
       // Update the visible analysis; other tabs refresh when selected.
       if (weatherData) {
         updateAllDisplays();
-      } else if(window.currentQualityResult) { renderLegacyTab(document.querySelector('.tabs .tab.active')?.dataset.tab); }
+      } else if(window.currentQualityResult) { if(window.currentStudyResult)renderUnifiedStudy(window.currentStudyResult);renderLegacyTab(document.querySelector('.tabs .tab.active')?.dataset.tab); }
       
       console.log('=== UNIT CONVERSION COMPLETE ===');
     }
@@ -2926,7 +2929,7 @@
           const app=document.getElementById('mainApp');
           app.classList.add('analysis-loading','limited-data');
           weatherData=null;globalClimateData=null;
-          window.currentQualityResult=null;
+          window.currentQualityResult=null;window.currentStudyResult=null;window.currentStudy=null;
           window.currentEpwSource=content;window.legacyUnavailable='Preparing engineering tools…';
           for(const id of ['parameterSelect','downloadSelectedCSV','downloadAllCSV','downloadBinCSV','downloadPDFReport']) document.getElementById(id).disabled=true;
           const summary=await renderVerifiedSummary(content,request);
@@ -3067,8 +3070,7 @@
 
     function updateAllDisplays() {
       if(!weatherData)return;
-      updateClimateAnalysis();
-      updateAdvancedMetrics();
+      if(window.currentStudyResult)renderUnifiedStudy(window.currentStudyResult);else{updateClimateAnalysis();updateAdvancedMetrics();}
       renderLegacyTab(document.querySelector('.tabs .tab.active')?.dataset.tab||'timeseries');
     }
 
@@ -3080,8 +3082,8 @@
         return;
       }
       if(!weatherData)return;
-      if(tabName==='climate'){updateClimateAnalysis();return;}
-      if(tabName==='advanced'){updateAdvancedMetrics();return;}
+      if(tabName==='climate'){if(!window.currentStudyResult)updateClimateAnalysis();return;}
+      if(tabName==='advanced'){if(!window.currentStudyResult)updateAdvancedMetrics();return;}
       if(typeof Chart==='undefined'||typeof Plotly==='undefined')return;
       switch(tabName){case 'timeseries':updateTimeSeriesChart();break;case 'histogram':updateHistogram();break;case 'psychro':updatePsychrometricChart();break;case 'hdd-cdd':updateHDDCDD();break;case 'water':updateCondensateAnalysis();break;}
     }
@@ -5121,7 +5123,8 @@
     }
 
     function downloadAllCSV() {
-      if (!weatherData){if(window.currentEpwSource){const {data}=KlimaEngine.parse(window.currentEpwSource),columns=Object.keys(data[0]);const csv=[columns.join(','),...data.map(row=>columns.map(key=>row[key]===null?'':row[key]).join(','))].join('\n');downloadCSVFile(csv,'quality_checked_hourly_SI.csv');}return;}
+      if(window.currentEpwSource&&window.currentQualityResult){const {data}=KlimaEngine.parse(window.currentEpwSource),columns=Object.keys(data[0]),si=currentUnits==='SI';const label=key=>{const kind=KlimaStudy.fieldKinds[key];return kind?key+' ('+KlimaStudy.transform(kind,si)[2]+')':key;};const csv=[columns.map(label).join(','),...data.map(row=>columns.map(key=>{const v=row[key],kind=KlimaStudy.fieldKinds[key];return v===null?'':kind?KlimaStudy.cv(v,kind,si):v;}).join(','))].join('\n');downloadCSVFile(csv,'all_parameters_'+currentUnits+'.csv');return;}
+      if(!weatherData)return;
       
       let csv = 'DateTime';
       
@@ -5418,7 +5421,7 @@
     function downloadPDFReport() {
       try {
         if (!window.currentQualityResult) throw new Error('Load and validate an EPW file first.');
-        window.KlimaScientificReport.open(window.currentQualityResult, window.currentEpwFilename);
+        window.KlimaScientificReport.open(window.currentQualityResult, window.currentEpwFilename, currentUnits==='SI', window.currentStudyLimits||{});
       } catch (error) {
         alert('Unable to generate climate report: ' + error.message);
       }
@@ -9518,7 +9521,7 @@
         await window.firebaseAuth.signOut();
         currentUser = null;
         showAuthOverlay();
-        window.location.replace(new URL('./index.html?v=2.5.0#signin', window.location.href).href);
+        window.location.replace(new URL('./index.html?v=2.6.1#signin', window.location.href).href);
       } catch (error) {
         console.error('Logout error:', error);
         alert('Sign-out did not complete: ' + error.message);
@@ -9534,10 +9537,11 @@
       }
     });
   </script>
-  <script src="engine.js?v=2.5.0"></script>
-  <script src="epw-upload.js?v=2.5.0"></script>
-  <script src="dashboard.js?v=2.5.0"></script>
-  <script src="scientific-report.js?v=2.5.0"></script>
+  <script src="engine.js?v=2.6.1"></script>
+  <script src="epw-upload.js?v=2.6.1"></script>
+  <script src="dashboard.js?v=2.6.1"></script>
+  <script src="climate-study.js?v=2.6.1"></script>
+  <script src="scientific-report.js?v=2.6.1"></script>
   <script>document.getElementById('epw-paste-run').addEventListener('click',()=>{const content=document.getElementById('epw-paste-text').value;if(!content.trim()){document.getElementById('upload-status').textContent='Paste the complete EPW content first.';return;}showLoading();void analyzeWeatherContent(content,'Pasted EPW',++window.klimaUploadId);});</script>
 </body>
 </html>

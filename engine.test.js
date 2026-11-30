@@ -37,13 +37,13 @@ test('scientific report is built from validated EPW evidence for normal, leap an
  for(const options of [{},{leap:true},{missing:true}]){
    const result=analyze(fixture(options)),html=report.render(result,'<test.epw>');
    assert.match(html,/&lt;test\.epw&gt;/);
-   assert.match(html,/Engineering decision and verification matrix/);
-   assert.match(html,/Moist-air enthalpy/);
-   assert.match(html,/Natural ventilation opportunity/);
+   assert.match(html,/Design priorities/);
+   assert.match(html,/Coincident weather and control opportunities/);
+   assert.match(html,/Economizer candidate exposure/);
    assert.doesNotMatch(html,/\bNaN\b|\bundefined\b/);
    assert.equal((html.match(/<section>/g)||[]).length,(html.match(/<\/section>/g)||[]).length);
    assert.equal(result.supplemental.enthalpy.n,options.missing?8759:result.annual.hours);
-   if(options.missing){assert.equal(result.annual.hddC,null);assert.match(html,/Sensitivity withheld/);}
+   if(options.missing){assert.equal(result.annual.hddC,null);assert.match(html,/Not available/);}
  }
 });
 test('optional missing EPW weather values are withheld independently',()=>{
@@ -58,7 +58,7 @@ test('workspace retains PDF and CSV exports and waits for sign-out before relati
  assert.doesNotMatch(html,/id="downloadReport"|getElementById\('downloadReport'\)/);
  assert.match(html,/id="downloadPDFReport"/);assert.match(html,/id="downloadAllCSV"/);
  assert.match(html,/KlimaScientificReport\.open\(window\.currentQualityResult/);
- assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.5\.0#signin'/);
+ assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.6\.1#signin'/);
 });
 
 test('EPW reads are attempted even with zero browser size and distinguish invalid content',async()=>{const read=require('./epw-upload');const source=fixture();assert.equal(await read({name:'weather.epw',size:0,text:async()=>source},null),source);await assert.rejects(read({name:'empty.epw',size:0,text:async()=>''},null),/No usable EPW text/);await assert.rejects(read({name:'invalid.epw',size:10,text:async()=>'<html>'},null),/LOCATION header/);});
@@ -89,4 +89,64 @@ test('startup screen waits for authentication and DOM readiness',()=>{
  }
  assert.equal((html.match(/class="tab(?: active)?" data-tab="/g)||[]).length,10);
  assert.doesNotMatch(html,/id="downloadReport"/);
+});
+
+test('unit-aware shared study and Wainwright reference conversions',()=>{
+ const E=require('./engine'),S=require('./climate-study'),P=require('./scientific-report');
+ const r=analyze(fixture()),si=S.build(r,true),ip=S.build(r,false),metric=(b,id)=>b.rows.find(m=>m.id===id);
+ assert.ok(Math.abs(S.cv(12.921,'delta',false)-23.2578)<1e-8);
+ assert.ok(Math.abs(S.cv(5521,'degreeDay',false)-9937.8)<1e-8);
+ assert.ok(Math.abs(S.cv(59,'degreeDay',false)-106.2)<1e-8);
+ assert.equal(E.zones(5400,800,5521).ashrae,'7');
+ assert.equal(E.zones(5400,800,5521).necb,'7A');
+ assert.equal(E.zones(4770,800,4881).ashrae,'6');
+ const rh=S.regression({slope:-.7477,intercept:70,rmse:16.607},'temperature','percent',false);
+ assert.ok(Math.abs(rh.slope+.4153888889)<1e-8);assert.ok(Math.abs(rh.intercept-83.29244444)<1e-6);
+ assert.ok(Math.abs(metric(ip,'hdd').value-metric(si,'hdd').value*1.8)<1e-8);
+ const pdf=P.render(r,'synthetic.epw',false),csv=S.csv(ip);
+ assert.ok(pdf.includes(metric(ip,'hdd').display));assert.ok(csv.includes(String(metric(ip,'hdd').value)));
+ assert.ok(pdf.includes('Mean dry bulb by month'));assert.equal(si.monthlyHeat.length,24);assert.equal(si.monthlyHeat[0].length,12);
+ assert.ok(S.heatSVG(si).startsWith('<svg'));assert.ok(!pdf.includes('NaN'));
+ const incomplete=S.build(analyze(fixture({missing:true})),false);assert.equal(metric(incomplete,'hdd').display,'Not available');
+ assert.equal(r.intelligence.comfort.mild+r.intelligence.comfort.hot+r.intelligence.comfort.cold+r.intelligence.comfort.other+r.intelligence.comfort.missing,r.annual.hours);
+});
+
+test('weather-normalized outdoor air, recovery and plant temperature opportunities',()=>{
+ const E=require('./engine'),S=require('./climate-study'),P=require('./scientific-report');
+ const r=analyze(fixture()),o=E.operationsStudy(r.exposure.samples),study=S.build(r,true);
+ assert.equal(o.n,8760);
+ assert.ok(o.annual.sensibleHeat>0);
+ assert.equal(o.annual.sensibleCool,0);
+ assert.ok(Math.abs(o.annual.recovery-o.annual.sensibleHeat*.7)<1e-6);
+ assert.equal(E.operationsStudy(r.exposure.samples,{heatRecoveryEfficiency:0}).annual.recovery,0);
+ assert.equal(o.towerFull.hours+o.towerPartial.hours+o.towerNone.hours,o.towerFull.n);
+ assert.equal(r.solarOptions.length,6);
+ assert.ok(Math.abs(r.solarOptions[0].total-r.annual.solarKWhM2)<1e-7);
+ assert.equal(r.persistence.lags.length,7);
+ const row=study.rows.find(x=>x.id==='oaHeat');
+ assert.ok(P.render(r,'test.epw').includes(row.display));
+ assert.ok(S.csv(study).includes('oaHeat'));
+ assert.equal(E.operationsStudy(analyze(fixture({missing:true})).exposure.samples).annual,null);
+ const cold=fixture().split('\n').map((line,i)=>{if(i<8)return line;const r=line.split(',');r[6]='-20';r[7]='-25';return r.join(',');}).join('\n');
+ const c=analyze(cold),co=E.operationsStudy(c.exposure.samples);
+ assert.equal(co.backupRun.max,8760);
+ assert.equal(co.towerFull.n,0);
+ assert.equal(c.persistence.freezeTransition.p,100);
+ assert.equal(c.persistence.cold.complete,0);
+});
+
+test('predesign envelope, water and five-discipline report agreement',()=>{
+ const E=require('./engine'),S=require('./climate-study'),P=require('./scientific-report');
+ const source=fixture().split('\n').map((line,i)=>{if(i<8)return line;const v=line.split(',');v[6]='-20';v[7]='-25';return v.join(',');}).join('\n');
+ const r=analyze(source),b=S.build(r,true),ip=S.build(r,false),poor=S.build(r,true,{windowU:2.5}),metric=(s,id)=>s.rows.find(x=>x.id===id);
+ assert.ok(Math.abs(metric(b,'wallHeat').value-.3*41*8760/1000)<1e-6);
+ assert.equal(metric(b,'windowCond').value,0);
+ assert.equal(metric(poor,'windowCond').value,8760);
+ assert.equal(metric(b,'freezeIndex').value,7300);
+ assert.ok(Math.abs(metric(b,'roofYield').value-19.2)<1e-8);
+ assert.ok(Math.abs(metric(ip,'wallHeat').value-metric(b,'wallHeat').value*.316998)<1e-6);
+ assert.equal(b.disciplines.length,5);assert.equal(b.façade.length,4);
+ const pdf=P.render(r,'synthetic.epw'),csv=S.csv(b);
+ for(const d of b.disciplines){assert.ok(pdf.includes(d.title));assert.ok(csv.includes(d.title));}
+ assert.equal(metric(S.build(analyze(fixture({missing:true})),true),'wallHeat').value,null);
 });
