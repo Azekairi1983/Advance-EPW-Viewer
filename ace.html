@@ -3092,15 +3092,16 @@
     function renderLegacyTab(tabName){
       if(window.currentQualityResult&&['heatmaps','windrose','daylighting'].includes(tabName)){
         const summary=window.currentQualityResult;
-        if(typeof Plotly!=='undefined')renderCanonicalTab(tabName,summary,currentUnits==='SI');
-        else loadPlotly().then(()=>{if(window.currentQualityResult===summary&&document.querySelector('.tabs .tab.active')?.dataset.tab===tabName)renderCanonicalTab(tabName,summary,currentUnits==='SI');}).catch(error=>{document.getElementById('upload-status').textContent='Chart library unavailable: '+error.message;});
+        if(typeof Plotly!=='undefined'){document.getElementById(tabName)?.classList.remove('kq-fallback-active');document.getElementById(tabName)?.querySelector('.kq-fallback')?.remove();renderCanonicalTab(tabName,summary,currentUnits==='SI');}
+        else loadPlotly().then(()=>{if(window.currentQualityResult===summary&&document.querySelector('.tabs .tab.active')?.dataset.tab===tabName){document.getElementById(tabName)?.classList.remove('kq-fallback-active');document.getElementById(tabName)?.querySelector('.kq-fallback')?.remove();renderCanonicalTab(tabName,summary,currentUnits==='SI');}}).catch(error=>{document.getElementById('upload-status').textContent='Interactive chart library unavailable; vector chart fallback is available.';if(window.currentQualityResult===summary)renderQualityFallback(tabName,summary,currentUnits==='SI');});
         return;
       }
       if(window.currentQualityResult&&!weatherData&&typeof renderQualityFallback==='function'&&renderQualityFallback(tabName,window.currentQualityResult,currentUnits==='SI'))return;
       if(!weatherData)return;
       if(tabName==='climate'){if(!window.currentStudyResult)updateClimateAnalysis();return;}
       if(tabName==='advanced'){if(!window.currentStudyResult)updateAdvancedMetrics();return;}
-      if(typeof Chart==='undefined'||typeof Plotly==='undefined')return;
+      if(typeof Chart==='undefined'||typeof Plotly==='undefined'){if(window.currentQualityResult)renderQualityFallback(tabName,window.currentQualityResult,currentUnits==='SI');return;}
+      document.getElementById(tabName)?.classList.remove('kq-fallback-active');document.getElementById(tabName)?.querySelector('.kq-fallback')?.remove();
       switch(tabName){case 'timeseries':updateTimeSeriesChart();break;case 'histogram':updateHistogram();break;case 'psychro':updatePsychrometricChart();break;case 'hdd-cdd':updateHDDCDD();break;case 'water':updateCondensateAnalysis();break;}
     }
 
