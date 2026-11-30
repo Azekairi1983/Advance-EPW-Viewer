@@ -158,7 +158,7 @@ test('shared visual atlas, structural screening and normalized economics',()=>{
   assert.ok(b.visuals.length>=8&&b.visuals.length<=14);assert.ok(b.visuals.every(v=>v.series.some(s=>s.values.some(Number.isFinite))));assert.equal(b.disciplines.length,7);assert.equal(b.matrices.length,4);assert.equal(b.matrices[0].counts.flat().reduce((a,b)=>a+b,0),r.annual.temperatureSamples);
   assert.ok(b.visuals.every(v=>v.series.every(s=>s.values.length===v.labels.length)));
   assert.equal(S.seasonalWind(r).length,5);assert.ok(metric(b,'windPressureMax').value>=0);
-  if(!opts.missing){assert.ok(Math.abs(metric(ip,'cost0').value-metric(b,'cost0').value*2*.09290304)<1e-6);assert.ok(Math.abs(metric(ip,'cost1').value-metric(ip,'cost0').value/4)<1e-6);}
+  if(!opts.missing){assert.ok(Math.abs(metric(ip,'cost0').value-metric(b,'cost0').value*2*.09290304)<1e-6);assert.ok(Math.abs(metric(ip,'cost1').value-metric(ip,'cost0').value*2.5/4)<1e-6);}
   else assert.equal(metric(b,'cost0').value,null);
   const report=P.render(r,'test.epw'),csv=S.csv(b);
   assert.match(report,/Outdoor psychrometric distribution/);assert.match(report,/Normalized outdoor-air heating and cooling/);assert.match(report,/Structural and civil engineering/);
@@ -217,9 +217,9 @@ test('adaptive global rules gate findings and share evidence with reports',()=>{
  ['continental',53,m=>m>=5&&m<=9?23:-20,m=>m>=5&&m<=9?12:-24,()=>0,'heating','freeze'],
  ['polar',78,()=>-12,()=>-17,()=>0,'heating','freeze'],
  ['marine',49,()=>12,()=>11,()=>0,'heating','damp',true],
- ['tropical',2,()=>32,()=>25,()=>.2,'cooling','latent'],
- ['monsoon',12,()=>30,()=>24,m=>m===1?0:.3,'cooling','latent'],
- ['humid subtropical',30,m=>m>=4&&m<=10?32:16,()=>22,()=>.1,'cooling','latent'],
+ ['tropical',2,()=>32,()=>25,()=>.2,'latent','latent'],
+ ['monsoon',12,()=>30,()=>24,m=>m===1?0:.3,'latent','latent'],
+ ['humid subtropical',30,m=>m>=4&&m<=10?32:16,()=>22,()=>.1,'latent','latent'],
  ['hot dry',24,()=>39,()=>8,()=>0,'cooling','dry-heat'],
  ['high altitude',-16,()=>10,()=>3,()=>0,'heating','altitude',false,false,2500],
  ['southern',-40,m=>[12,1,2].includes(m)?30:10,()=>7,()=>0,'heating','heating'],
@@ -269,7 +269,7 @@ test('complete coverage does not generate false quality priority; both seasons r
  assert.ok(!b.findings.some(x=>x.id==='quality'));assert.ok(env.wall.heat>0&&env.wall.cool>0);
  assert.ok(Math.abs(b.rows.find(x=>x.id==='cost1').value-.2*(env.wall.heat/2+env.wall.cool/4))<1e-8);
  assert.ok(Math.abs(b.rows.find(x=>x.id==='oaRecovery').value-(ops.annual.sensibleHeat+ops.annual.sensibleCool)*ops.limits.heatRecoveryEfficiency)<1e-8);
- assert.match(b.interpretations.cost,/CAD/);assert.match(b.interpretations.recovery,/heating/);assert.match(b.interpretations.recovery,/cooling/);
+ assert.match(b.interpretations.cost,/CAD/);assert.match(b.interpretations.recovery,/sensible-only/);assert.match(b.interpretations.recovery,/latent transfer/);
 });
 test('snow anomaly quarantined across outputs; published tropical classification requires precipitation',()=>{
  const S=require('./climate-study'),P=require('./scientific-report'),lines=fixture().split('\n');
@@ -310,3 +310,5 @@ test('readable profile labels, source names and rounded condensate presentation'
  assert.ok(b.coilView.monthlyDisplay.every(x=>typeof x[1]==='string'));
  assert.ok(b.rows.find(x=>x.id==='oaHeat').unit.includes('at 1 lb/s'));
 });
+
+test('latent-led tropical screening separates sensible loads and raises hazard, fan, drainage and peak-wind actions',()=>{const S=require('./climate-study'),lines=fixture().split('\n');lines[0]='LOCATION,Test,NCR,PHL,TMY,123,14,121,8,20';for(let i=8;i<lines.length;i++){const x=lines[i].split(',');x[6]=30;x[7]=25;x[8]=75;x[33]=0;x[21]=i===100?30:3;lines[i]=x.join(',');}const r=analyze(lines.join('\n')),b=S.build(r,true),m=id=>b.rows.find(x=>x.id===id);assert.equal(b.climate.dominant,'latent');assert.equal(b.findings[0].id,'latent');assert.ok(!b.findings.find(x=>x.id==='cooling').evidence.includes('latent'));assert.ok(b.findings.some(x=>x.id==='hazards'));assert.ok(b.findings.some(x=>x.id==='fans'));assert.ok(b.findings.some(x=>x.id==='condensate'));assert.ok(b.findings.some(x=>x.id==='wind-peak'));assert.equal(m('windPressureMax').value,null);assert.equal(b.noHeating,true);assert.equal(m('oaHeat'),undefined);assert.equal(b.currency,'PHP');assert.ok(Math.abs(m('oaLatentRecovery').value-b.climate.loads.l*.6)<1e-6);assert.ok(Math.abs(m('oaTotalRecovery').value-m('oaRecovery').value-m('oaLatentRecovery').value)<1e-6);assert.ok(!b.interpretations.cost.includes('Heating COP'));});
