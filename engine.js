@@ -364,6 +364,15 @@
     let condensate=0,moistN=0;for(const r of a){if(![r.w,r.p].every(finite))continue;const wc=humidityRatio(p.indoorCoolC,p.indoorRH,r.p);if(!finite(wc))continue;moistN++;condensate+=Math.max(0,r.w-wc)*3.6;}
     return {wall:surface(p.envelopeU),window:surface(p.windowU),n,condensate:moistN===a.length?condensate:null,moistN,roofYield:finite(data.rain)?data.rain*p.roofCollectionEfficiency:null};
   }
+function fullFieldAudit(rows){
+ const N=rows.length, keys=[...Object.keys(fields),...Object.keys(supplementaryFields)];
+ return keys.map(key=>{
+  const v=values(rows,key).sort((a,b)=>a-b),n=v.length,constant=n>0&&v[0]===v.at(-1),monthly=Array.from({length:12},(_,i)=>rows.filter(r=>r.month===i+1&&Number.isFinite(r[key])).length);
+  if(key==='windDirection'){const moving=rows.filter(r=>Number.isFinite(r.windDirection)&&Number.isFinite(r.windSpeed)&&r.windSpeed>=.5),x=mean(moving.map(r=>Math.cos(r.windDirection*Math.PI/180))),y=mean(moving.map(r=>Math.sin(r.windDirection*Math.PI/180))),R=moving.length?Math.hypot(x,y):null;return {key,n,missing:N-n,constant,monthly,circular:true,mean:R>1e-6?(Math.atan2(y,x)*180/Math.PI+360)%360:null,resultant:R,movingN:moving.length};}
+  const med=quantile(v,.5),mad=n?quantile(v.map(x=>Math.abs(x-med)).sort((a,b)=>a-b),.5):null,iqr=n?quantile(v,.75)-quantile(v,.25):null,high=mad>0?v.filter(x=>Math.abs(x-med)/(1.4826*mad)>4.5).length:null,cor=key==='dryBulbTemp'?{r:null,n}:pairedStatistics(rows.map(r=>[r.dryBulbTemp,r[key]]));
+  return {key,n,missing:N-n,constant,monthly,mean:mean(v),median:med,p05:quantile(v,.05),p95:quantile(v,.95),mad,iqr,robustFlags:high,temperatureR:cor.r,pairedN:cor.n};
+ });
+}
   function analyze(content) {
     const {location,data,missing,quality,designHeader,comments} = parse(content);
     const fieldLabel={visibility:'Visibility',daysSinceSnow:'Days since last snowfall',dewPointTemp:'Dew point',relativeHumidity:'Relative humidity'};const warnings=quality.flags.map(q=>(fieldLabel[q.key]||q.key)+': '+q.reason);
@@ -373,7 +382,7 @@
     if(dewAboveDry)warnings.push(`${dewAboveDry} hours have dew point more than 0.5°C above dry bulb; inspect source observations.`);
     if(data.every(r=>r.liquidPrecipitationDepth===0))warnings.push('All precipitation depths are recorded as zero; this may indicate unavailable precipitation observations, not a dry climate.');
     const intelligence=climateIntelligence(data),supplemental=supplementalStudy(data);for(const flag of quality.flags){const c=quality.constantFields.find(x=>x.key===flag.key);if(c&&supplemental.fields[c.key]&&/placeholder/i.test(flag.reason||flag.message||JSON.stringify(flag))){Object.assign(supplemental.fields[c.key],{suspectedPlaceholder:true,rawValue:c.value,rawN:c.n});}}for(const [k,v] of Object.entries(supplemental.fields))if(v.suspectedPlaceholder&&!quality.flags.some(q=>q.key===k))warnings.push((fieldLabel[k]||k)+': constant '+v.rawValue+' in '+v.rawN+' records; suspected placeholder. Verify provider source data.');
-    return { version: '1.9.0', location, missing, quality, designHeader, comments, warnings, annual: summarize(data), monthly: Array.from({length:12},(_,i)=>({month:i+1,...summarize(data.filter(r=>r.month===i+1))})), charts:chartData(data), intelligence, solarGeometry:solarGeometry(data,location),statistics:weatherStatistics(data),coincident:coincidentConditions(data), supplemental, persistence:persistenceStudy(data), predesign:predesignStudy(data,location), solarOptions:solarOptions(data,location), exposure:exposureStudy(data,intelligence.dailyMeans) };
+    return { version: '1.9.0', location, missing, quality, designHeader, comments, warnings, annual: summarize(data), monthly: Array.from({length:12},(_,i)=>({month:i+1,...summarize(data.filter(r=>r.month===i+1))})), charts:chartData(data), intelligence, solarGeometry:solarGeometry(data,location),statistics:weatherStatistics(data),fieldAudit:fullFieldAudit(data),coincident:coincidentConditions(data), supplemental, persistence:persistenceStudy(data), predesign:predesignStudy(data,location), solarOptions:solarOptions(data,location), exposure:exposureStudy(data,intelligence.dailyMeans) };
   }
   function humidityRatio(tempC, rh, pressurePa) {
     if (![tempC,rh,pressurePa].every(Number.isFinite) || pressurePa<=0 || rh<0 || rh>100) return null;
