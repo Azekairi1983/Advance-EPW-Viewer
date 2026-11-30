@@ -16,7 +16,8 @@ function build(r,si=true,limits={}){
  add('mean','Mean dry bulb',a.meanTemperatureC,'temperature',n,'Hourly dry bulb');add('min','Minimum dry bulb',a.minimumTemperatureC,'temperature',n,'Hourly dry bulb');add('max','Maximum dry bulb',a.maximumTemperatureC,'temperature',n,'Hourly dry bulb');
  add('sd','Dry-bulb standard deviation',r.statistics.distributions.dryBulbTemp.std,'delta',n,'Population SD of valid hourly values');
  add('hdd','Heating degree-days',a.hddC,'degreeDay',a.completeDays,'Complete daily means; base '+base,0);add('cdd','Cooling degree-days',a.cddC,'degreeDay',a.completeDays,'Complete daily means; base '+base,0);
- add('hdd18','Heating degree-days, classification base',e.h18,'degreeDay',a.completeDays,'Daily means; base '+f(18,'temperature'),0);
+ add('hdd18','NECB heating degree-days, 18°C reference base',e.h18,'degreeDay',a.completeDays,'Daily means; base '+f(18,'temperature'),0);
+ add('cdd10','ASHRAE cooling degree-days, classification base',e.c10,'degreeDay',a.completeDays,'Daily means; base '+f(10,'temperature'),0);
  add('ghi','Annual horizontal solar resource',a.solarKWhM2,'solar',a.solarKWhM2===null?null:a.hours,'Sum hourly GHI / 1000',0);
  add('pv','Illustrative PV electricity per module area',F(a.solarKWhM2)?a.solarKWhM2*p.pvEfficiency:null,'solar',a.solarKWhM2===null?null:a.hours,'Horizontal resource × '+fmt(100*p.pvEfficiency)+'% assumed conversion; no tilt, snow or system losses',0);
  add('rain','Annual precipitation',a.precipitationMM,'rain',a.precipitationMM===null?null:a.hours,'Hourly accumulation; official precipitation dataset needed if unavailable');
@@ -24,9 +25,13 @@ function build(r,si=true,limits={}){
  add('coldrun','Longest observed continuous below-freezing run',e.longestColdRun,'hours',n,'Missing hours break runs',0);
  add('freeze','Freeze–thaw days',e.freezeThawDays,'days',e.completeDays,'Daily minimum < freezing and maximum ≥ freezing',0);
  add('swing','Mean daily temperature swing',e.meanDailySwing,'delta',e.completeDays,'Mean of daily max minus min');
+ add('snowmax','Maximum recorded snow depth',r.supplemental.fields.snowDepth.max,'snow',r.supplemental.fields.snowDepth.n,'Station observations; not roof snow load');
+ add('snowmean','Mean recorded snow depth',r.supplemental.fields.snowDepth.mean,'snow',r.supplemental.fields.snowDepth.n,'Station observations');
  add('coldwind','Mean wind in coldest 1% cohort',e.coldWind.speed.value,'speed',e.coldWind.speed.n,'P1 dry bulb cohort; ties included');
  add('chill','Mean wind chill in coldest 1% cohort',e.coldWind.chill.value,'temperature',e.coldWind.chill.n,'ECCC apparent temperature, assumes station wind is 10 m; not equipment design temperature');
  for(const [id,label,v,k,method] of [['frost','Heat recovery frost-control exposure',sys.frost,'hours','Outdoor dry bulb below '+f(p.hrvFrostC,'temperature')],['backup','Heat pump backup exposure',sys.backup,'hours','Outdoor dry bulb below '+f(p.heatPumpBackupC,'temperature')],['economizer','Economizer candidate exposure',sys.economizer,'hours','Dry bulb '+f(p.economizerMinC,'temperature')+' to '+f(p.economizerMaxC,'temperature')+'; enthalpy ≤ '+f(p.economizerMaxEnthalpy,'enthalpy')],['night','Night cooling candidate exposure',sys.night,'hours','EPW hours ending 01–06 or 22–24; '+f(p.nightCoolingMinC,'temperature')+' to '+f(p.nightCoolingMaxC,'temperature')]])add(id,label,v.hours,k,v.n,method,0);
+ add('enthalpy50','Median outdoor moist-air enthalpy',r.supplemental.enthalpy.median,'enthalpy',r.supplemental.enthalpy.n,'Pressure-aware humidity ratio and moist-air enthalpy');
+ add('nearSat','Hours within 2°C dew point spread',r.supplemental.dewPointSpread.within2C,'hours',r.supplemental.dewPointSpread.n,'Outdoor near-saturation, not surface condensation',0);
  add('shift','HDD after uniform '+f(2,'delta')+' shift',e.shift?.hdd,'degreeDay',a.completeDays,'Same hourly weather sequence; not a climate forecast',0);
  add('shiftCDD','CDD after uniform '+f(2,'delta')+' shift',e.shift?.cdd,'degreeDay',a.completeDays,'Same hourly weather sequence',0);
  for(const [key,label] of [['mild','Mild temperature and RH'],['hot','Above mild temperature range'],['cold','Below mild temperature range'],['other','Within temperature range, RH outside range'],['missing','Missing temperature or RH']])add('comfort-'+key,label,i.comfort[key],'hours',a.hours,'Exclusive outdoor screening categories; '+f(18,'temperature')+'–'+f(28,'temperature')+' and 30–70% RH',0);
@@ -45,9 +50,22 @@ function build(r,si=true,limits={}){
  const rel=[...r.statistics.relationships,{x:'globalHorizontalRadiation',y:'dryBulbTemp',...e.solarRegression}].map(v=>{const x=fieldKinds[v.x],y=fieldKinds[v.y],z=regression(v,x,y,si);return [names[v.x]+' ('+transform(x,si)[2]+')',names[v.y]+' ('+transform(y,si)[2]+')',v.n,fmt(v.r,3),fmt(v.adjustedR,3),fmt(z.slope,5),fmt(z.intercept,3),fmt(z.rmse,3),fmt(v.rSquared,3)];});
  const tails=(r.coincident||[]).map(v=>[v.label,f(v.threshold,'temperature'),v.samples,f(v.meanDewPoint.value,'temperature')+' (n='+v.meanDewPoint.n+')',f(v.meanWetBulb?.value,'temperature')+(v.meanWetBulb?.n?' (n='+v.meanWetBulb.n+')':''),f(v.meanWind.value,'speed')+' (n='+v.meanWind.n+')']);
  const monthly=r.monthly.map((m,j)=>[M[j],f(m.meanTemperatureC,'temperature'),f(m.hddC,'degreeDay',0),f(m.cddC,'degreeDay',0),f(i.monthlyRisk[j].heatingDegreeHours,'degreeHour',0),f(i.monthlyRisk[j].coolingDegreeHours,'degreeHour',0),f(m.solarKWhM2,'solar',1),f(e.snow[j].mean,'snow'),e.snow[j].n]);
- return {rows,findings,distribution,rel,tails,monthly,dayPeak,hourPeak,coldDir,zones:e.zones,shiftZones:e.shiftZones,system:sys,si,warnings:r.warnings,location:[r.location.city,r.location.state,r.location.country].filter(Boolean).join(', ')};
+ const monthlyHeat=e.monthHour.map(row=>row.map(v=>cv(v.value,'temperature',si)));
+ const solarMixed=regression(e.solarRegression,'count','temperature',si);
+ const solarEquation=F(solarMixed.slope)?'T ('+transform('temperature',si)[2]+') = '+fmt(solarMixed.slope,4)+' × GHI (Wh/m²) '+(solarMixed.intercept<0?'− ':'+ ')+fmt(Math.abs(solarMixed.intercept),2):'Not available';
+ return {rows,findings,distribution,rel,tails,monthly,monthlyHeat,solarEquation,dayPeak,hourPeak,coldDir,zones:e.zones,shiftZones:e.shiftZones,system:sys,si,warnings:r.warnings,location:[r.location.city,r.location.state,r.location.country].filter(Boolean).join(', ')};
 }
 const quote=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-function csv(study){return [['ID','Metric','Value','Unit','Valid count','Method'],...study.rows.map(m=>[m.id,m.label,m.value,m.unit,m.n,m.method]),[],['Finding','Evidence','Meaning','Action','Verify','Priority','Stage'],...study.findings.map(f=>[f.title,f.evidence,f.meaning,f.action,f.verify,f.priority,f.stage])].map(r=>r.map(quote).join(',')).join('\n');}
-return {build,csv,cv,show,transform,regression,fieldKinds};
+function csv(study){return [['ID','Metric','Value','Unit','Valid count','Method'],...study.rows.map(m=>[m.id,m.label,m.value,m.unit,m.n,m.method]),[],['Finding','Evidence','Meaning','Action','Verify','Priority','Stage'],...study.findings.map(f=>[f.title,f.evidence,f.meaning,f.action,f.verify,f.priority,f.stage]),[],['Month','Mean dry bulb','Daily HDD','Daily CDD','Heating degree-hours','Cooling degree-hours','GHI','Mean snow depth','Snow n'],...study.monthly,[],['Thermal cohort','Threshold','Hours','Dew point','Wet bulb','Wind'],...study.tails,[],['Predictor','Response','n','r','Adjusted r','Slope','Intercept','RMSE','R²'],...study.rel,[],['ASHRAE thermal zone',study.zones.ashrae??'Not available'],['NECB thermal zone',study.zones.necb??'Not available'],['Solar regression (GHI SI reference)',study.solarEquation],['Data quality warnings'],...study.warnings.map(w=>[w])].map(r=>r.map(quote).join(',')).join('\n');}
+function heatSVG(study){
+ const z=study.monthlyHeat,valid=z.flat().filter(F),lo=valid.length?Math.min(...valid):0,hi=valid.length?Math.max(...valid):1,unit=transform('temperature',study.si)[2],esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ const stops=[[29,66,126],[121,173,209],[246,244,223],[237,153,92],[168,36,53]];
+ const color=v=>{if(!F(v))return '#e3e7e7';const t=(hi===lo?.5:(v-lo)/(hi-lo))*4,k=Math.min(3,Math.floor(t)),a=t-k;return 'rgb('+stops[k].map((x,j)=>Math.round(x+(stops[k+1][j]-x)*a)).join(',')+')';};
+ let svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 350" role="img" aria-label="Monthly mean hourly dry bulb"><defs><linearGradient id="kq-heat-scale">'+stops.map((s,i)=>'<stop offset="'+(i*25)+'%" stop-color="rgb('+s.join(',')+')"/>').join('')+'</linearGradient></defs><g font-family="system-ui,sans-serif" font-size="11" fill="#40565d">';
+ for(let h=0;h<24;h++)for(let m=0;m<12;m++){const v=z[h][m];svg+='<rect x="'+(66+m*47)+'" y="'+(22+(23-h)*11.5)+'" width="47" height="11.5" fill="'+color(v)+'"><title>'+esc(M[m]+' · hour ending '+(h+1)+' · '+fmt(v,1)+' '+unit)+'</title></rect>';}
+ for(let m=0;m<12;m++)svg+='<text x="'+(89.5+m*47)+'" y="315" text-anchor="middle">'+M[m]+'</text>';
+ for(const h of [1,6,12,18,24])svg+='<text x="58" y="'+(30+(24-h)*11.5)+'" text-anchor="end">'+h+':00</text>';
+ svg+='<rect x="220" y="330" width="220" height="8" fill="url(#kq-heat-scale)"/><text x="211" y="338" text-anchor="end">'+fmt(valid.length?lo:null)+' '+unit+'</text><text x="449" y="338">'+fmt(valid.length?hi:null)+' '+unit+'</text></g></svg>';return svg;
+}
+return {build,csv,cv,show,transform,regression,fieldKinds,heatSVG};
 });
