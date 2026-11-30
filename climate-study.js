@@ -221,7 +221,7 @@ function advancedScience(r,ops,sys,si,airflow){
  const cacheKey=JSON.stringify([si,airflow.cfm,ops.limits]);const existing=scienceCache.get(r);if(existing?.key===cacheKey)return existing.value;
  const F=Number.isFinite,s=r.exposure.samples,N=s.length,p=ops.limits,avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null,sd=(a,m)=>Math.sqrt(avg(a.map(x=>(x-m)**2))),q=(a,t)=>a.length?a[Math.floor((a.length-1)*t)]:null;
  let seed=1729;const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
- const models=[], transitions=[], regimes=[],components=[],uncertainty=[],equipment=[],charts=[];
+ const models=[], transitions=[], regimes=[],components=[],uncertainty=[],equipment=[],charts=[];let regimeDetails=[],regimeQuality=null;
  // Lagged target and calendar features only; no information from the target hour.
  for(const [key,label,kind] of [['t','Dry bulb','temperature'],['dp','Dew point','temperature'],['wb','Wet bulb','temperature'],['w','Humidity ratio','ratio'],['h','Enthalpy','enthalpy'],['ghi','Global horizontal','irradiation'],['wind','Wind','speed'],['p','Pressure','pressure'],['snow','Snow','snow']]){
   if(key==='wind'&&r.quality?.windMonths?.length)continue;
@@ -250,9 +250,32 @@ function advancedScience(r,ops,sys,si,airflow){
    const z=raw.map(x=>x.map((v,i)=>(v-mean[i])/spread[i])),dot=(a,b)=>a.reduce((t,v,i)=>t+v*b[i],0),C=features.map((_,i)=>features.map((_,j)=>avg(z.map(x=>x[i]*x[j]))));
    let u=[1,.31,.71];for(let j=0;j<30;j++){const v=C.map(row=>dot(row,u)),norm=Math.hypot(...v);if(!norm)break;u=v.map(x=>x/norm);}
    const eig=dot(u,C.map(row=>dot(row,u)));components.push(['PC1',raw.length,+(100*eig/3).toFixed(1),...u.map(x=>+x.toFixed(3))]);
-   let centers=[z[0],z[Math.floor(z.length/3)],z[Math.floor(2*z.length/3)]].map(x=>[...x]),assign=[];
-   for(let iter=0;iter<20;iter++){assign=z.map(x=>{const d=centers.map(c=>x.reduce((a,v,i)=>a+(v-c[i])**2,0));return d.indexOf(Math.min(...d));});centers=centers.map((c,k)=>{const a=z.filter((_,j)=>assign[j]===k);return a.length?c.map((_,i)=>avg(a.map(x=>x[i]))):c;});}
-   for(let k=0;k<3;k++){const a=raw.filter((_,j)=>assign[j]===k);if(a.length)regimes.push(['Regime '+(k+1),a.length,+(100*a.length/raw.length).toFixed(1),...a[0].map((_,i)=>+airflow.cv(avg(a.map(x=>x[i])),['temperature','ratio','irradiation'][i],si).toPrecision(4))]);}
+   // Compare 2–4 clusters using sampled silhouette, with deterministic initialization and minimum group support.
+   const distance=(a,b)=>a.reduce((sum,v,i)=>sum+(v-b[i])**2,0),n=z.length,sub=Array.from({length:Math.min(240,n)},(_,i)=>Math.floor(i*n/Math.min(240,n)));
+   let selected=null;
+   for(let k=2;k<=4;k++){
+    let best=null;
+    for(const seed of [0,Math.floor(n/3),Math.floor(2*n/3)]){
+     let centers=[z[seed].slice()],assign=[];
+     while(centers.length<k){let far=0,fd=-1;for(let j=0;j<n;j++){const v=Math.min(...centers.map(c=>distance(z[j],c)));if(v>fd){far=j;fd=v;}}centers.push(z[far].slice());}
+     const nearest=x=>{let a=0,b=Infinity;for(let h=0;h<k;h++){const v=distance(x,centers[h]);if(v<b){a=h;b=v;}}return a;};
+     for(let iter=0;iter<24;iter++){const sums=Array.from({length:k},()=>[0,0,0]),counts=Array(k).fill(0);let changed=false;for(let j=0;j<n;j++){const h=nearest(z[j]);if(assign[j]!==h)changed=true;assign[j]=h;counts[h]++;for(let i=0;i<3;i++)sums[h][i]+=z[j][i];}centers=centers.map((v,h)=>counts[h]?sums[h].map(x=>x/counts[h]):v);if(!changed)break;}
+     assign=z.map(nearest);const counts=Array(k).fill(0);let loss=0;assign.forEach((h,j)=>{counts[h]++;loss+=distance(z[j],centers[h]);});if(counts.some(v=>v<Math.max(12,.03*n)))continue;if(!best||loss<best.loss)best={assign,counts,loss};
+    }
+    if(!best)continue;
+    const counts=Array(k).fill(0);sub.forEach(j=>counts[best.assign[j]]++);if(counts.some(v=>v<2))continue;
+    const quality=avg(sub.map(j=>{const g=best.assign[j],sums=Array(k).fill(0);for(const h of sub)if(h!==j)sums[best.assign[h]]+=Math.sqrt(distance(z[j],z[h]));const a=sums[g]/(counts[g]-1),b=Math.min(...sums.map((v,h)=>h===g?Infinity:v/counts[h]));return Math.max(a,b)>0?(b-a)/Math.max(a,b):0;}));
+    if(!selected||quality>selected.quality+.025)selected={...best,k,quality};
+   }
+   regimeQuality=selected?+selected.quality.toFixed(3):null;
+   if(selected&&selected.quality>=.1){
+    const groups=Array.from({length:selected.k},(_,k)=>{const a=raw.filter((_,j)=>selected.assign[j]===k),m=[0,1,2].map(i=>avg(a.map(x=>x[i])));return {a,m,v:m.map((x,i)=>(x-mean[i])/spread[i])};}).sort((a,b)=>b.a.length-a.a.length||a.m[0]-b.m[0]);
+    const seen=new Map(),relative=(v,lo,mid,hi)=>v<-.25?lo:v>.25?hi:mid;
+    for(const g of groups){const [t,w,solar]=g.v,base=relative(t,'Cooler','Moderate temperature','Warmer')+' / '+relative(w,'lower moisture','moderate moisture','higher moisture')+' / '+relative(solar,'low solar','moderate solar','high solar'),count=(seen.get(base)||0)+1;seen.set(base,count);const name=base+(count>1?' (variant '+count+')':'');
+     const actions=[];if(g.a.filter(x=>F(p.indoorHeatC)&&x[0]<p.indoorHeatC).length>=g.a.length/2)actions.push('Review heating exposure and low-ambient operation');if(g.a.filter(x=>F(p.indoorCoolC)&&x[0]>p.indoorCoolC).length>=g.a.length/2)actions.push('Review sensible cooling and high-ambient capacity');if(w>.25)actions.push('Check outdoor-air moisture against the indoor humidity target');if(solar>.25)actions.push('Review coincident solar gains and shading');if(solar<-.25)actions.push('Check low-solar operating conditions');if(!actions.length)actions.push('Review mixed-mode and part-load operation');
+     const share=+(100*g.a.length/n).toFixed(1);regimes.push([name,g.a.length,share,...g.m.map((v,i)=>+airflow.cv(v,['temperature','ratio','irradiation'][i],si).toPrecision(4))]);regimeDetails.push({name,hours:g.a.length,share,action:actions.join('. ')+'. Verify against building loads, schedules and equipment limits.'});
+    }
+   }
   }
  }
  // Seasonal moving-block Monte Carlo resampling; within-file sensitivity only.
@@ -262,9 +285,9 @@ function advancedScience(r,ops,sys,si,airflow){
   for(const [label,a] of [['Heating exposure',h],['Cooling exposure',c]]){a.sort((x,y)=>x-y);uncertainty.push([label,airflow.transform('degreeHour',si)[2],...([.05,.5,.95].map(t=>+airflow.cv(q(a,t),'degreeHour',si).toPrecision(5)))]);}
  }
  // Equipment screening is centralized in localIntelligence; do not append competing generic recommendations.
- if(regimes.length)charts.push({title:'Observed climate regimes',unit:'hours',labels:regimes.map(x=>x[0]),series:[{name:'Complete paired hours',values:regimes.map(x=>x[1])}],type:'bar',note:'Three standardized k-means groups; exploratory weather patterns, not climate zones.'});
+ if(regimes.length)charts.push({title:'Observed climate regimes',unit:'hours',labels:regimes.map(x=>x[0]),series:[{name:'Complete paired hours',values:regimes.map(x=>x[1])}],type:'bar',note:'Adaptive k-means (2–4 groups); file-relative patterns, not climate zones. Shares exclude incomplete hours.'});
  if(uncertainty.length)charts.push({title:'Within-file thermal variability',unit:uncertainty[0][1],labels:uncertainty.map(x=>x[0]),series:[{name:'P5',values:uncertainty.map(x=>x[2])},{name:'Median',values:uncertainty.map(x=>x[3])},{name:'P95',values:uncertainty.map(x=>x[4])}],type:'bar',note:'200 seasonal seven-day block resamples, not future climate confidence intervals.'});
- const value={models,transitions,components,regimes,uncertainty,equipment,charts,regimeUnits:['temperature','ratio','irradiation'].map(k=>airflow.transform(k,si)[2]),notice:'Exploratory local models: first 60% training, next 20% selection, last 20% untouched test; all candidates use matched lag pairs. Neural network and regularized lag regression use lagged values and calendar harmonics. Residual spread is descriptive, not calibrated forecast uncertainty. Beta(1,1) event persistence is a smoothed descriptive estimate; omit TMY month joins. PCA/k-means use complete standardized records. Block Monte Carlo resamples this file only; never infer future weather, climate trends or return periods from a typical year.'};scienceCache.set(r,{key:cacheKey,value});return value;
+ const value={models,transitions,components,regimes,regimeDetails,regimeQuality,uncertainty,equipment,charts,regimeUnits:['temperature','ratio','irradiation'].map(k=>airflow.transform(k,si)[2]),notice:'Exploratory local models: first 60% training, next 20% selection, last 20% untouched test; all candidates use matched lag pairs. Neural network and regularized lag regression use lagged values and calendar harmonics. Residual spread is descriptive, not calibrated forecast uncertainty. Beta(1,1) event persistence is a smoothed descriptive estimate; omit TMY month joins. PCA/k-means use complete standardized records. Block Monte Carlo resamples this file only; never infer future weather, climate trends or return periods from a typical year.'};scienceCache.set(r,{key:cacheKey,value});return value;
 }
 function historicalForecast(text){
  const F=Number.isFinite,lines=String(text).trim().split(/\r?\n/),header=lines.shift()?.trim().toLowerCase();
