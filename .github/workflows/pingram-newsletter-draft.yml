@@ -1,6 +1,13 @@
 name: Pingram newsletter draft (no send)
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Count eligible audience, create single-recipient test draft, or create eligible-audience draft (never sends)'
+        type: choice
+        options: [count, test, eligible-draft]
+        default: count
+        required: true
 permissions:
   contents: read
 concurrency:
@@ -11,8 +18,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Create review-only draft
+      - name: Test eligibility policy
+        run: node --test scripts/newsletter-eligibility.test.cjs
+      - name: Install Firebase reader
+        if: inputs.mode != 'test'
+        run: npm install --prefix "$RUNNER_TEMP/newsletter-deps" --no-audit --no-fund firebase-admin@13.6.0
+      - name: Create review-only draft or count audience
         env:
+          MODE: ${{ inputs.mode }}
+          FIREBASE_NEWSLETTER_READER_JSON: ${{ secrets.FIREBASE_NEWSLETTER_READER_JSON }}
+          NODE_PATH: ${{ runner.temp }}/newsletter-deps/node_modules
           PINGRAM_API_KEY: ${{ secrets.PINGRAM_API_KEY }}
           PINGRAM_FROM_ADDRESS: ${{ secrets.PINGRAM_FROM_ADDRESS }}
           PINGRAM_TEST_EMAIL: ${{ secrets.PINGRAM_TEST_EMAIL }}
@@ -20,6 +35,20 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import fs from 'node:fs/promises';
+          import {createRequire} from 'node:module';
+          const require=createRequire(process.cwd()+'/newsletter-runner.cjs');
+          const mode=process.env.MODE;
+          if(!['count','test','eligible-draft'].includes(mode))throw Error('Invalid mode');
+          let eligible=[];
+          if(mode!=='test'){
+            try{
+              const a=await require('./scripts/newsletter-audience.cjs').getAudience();
+              eligible=a.emails;
+              console.log('Registered accounts: '+a.scanned+'; eligible unique subscribers: '+eligible.length);
+            }catch{throw Error('Firebase audience check failed; verify reader credentials and Firestore setup');}
+            if(mode==='count')process.exit(0);
+            if(!eligible.length||eligible.length>10000)throw Error('Eligible audience is empty or exceeds the supported raw-list limit');
+          }
           const required = ['PINGRAM_API_KEY','PINGRAM_FROM_ADDRESS','PINGRAM_TEST_EMAIL','PINGRAM_MAILING_ADDRESS'];
           for (const key of required) if (!process.env[key]?.trim()) throw Error('Missing repository secret: '+key);
           const {PINGRAM_API_KEY, PINGRAM_FROM_ADDRESS, PINGRAM_TEST_EMAIL, PINGRAM_MAILING_ADDRESS}=process.env;
@@ -38,11 +67,11 @@ jobs:
           const r=await fetch('https://api.pingram.io/broadcasts',{
             method:'POST',
             headers:{Authorization:'Bearer '+PINGRAM_API_KEY,'Content-Type':'application/json'},
-            body:JSON.stringify({name:'KlimaKoIQ 2.8.6 — REVIEW ONLY',channel:'email',type:'klimakoiq_product_updates',audience:{emails:[PINGRAM_TEST_EMAIL]},fromName:'KlimaKoIQ – Adaptive Climate Intelligence',fromAddress:PINGRAM_FROM_ADDRESS,subject:'See Climate Differently — Introducing KlimaKoIQ 2.8.6',html}),
+            body:JSON.stringify({name:mode==='test'?'KlimaKoIQ 2.8.6 — TEST ONLY':'KlimaKoIQ 2.8.6 — ELIGIBLE REVIEW ONLY',channel:'email',type:'klimakoiq_product_updates',audience:{emails:mode==='test'?[PINGRAM_TEST_EMAIL]:eligible},fromName:'KlimaKoIQ – Adaptive Climate Intelligence',fromAddress:PINGRAM_FROM_ADDRESS,subject:'See Climate Differently — Introducing KlimaKoIQ 2.8.6',html}),
             signal:AbortSignal.timeout(30000)
           });
           if (!r.ok) throw Error('Pingram draft request failed (HTTP '+r.status+'). Verify key permissions, sender and account region.');
           const draft=await r.json();
           if (draft.status!=='draft' || !draft.broadcastId) throw Error('Unexpected response; inspect Pingram dashboard before retrying');
-          console.log('Review-only draft created: '+draft.broadcastId+'. No send or schedule request was made.');
+          console.log('Review-only draft created: '+draft.broadcastId+'. No send or schedule request was made. Rebuild eligible drafts after any consent changes before approving in Pingram.');
           NODE
