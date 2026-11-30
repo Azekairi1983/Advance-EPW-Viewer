@@ -6,7 +6,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>KlimaKoIQ | Engineering workspace</title>
-  <link rel="stylesheet" href="professional.css?v=2.7.0">
+  <link rel="stylesheet" href="professional.css?v=2.7.1">
   
   <!-- Firebase SDK -->
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
@@ -1847,7 +1847,7 @@
             KQ
           </div>
           <div>
-            <h2 style="margin: 0; color: #2c3e50;">KlimaKoIQ <span style="font-size:.65em;color:#087a82">2.7.0</span></h2>
+            <h2 style="margin: 0; color: #2c3e50;">KlimaKoIQ <span style="font-size:.65em;color:#087a82">2.7.1</span></h2>
             <p style="margin:5px 0 0;color:#495057;font-size:.9rem;font-weight:500">Climate intelligence · Pre-design engineering</p>
           </div>
         </div>
@@ -2907,18 +2907,42 @@
     }
 
     let kqSampleAttempted=false;
-    async function loadVancouverSample(){
-      const button=document.getElementById('kq-sample'),status=document.getElementById('upload-status');if(!button||button.disabled)return;
-      const request=window.klimaUploadId,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);button.disabled=true;status.textContent='Fetching public Vancouver Harbour TMYx 2011–2025 sample…';
-      try{
-        const url='https://climate.onebuilding.org/WMO_Region_4_North_and_Central_America/CAN_Canada/BC_British_Columbia/CAN_BC_Vancouver.Harbour.CS.712010_TMYx.2011-2025.zip';
-        const res=await fetch(url,{signal:controller.signal,credentials:'omit'});if(!res.ok)throw Error('Download failed');
-        const blob=await res.blob();if(request!==window.klimaUploadId||!currentUser)return;
-        await handleFile(new File([blob],'CAN_BC_Vancouver.Harbour.CS.712010_TMYx.2011-2025.zip',{type:'application/zip'}));
-      }catch(error){if(request===window.klimaUploadId)status.textContent='Automatic sample download unavailable. Use the Vancouver weather ZIP link and upload the downloaded archive, or choose any local EPW.';}
-      finally{clearTimeout(timer);button.disabled=false;}
+    const KQ_SAMPLE_NAME='CAN_BC_Vancouver.Harbour.CS.712010_TMYx.2011-2025';
+    const KQ_SAMPLE_CACHE='klimakoiq-vancouver-712010-2011-2025';
+    const KQ_SAMPLE_URL='https://climate.onebuilding.org/WMO_Region_4_North_and_Central_America/CAN_Canada/BC_British_Columbia/'+KQ_SAMPLE_NAME+'.zip';
+    function cacheVancouver(content,filename,summary){
+      if(!filename.includes(KQ_SAMPLE_NAME)||!summary||summary.annual.hours!==8760)return;
+      if(!String(content.split('\n')[0]).includes('712010'))return;
+      try{localStorage.setItem(KQ_SAMPLE_CACHE,content);}catch(_){}
     }
-    function startVancouverOnce(){if(!currentUser||kqSampleAttempted||window.klimaUploadId)return;kqSampleAttempted=true;void loadVancouverSample();}
+    async function loadVancouverSample(){
+      const button=document.getElementById('kq-sample'),status=document.getElementById('upload-status');if(!button||button.disabled||!currentUser)return;
+      const request=++window.klimaUploadId;button.disabled=true;status.textContent='Opening Vancouver Harbour weather sample…';showLoading();
+      const current=()=>request===window.klimaUploadId&&!!currentUser;
+      try{
+        let content=null;try{content=localStorage.getItem(KQ_SAMPLE_CACHE);}catch(_){}
+        if(content&&/^LOCATION,/i.test(content)&&content.split('\n')[0].includes('712010')&&current()){
+          await analyzeWeatherContent(content,KQ_SAMPLE_NAME+'.epw',request);if(window.currentQualityResult)return;
+          try{localStorage.removeItem(KQ_SAMPLE_CACHE);}catch(_){}
+        }
+        const paths=[{url:new URL('./samples/vancouver-harbour.epw',location.href).href,name:KQ_SAMPLE_NAME+'.epw'},{url:KQ_SAMPLE_URL,name:KQ_SAMPLE_NAME+'.zip'},{url:KQ_SAMPLE_URL.replace('https://climate.','https://www.climate.'),name:KQ_SAMPLE_NAME+'.zip'}];
+        for(const item of paths){
+          if(!current())return;
+          const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
+          try{
+            const res=await fetch(item.url,{signal:controller.signal,credentials:'omit'});if(!res.ok)continue;
+            const blob=await res.blob();if(!current())return;
+            const data=await readEpwFile(new File([blob],item.name));
+            if(!current())return;
+            if(!data.split('\n')[0].includes('712010'))continue;
+            await analyzeWeatherContent(data,item.name,request);
+            if(window.currentQualityResult){cacheVancouver(data,item.name,window.currentQualityResult);return;}
+          }catch(_){}finally{clearTimeout(timer);}
+        }
+        if(current()){status.textContent='Vancouver sample could not be retrieved automatically. Download the sample ZIP below and upload it once; this sample is remembered locally for future logins. You can also upload any EPW now.';status.className='upload-error';}
+      }finally{if(current())hideLoading();button.disabled=false;}
+    }
+    function startVancouverOnce(){if(!currentUser||kqSampleAttempted||window.klimaUploadId||window.currentQualityResult)return;kqSampleAttempted=true;void loadVancouverSample();}
     async function handleFile(file) {
       if (!/\.(epw|zip)$/i.test(file.name)) {
         alert('Please select an EPW or a ZIP containing one EPW.');
@@ -2951,6 +2975,7 @@
           if(request!==window.klimaUploadId)return;
           window.currentQualityResult=summary;
           window.currentEpwFilename=filename;
+          cacheVancouver(content,filename,summary);
           app.classList.add("canonical-study");
           status.textContent=`Analysis complete · ${summary.annual.hours.toLocaleString()} hourly records`;status.className='upload-success';
           document.getElementById('weatherFileInfo').textContent=`Weather File: ${filename} — quality-checked dashboard`;
@@ -9538,7 +9563,7 @@
         await window.firebaseAuth.signOut();
         currentUser = null;
         showAuthOverlay();
-        window.location.replace(new URL('./index.html?v=2.7.0#signin', window.location.href).href);
+        window.location.replace(new URL('./index.html?v=2.7.1#signin', window.location.href).href);
       } catch (error) {
         console.error('Logout error:', error);
         alert('Sign-out did not complete: ' + error.message);
@@ -9554,11 +9579,11 @@
       }
     });
   </script>
-  <script src="engine.js?v=2.7.0"></script>
-  <script src="epw-upload.js?v=2.7.0"></script>
-  <script src="dashboard.js?v=2.7.0"></script>
-  <script src="climate-study.js?v=2.7.0"></script>
-  <script src="scientific-report.js?v=2.7.0"></script>
+  <script src="engine.js?v=2.7.1"></script>
+  <script src="epw-upload.js?v=2.7.1"></script>
+  <script src="dashboard.js?v=2.7.1"></script>
+  <script src="climate-study.js?v=2.7.1"></script>
+  <script src="scientific-report.js?v=2.7.1"></script>
   <script>document.getElementById('epw-paste-run').addEventListener('click',()=>{const content=document.getElementById('epw-paste-text').value;if(!content.trim()){document.getElementById('upload-status').textContent='Paste the complete EPW content first.';return;}showLoading();void analyzeWeatherContent(content,'Pasted EPW',++window.klimaUploadId);});</script>
 </body>
 </html>
