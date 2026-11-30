@@ -41,7 +41,7 @@ test('scientific report is built from validated EPW evidence for normal, leap an
    assert.match(html,/Coincident weather and control opportunities/);
    assert.match(html,/Economizer candidate exposure/);
    assert.doesNotMatch(html,/\bNaN\b|\bundefined\b/);
-   assert.equal((html.match(/<section>/g)||[]).length,(html.match(/<\/section>/g)||[]).length);
+   assert.equal((html.match(/<section(?:\s[^>]*)?>/g)||[]).length,(html.match(/<\/section>/g)||[]).length);
    assert.equal(result.supplemental.enthalpy.n,options.missing?8759:result.annual.hours);
    if(options.missing){assert.equal(result.annual.hddC,null);assert.match(html,/Not available/);}
  }
@@ -250,4 +250,31 @@ test('design weather sources are independent, matched and explicitly confirmed',
  assert.equal(weak.confirmed,false);assert.equal(S.build(r,true,{designStation:weak}).design.active,false);
  assert.equal(S.build(r,true,{designStation:{...weak,confirmed:true}}).design.active,true);
  assert.equal(D.parseHeader('',r.location).available,false);
+});
+
+test('raw wind audit distinguishes blanks, missing codes, zero months and invalid values',()=>{
+ const S=require('./climate-study'),P=require('./scientific-report'),lines=fixture().split('\n');
+ for(let i=8;i<lines.length;i++){const x=lines[i].split(',');if([1,3,6,10,11,12].includes(+x[1]))x[21]=0;if(i===8)x[21]='';if(i===9)x[21]=999;if(i===10)x[21]=-1;lines[i]=x.join(',');}
+ const r=analyze(lines.join('\n')),b=S.build(r,true),q=r.quality.windAudit[0];
+ assert.equal(q.blank,1);assert.equal(q.sentinel,1);assert.equal(q.invalid,1);assert.equal(q.zero,741);assert.equal(q.valid,741);
+ assert.deepEqual(r.quality.windMonths.map(m=>m.month),[1,3,6,10,11,12]);
+ assert.equal(r.annual.meanWindMS,null);assert.equal(r.charts.wind[0].valid,0);assert.equal(r.charts.wind[1].valid,0);assert.equal(r.charts.wind[2].valid,672);
+ assert.equal(b.rows.find(x=>x.id==='windPressureMax').value,null);assert.ok(!b.findings.some(x=>x.id==='wind'));
+ assert.ok(S.csv(b).includes('Raw wind month'));assert.ok(P.render(r).includes('Raw wind month'));
+});
+test('complete coverage does not generate false quality priority; both seasons retained in cost and recovery',()=>{
+ const S=require('./climate-study'),E=require('./engine'),lines=fixture().split('\n');
+ for(let i=8;i<lines.length;i++){const x=lines[i].split(',');if(+x[1]>=5&&+x[1]<=9){x[6]=35;x[7]=12;x[8]=25;}lines[i]=x.join(',');}
+ const r=analyze(lines.join('\n')),limits={electricPrice:.2,heatingCOP:2,coolingCOP:4,currency:'CAD'},b=S.build(r,true,limits),env=E.envelopePredesign(r.predesign,limits),ops=E.operationsStudy(r.exposure.samples,limits);
+ assert.ok(!b.findings.some(x=>x.id==='quality'));assert.ok(env.wall.heat>0&&env.wall.cool>0);
+ assert.ok(Math.abs(b.rows.find(x=>x.id==='cost1').value-.2*(env.wall.heat/2+env.wall.cool/4))<1e-8);
+ assert.ok(Math.abs(b.rows.find(x=>x.id==='oaRecovery').value-(ops.annual.sensibleHeat+ops.annual.sensibleCool)*ops.limits.heatRecoveryEfficiency)<1e-8);
+ assert.match(b.interpretations.cost,/CAD/);assert.match(b.interpretations.recovery,/heating/);assert.match(b.interpretations.recovery,/cooling/);
+});
+test('snow anomaly quarantined across outputs; published tropical classification requires precipitation',()=>{
+ const S=require('./climate-study'),P=require('./scientific-report'),lines=fixture().split('\n');
+ for(let i=8;i<lines.length;i++){const x=lines[i].split(',');x[6]=32;x[7]=24;x[8]=65;x[30]=8;x[33]=0;lines[i]=x.join(',');}
+ const r=analyze(lines.join('\n')),b=S.build(r,true),report=P.render(r);
+ assert.equal(r.quality.snowSuspect,true);assert.equal(r.predesign.snowHours,null);assert.equal(b.climate.koppen,null);assert.ok(b.noSnow);assert.ok(!b.rows.some(x=>x.id==='snowmax'));assert.ok(!b.findings.some(x=>x.id==='snow'));assert.doesNotMatch(report,/Mean snow depth/);
+ assert.equal(b.findings[0].id,'cooling');
 });
