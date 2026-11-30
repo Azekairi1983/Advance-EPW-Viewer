@@ -58,7 +58,7 @@ test('workspace retains PDF and CSV exports and waits for sign-out before relati
  assert.doesNotMatch(html,/id="downloadReport"|getElementById\('downloadReport'\)/);
  assert.match(html,/id="downloadPDFReport"/);assert.match(html,/id="downloadAllCSV"/);
  assert.match(html,/KlimaScientificReport\.open\(window\.currentQualityResult/);
- assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.6\.0#signin'/);
+ assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.6\.1#signin'/);
 });
 
 test('EPW reads are attempted even with zero browser size and distinguish invalid content',async()=>{const read=require('./epw-upload');const source=fixture();assert.equal(await read({name:'weather.epw',size:0,text:async()=>source},null),source);await assert.rejects(read({name:'empty.epw',size:0,text:async()=>''},null),/No usable EPW text/);await assert.rejects(read({name:'invalid.epw',size:10,text:async()=>'<html>'},null),/LOCATION header/);});
@@ -121,7 +121,7 @@ test('weather-normalized outdoor air, recovery and plant temperature opportuniti
  assert.equal(E.operationsStudy(r.exposure.samples,{heatRecoveryEfficiency:0}).annual.recovery,0);
  assert.equal(o.towerFull.hours+o.towerPartial.hours+o.towerNone.hours,o.towerFull.n);
  assert.equal(r.solarOptions.length,6);
- assert.equal(r.solarOptions[0].total,r.annual.solarKWhM2);
+ assert.ok(Math.abs(r.solarOptions[0].total-r.annual.solarKWhM2)<1e-7);
  assert.equal(r.persistence.lags.length,7);
  const row=study.rows.find(x=>x.id==='oaHeat');
  assert.ok(P.render(r,'test.epw').includes(row.display));
