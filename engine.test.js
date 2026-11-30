@@ -29,7 +29,7 @@ test('temperature shift and envelope conduction remain deterministic',()=>{const
 test('NOAA approximate solar geometry and isotropic tilted radiation',()=>{const {solarPosition,tiltedEnergy}=require('./engine');const p=solarPosition(80,12,0,0,0);assert.ok(p.altitude>85&&p.altitude<=90);const northern=solarPosition(172,12,40,-105,-7);assert.ok(northern.altitude>70&&northern.azimuth>165&&northern.azimuth<195);assert.ok(Math.abs(tiltedEnergy(600,1000,100,30,180,90,180)-976.025403784)<1e-6);assert.equal(tiltedEnergy(600,1000,100,-10,180,0,180),100);assert.equal(analyze(fixture()).solarGeometry.monthly.length,12);});
 test('paired statistics handle missing values, exact relationships, and constant series',()=>{const {pairedStatistics}=require('./engine');const r=pairedStatistics([[1,3],[2,5],[3,7],[null,9]]);assert.equal(r.n,3);assert.equal(r.r,1);assert.equal(r.slope,2);assert.equal(r.intercept,1);assert.equal(r.rSquared,1);assert.equal(r.rmse,0);assert.equal(pairedStatistics([[1,3],[1,4]]).r,null);assert.equal(analyze(fixture()).statistics.distributions.dryBulbTemp.std,0);});
 test('monthly degree-hours and coincident temperature cohorts retain paired coverage',()=>{const r=analyze(fixture());assert.equal(r.coincident.length,5);assert.equal(r.coincident[0].samples,8760);assert.equal(r.coincident[0].meanDewPoint.value,5);assert.equal(r.coincident[0].meanDewPoint.n,8760);assert.equal(r.intelligence.monthlyRisk[0].pairedSamples,744);assert.ok(Math.abs(r.intelligence.monthlyRisk[0].heatingDegreeHours-744*(18.3333333333-10))<1e-7);assert.equal(analyze(fixture({missing:true})).coincident,null);});
-test('original workspace retains ten tabs, recommendations, climate statistics and CSV export',()=>{const fs=require('node:fs'),vm=require('node:vm'),engine=require('./engine'),html=fs.readFileSync(require('node:path').join(__dirname,'ace.html'),'utf8');assert.equal([...html.matchAll(/class="tab(?: active)?" data-tab="([^"]+)"/g)].length,10);const elements=new Map();const element=()=>({style:{},classList:{add(){},remove(){}},appendChild(){},append(){},prepend(){},after(){},addEventListener(){},innerHTML:'',textContent:'',value:'',disabled:false,querySelector(){return element();},querySelectorAll(){return [];}});const document={readyState:'loading',getElementById(id){if(!elements.has(id))elements.set(id,element());return elements.get(id);},addEventListener(){},querySelector(){return {dataset:{tab:'climate'}};},querySelectorAll(){return [];},createElement:element};const ctx=vm.createContext({document,console:{log(){},warn(){},error(){}},KlimaEngine:engine,setTimeout,clearTimeout,Blob});ctx.window=ctx;for(const m of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi))if(m[1].trim())vm.runInContext(m[1],ctx);ctx.source=fixture();ctx.summary=engine.analyze(ctx.source);vm.runInContext('parseEPWFile(source,"test.epw",summary); downloadCSVFile=(content,name)=>{window.exported={content,name}};downloadAllCSV();',ctx);assert.match(elements.get('design-recommendations').innerHTML,/Comprehensive Design Recommendations/);assert.ok(elements.get('statistical-analysis').innerHTML.length>1000);assert.equal(elements.get('downloadAllCSV').disabled,false);assert.equal(ctx.exported.content.trim().split('\n').length,8761);assert.match(ctx.exported.name,/all_parameters/);});
+test('original workspace retains ten tabs, recommendations, climate statistics and CSV export',()=>{const fs=require('node:fs'),vm=require('node:vm'),engine=require('./engine'),html=fs.readFileSync(require('node:path').join(__dirname,'ace.html'),'utf8');assert.equal([...html.matchAll(/class="tab(?: active)?" data-tab="([^"]+)"/g)].length,10);const elements=new Map();const element=()=>({style:{},classList:{add(){},remove(){}},appendChild(){},append(){},prepend(){},after(){},addEventListener(){},innerHTML:'',textContent:'',value:'',disabled:false,querySelector(){return element();},querySelectorAll(){return [];}});const document={documentElement:{classList:{add(){},remove(){}}},readyState:'loading',getElementById(id){if(!elements.has(id))elements.set(id,element());return elements.get(id);},addEventListener(){},querySelector(){return {dataset:{tab:'climate'}};},querySelectorAll(){return [];},createElement:element};const ctx=vm.createContext({document,console:{log(){},warn(){},error(){}},KlimaEngine:engine,setTimeout,clearTimeout,Blob});ctx.window=ctx;ctx.addEventListener=()=>{};for(const m of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi))if(m[1].trim())vm.runInContext(m[1],ctx);ctx.source=fixture();ctx.summary=engine.analyze(ctx.source);vm.runInContext('parseEPWFile(source,"test.epw",summary); downloadCSVFile=(content,name)=>{window.exported={content,name}};downloadAllCSV();',ctx);assert.match(elements.get('design-recommendations').innerHTML,/Comprehensive Design Recommendations/);assert.ok(elements.get('statistical-analysis').innerHTML.length>1000);assert.equal(elements.get('downloadAllCSV').disabled,false);assert.equal(ctx.exported.content.trim().split('\n').length,8761);assert.match(ctx.exported.name,/all_parameters/);});
 
 
 test('scientific report is built from validated EPW evidence for normal, leap and incomplete years',()=>{
@@ -58,7 +58,35 @@ test('workspace retains PDF and CSV exports and waits for sign-out before relati
  assert.doesNotMatch(html,/id="downloadReport"|getElementById\('downloadReport'\)/);
  assert.match(html,/id="downloadPDFReport"/);assert.match(html,/id="downloadAllCSV"/);
  assert.match(html,/KlimaScientificReport\.open\(window\.currentQualityResult/);
- assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.4\.2#signin'/);
+ assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.5\.0#signin'/);
 });
 
 test('EPW reads are attempted even with zero browser size and distinguish invalid content',async()=>{const read=require('./epw-upload');const source=fixture();assert.equal(await read({name:'weather.epw',size:0,text:async()=>source},null),source);await assert.rejects(read({name:'empty.epw',size:0,text:async()=>''},null),/No usable EPW text/);await assert.rejects(read({name:'invalid.epw',size:10,text:async()=>'<html>'},null),/LOCATION header/);});
+
+test('consolidated charts preserve the annual calendar, palette and wind denominator',()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),source=fs.readFileSync(require('node:path').join(__dirname,'dashboard.js'),'utf8');
+ const ctx={window:{},document:{},Plotly:{}};vm.createContext(ctx);
+ vm.runInContext(source+'\nwindow.spec={kqHeatSpec,kqWindSpec};',ctx);
+ for(const opts of [{},{leap:true},{missing:true}]){
+  const r=analyze(fixture(opts)),h=ctx.window.spec.kqHeatSpec(r,'temperature',true,true),w=ctx.window.spec.kqWindSpec(r,'annual',true);
+  assert.equal(h.trace.z.length,24);assert.equal(h.trace.z[0].length,r.annual.hours/24);assert.equal(h.trace.x.length,r.annual.hours/24);
+  assert.equal(h.trace.colorscale[0][1],'#173b77');assert.equal(h.trace.colorscale.at(-1)[1],'#a82435');
+  assert.equal(w.valid+w.missing,r.annual.hours);
+  const total=w.traces.flatMap(t=>t.r).reduce((sum,v)=>sum+v,0)+(w.valid?100*w.calm/w.valid:0);
+  if(w.valid)assert.ok(Math.abs(total-100)<1e-8);
+ }
+});
+test('startup screen waits for authentication and DOM readiness',()=>{
+ const fs=require('node:fs'),html=fs.readFileSync(require('node:path').join(__dirname,'ace.html'),'utf8');
+ const source=[...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].find(m=>m[1].includes('function finishKqStartup'))[1];
+ for(const method of ['showMainApp','showAuthOverlay']){
+  let ready,hidden=false;const classes=new Set(['kq-booting']);
+  const nodes={authOverlay:{classList:{add(){},remove(){}},style:{}},mainApp:{style:{}},userWelcome:{},'kq-startup':{get hidden(){return hidden},set hidden(v){hidden=v}}};
+  const doc={readyState:'loading',getElementById:id=>nodes[id],documentElement:{classList:{remove:x=>classes.delete(x)}},addEventListener(){}};
+  const win={addEventListener:(event,f)=>{if(event==='DOMContentLoaded')ready=f;}};
+  const boot=new Function('document','window','setTimeout',source+'\nreturn {showMainApp,showAuthOverlay};')(doc,win,()=>{});
+  boot[method]();assert.equal(hidden,false);ready();assert.equal(hidden,true);assert.equal(classes.has('kq-booting'),false);
+ }
+ assert.equal((html.match(/class="tab(?: active)?" data-tab="/g)||[]).length,10);
+ assert.doesNotMatch(html,/id="downloadReport"/);
+});
