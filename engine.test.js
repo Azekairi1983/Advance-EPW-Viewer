@@ -360,3 +360,14 @@ test('Standard 169 exact WMO climate-zone provenance and private local lookup',(
  assert.throws(()=>D.parseZoneText(txt.replace('A-6 International','A-3 United States'),loc,true),/No unique/);
  const r=analyze(fixture());r.location={...r.location,...loc};const b=S.build(r,true,{zoneReference:D.parseZoneText(txt,loc,true)});assert.equal(b.design.zone,'2A');assert.match(b.zoneText,/169-2021/);assert.ok(S.csv(b).includes('Table A-6'));
 });
+
+test('2025 station evidence is edition-specific and older imported sources cannot silently downgrade it',()=>{
+ const D=require('./design-weather'),loc={station:'984290',latitude:14.509,longitude:121.02},legacy={id:'984290',latitude:14.509,longitude:121.02,zone:'1A',edition:'169-2021',source:'Legacy test'};
+ assert.equal(D.referenceZone(loc,{zoneReference:legacy}).zone,'0A');
+ assert.match(D.referenceZone(loc).edition,/Addendum a \(2025\)/);
+ assert.equal(D.referenceZone({station:'404370',latitude:24.958,longitude:46.699}).edition,'169-2021');
+ const latest='ANSI/ASHRAE Standard 169-2025\nTable A-6 International Stations and Climate Zones\nEXAMPLE 984290 14.509 121.02 0A';
+ const parsed=D.parseZoneText(latest,loc,true);assert.equal(parsed.edition,'169-2025');assert.equal(D.referenceZone(loc,{zoneReference:parsed}).edition,'169-2025');
+ const addendum=latest.replace('ANSI/ASHRAE Standard 169-2025','ANSI/ASHRAE Addendum a to\nANSI/ASHRAE Standard 169-2021\nApproved November 28, 2025');
+ assert.match(D.parseZoneText(addendum,loc,true).edition,/Addendum a \(2025\)/);
+});
