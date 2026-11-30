@@ -25,7 +25,7 @@ function importStation(text){
  const j=typeof text==='string'?JSON.parse(text):text;if(!j||typeof j!=='object'||!j.station||!j.source||!Number.isInteger(j.year)||!j.period||!j.licensed)throw Error('Provide source, Handbook year, period, station metadata and licensed-use confirmation.');
  const station={name:String(j.station.name||''),id:String(j.station.id||''),latitude:num(j.station.latitude),longitude:num(j.station.longitude),elevation:num(j.station.elevation)};
  if(!station.name||(!station.id&&(!F(station.latitude)||!F(station.longitude)||!F(station.elevation))))throw Error('Provide WMO ID or complete location metadata.');
- return {source:String(j.source),year:j.year,period:String(j.period),station,type:'User-supplied licensed data (SI)',values:Object.fromEntries(defs.map(d=>[d.id,num(j.values?.[d.id])])),available:true,confirmed:!!j.confirmed,zone:typeof j.zone==='string'?j.zone:null,zoneEdition:typeof j.zoneEdition==='string'?j.zoneEdition:null,monthly:Array.isArray(j.monthly)?j.monthly:[]};
+ return {source:String(j.source),year:j.year,period:String(j.period),station,type:'User-supplied licensed data (SI)',values:Object.fromEntries(defs.map(d=>[d.id,num(j.values?.[d.id])])),available:true,confirmed:false,zone:typeof j.zone==='string'?j.zone:null,zoneEdition:typeof j.zoneEdition==='string'?j.zoneEdition:null,monthly:Array.isArray(j.monthly)?j.monthly:[]};
 }
 function parseCompanion(text,filename,licensed=false,confirmed=false){
  if(!licensed)throw Error('Confirm that you may use these supplied design conditions.');
@@ -55,7 +55,7 @@ function parseCompanion(text,filename,licensed=false,confirmed=false){
  return {source,year,period:null,station,type:'User-supplied companion file',available:true,values,confirmed,zone:zone?.[1]||null,zoneEdition:zone?.[2]||null,reason:'Companion data as supplied; design period not stated. No data redistribution.'};
 }
 function compare(r,engine,format,options={}){
- const embedded=parseHeader(r.designHeader,r.location),imported=options.designStation,selected=imported?{...imported,values:{...(String(imported.station.id)===String(embedded.station.id)&&imported.year===embedded.year?embedded.values:{}),...Object.fromEntries(Object.entries(imported.values).filter(([_,v])=>F(v)))}}:embedded,m=match(r.location,selected.station,options),active=selected.available&&(!m.weak||selected.confirmed===true),rows=r.exposure.samples,field=d=>d.id.startsWith('humid')||d.id.startsWith('dehum')?'dp':d.id.startsWith('evap')?'wb':d.id.startsWith('wind')?'wind':'t';
+ const embedded=parseHeader(r.designHeader,r.location),imported=options.designStation,selected=imported||embedded,m=match(r.location,selected.station,options),active=selected.available&&(!m.weak||selected.confirmed===true),rows=r.exposure.samples,field=d=>d.id.startsWith('humid')||d.id.startsWith('dehum')?'dp':d.id.startsWith('evap')?'wb':d.id.startsWith('wind')?'wind':'t';
  const raw={};
  for(const d of defs){if(d.percentile===null)continue;const k=field(d),v=rows.map(x=>x[k]).filter(F).sort((a,b)=>a-b);raw[d.id]=v.length===rows.length&&!(k==='wind'&&r.quality?.windMonths?.length)?engine.quantile(v,d.percentile):null;}
  for(const d of defs){if(!d.coincident)continue;const parent=defs.find(x=>x.id===d.coincident),v=raw[parent.id],k=field(parent),target=d.id.startsWith('coolWB')?'wb':'t';if(!F(v)){raw[d.id]=null;continue;}const cohort=rows.filter(x=>F(x[k])&&(parent.percentile<.5?x[k]<=v:x[k]>=v)),a=cohort.map(x=>x[target]).filter(F);raw[d.id]=a.length&&a.length===cohort.length?a.reduce((s,x)=>s+x,0)/a.length:null;}
