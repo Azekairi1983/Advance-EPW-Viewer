@@ -58,7 +58,7 @@ test('workspace retains PDF and CSV exports and waits for sign-out before relati
  assert.doesNotMatch(html,/id="downloadReport"|getElementById\('downloadReport'\)/);
  assert.match(html,/id="downloadPDFReport"/);assert.match(html,/id="downloadAllCSV"/);
  assert.match(html,/KlimaScientificReport\.open\(window\.currentQualityResult/);
- assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.8\.6#signin'/);
+ assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.9\.4#signin'/);
 });
 
 test('EPW reads are attempted even with zero browser size and distinguish invalid content',async()=>{const read=require('./epw-upload');const source=fixture();assert.equal(await read({name:'weather.epw',size:0,text:async()=>source},null),source);await assert.rejects(read({name:'empty.epw',size:0,text:async()=>''},null),/No usable EPW text/);await assert.rejects(read({name:'invalid.epw',size:10,text:async()=>'<html>'},null),/LOCATION header/);});
