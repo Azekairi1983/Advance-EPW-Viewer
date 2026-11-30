@@ -57,3 +57,28 @@ summary cards and a native SVG temperature trend require no external chart libra
 Interactive plots load on request, one selected chart group at a time. Detailed
 legacy tools and reports are explicitly opened when needed, instead of generating
 every engineering chart after each upload. Firebase authentication is unchanged.
+
+## Professional workspace (2.2)
+
+The product site and workspace have an original editorial climate-science design.
+Weather-file intake uses native Blob text, ArrayBuffer and FileReader fallbacks,
+with an explicit local-file recovery message and optional pasted EPW text. A
+second EPW can be compared against the primary file without an upload to a server.
+Supplementary sky cover and illuminance fields are validated independently of the
+core fields, so missing optional data does not falsely invalidate the main analysis.
+
+The climate briefing is deterministic and evidence-bound. Daily extremes, exposure
+screening, sunshine, wind, and valid sample coverage are derived from the loaded
+file. A user-defined temperature shift is sensitivity analysis, not an actual
+CMIP6 scenario. Envelope conduction is a steady-state proxy, not energy simulation.
+The numeric engine remains authoritative; any future model integration should be
+advisory-only, consume validated aggregate evidence, and never generate calculations.
+
+Sun paths use NOAA's general solar-position approximation at hourly interval
+midpoints in local standard time. Vertical façade irradiation uses an isotropic
+sky and ground-reflection screening model with fixed albedo 0.2. No shading or
+anisotropic sky effects are simulated; this is not a PV or building load model.
+References:
+- https://www.gml.noaa.gov/grad/solcalc/solareqns.PDF
+- NREL, Best Practices Handbook for the Collection and Use of Solar Resource Data,
+  4th edition, equations 2-3 through 2-6 (2024).
