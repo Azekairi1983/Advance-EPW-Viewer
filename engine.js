@@ -33,7 +33,7 @@
       for(const [key,[column,min,max]] of Object.entries(supplementaryFields)){const value=row[column].trim()===''?NaN:Number(row[column]);record[key]=Number.isFinite(value)&&value>=min&&value<=max?value:null;}
       data.push(record);
     }
-    const quality={windMonths:[],snowSuspect:false,flags:[],constantFields:[]};
+    const quality={windMonths:[],windAudit:[],snowSuspect:false,flags:[],constantFields:[],screening:{windMinimumCoverage:.95,windZeroShare:.995,snowPositiveHours:720,snowToFreezeRatio:10}};
     const flag=(key,reason)=>{quality.flags.push({key,reason});};
     const quarantine=(r,key)=>{if(r[key]!==null){missing[key]=(missing[key]||0)+1;r[key]=null;}};
     for(const r of data){if(Number.isFinite(r.dewPointTemp)&&Number.isFinite(r.dryBulbTemp)&&r.dewPointTemp>r.dryBulbTemp+.5){quarantine(r,'dewPointTemp');quarantine(r,'relativeHumidity');flag('dewPointTemp','Dew point above dry bulb by >0.5°C; paired moisture excluded.');}}
@@ -42,13 +42,16 @@
     quality.flags=quality.flags.filter((v,i,a)=>a.findIndex(x=>x.key===v.key&&x.reason===v.reason)===i);
     for(let m=1;m<=12;m++){
       const group=data.filter(r=>r.month===m),valid=group.filter(r=>Number.isFinite(r.windSpeed)),zero=valid.filter(r=>r.windSpeed===0).length;
-      if(valid.length>=.95*group.length&&zero/valid.length>=.995){
-        quality.windMonths.push({month:m,hours:group.length,valid:valid.length,zero,nonzero:valid.length-zero});
+      const raw=rows.filter(r=>+r[1]===m).map(r=>r[21].trim()),blank=raw.filter(v=>v==='').length,sentinel=raw.filter(v=>v!==''&&Number(v)===999).length,invalid=group.length-valid.length-blank-sentinel;
+      const withheld=valid.length>=quality.screening.windMinimumCoverage*group.length&&zero/valid.length>=quality.screening.windZeroShare;
+      const audit={month:m,hours:group.length,valid:valid.length,zero,nonzero:valid.length-zero,blank,sentinel,invalid,withheld};quality.windAudit.push(audit);
+      if(withheld){
+        quality.windMonths.push(audit);
         for(const r of group){r.windQuarantined=true;for(const k of ['windSpeed','windDirection']){if(r[k]!==null)missing[k]=(missing[k]||0)+1;r[k]=null;}}
       }
     }
     const snow=data.filter(r=>Number.isFinite(r.snowDepth)),positive=snow.filter(r=>r.snowDepth>0).length,freezing=data.filter(r=>Number.isFinite(r.dryBulbTemp)&&r.dryBulbTemp<0).length,completeT=data.every(r=>Number.isFinite(r.dryBulbTemp));
-    if(completeT&&positive>=720&&positive>10*Math.max(1,freezing)){quality.snowSuspect=true;quality.snowRaw={positive,freezing,valid:snow.length};for(const r of data)quarantine(r,'snowDepth');}
+    if(completeT&&positive>=quality.screening.snowPositiveHours&&positive>quality.screening.snowToFreezeRatio*Math.max(1,freezing)){quality.snowSuspect=true;quality.snowRaw={positive,freezing,valid:snow.length};for(const r of data)quarantine(r,'snowDepth');}
     const coordinate=i=>header[i].trim()&&Number.isFinite(Number(header[i]))?Number(header[i]):null;
     return { location: { city: header[1], state: header[2], country: header[3], latitude:coordinate(6),longitude:coordinate(7),timezone:coordinate(8), elevation:coordinate(9), source:header[4], station:header[5] }, data, missing,quality, designHeader:lines[1]||'', comments:lines.slice(5,7) };
   }
@@ -93,7 +96,7 @@
       counts[b][Math.round(d/22.5)%16]++;
     }
     const valid=rows.length-missing;
-    const percentages=counts.map(bin=>bin.map(n=>valid?100*n/valid:0));
+    const percentages=counts.map(bin=>bin.map(n=>valid?100*n/valid:null));
     return {bounds,counts,percentages,valid,missing,calm,calmPercent:valid?100*calm/valid:null};
   }
   function climateIntelligence(rows){
