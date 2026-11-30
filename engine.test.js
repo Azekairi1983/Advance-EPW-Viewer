@@ -520,3 +520,20 @@ test('shared outdoor-air component kernel and reference duration accounting are 
  assert.match(P.render(r,'test',true),/ASHRAE 90.1-2022 design-development checklist/);assert.match(S.csv(b),/Observed peak fraction/);
  const bad=S.build(analyze(fixture({missing:true})),true).intent;assert.equal(bad.bins.length,0);assert.ok(bad.standards.every(x=>x[5].startsWith('Not evaluated')));
 });
+
+test('multivariate lag models use matched chronological samples, training-only scaling and unit-safe test errors',()=>{
+ const S=require('./climate-study'),N=8760,rows=Array.from({length:N},(_,i)=>{const d=new Date(Date.UTC(2025,0,1, i)),h=d.getUTCHours(),t=18+9*Math.sin(i*.021)+4*Math.sin(h*Math.PI/12),w=8+2*Math.cos(i*.033);return {month:d.getUTCMonth()+1,day:d.getUTCDate(),hour:h+1,t,w,dp:3+2*Math.sin(i*.03),wb:t-4,ghi:Math.max(0,600*Math.sin((h-6)*Math.PI/12)),p:100000+500*Math.sin(i*.02),wind:2+Math.cos(i*.05)};});
+ const r={exposure:{samples:rows},quality:{}},q=S.multivariateRegression(r,true),ip=S.multivariateRegression(r,false);
+ assert.ok(q.summary.some(x=>x[1]==='Multivariable ridge'));assert.ok(q.detail.length>=5);
+ for(const [target] of q.detail){const s=q.summary.filter(x=>x[0]===target);assert.equal(s.filter(x=>x[2]==='Selected').length,1);assert.ok(s.every(x=>x[4]===s[0][4]&&x[5]===s[0][5]&&x[6]===s[0][6]));assert.ok(s.every(x=>Number.isFinite(x[9])&&x[9]>=0));}
+ const c=q.detail.find(x=>x[0]==='Dry bulb'),f=ip.detail.find(x=>x[0]==='Dry bulb');assert.ok(Math.abs(1.8*c[2]-f[2])<.001);assert.ok(q.detail.every(x=>x[5]<N));
+ const constant={exposure:{samples:rows.map(x=>({...x,t:15}))},quality:{}};assert.ok(S.multivariateRegression(constant).withheld.some(x=>x[0]==='Dry bulb'));
+});
+test('design applications reconcile weather opportunities with coincident reference component exposure',()=>{
+ const E=require('./engine'),S=require('./climate-study'),r={exposure:{samples:[{t:35,w:8,p:101325,wb:18,h:55,month:1},{t:8,w:5,p:101325,wb:5,h:20,month:1},{t:28,w:20,p:101325,wb:23,h:80,month:1}]}};
+ const ops=E.operationsStudy(r.exposure.samples),q=S.designApplications(r,ops,true,S.airflowView(1000));
+ for(const x of q.rows){assert.ok(x[2]<=x[1]&&x[2]<=x[3]);assert.ok(x[4]===null||x[4]>=0&&x[4]<=100);}
+ const econ=q.rows.find(x=>x[0]==='Air economizer weather window');assert.equal(econ[1],1);assert.equal(econ[2],0);
+ const heat=q.rows.find(x=>x[0]==='Sensible heat recovery');assert.equal(heat[4],100);
+ const bad={exposure:{samples:r.exposure.samples.map((x,i)=>i===0?{...x,w:null}:x)}};assert.ok(S.designApplications(bad,E.operationsStudy(bad.exposure.samples),true,S.airflowView(1000)).rows.every(x=>x[1]===null&&x[4]===null));
+});
