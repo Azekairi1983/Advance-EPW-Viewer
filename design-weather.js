@@ -158,8 +158,19 @@ function compare(r,engine,format,options={}){
   try{const response=await fetcher(ieccURL+'/query?'+q,{signal:controller.signal});if(!response.ok)throw Error('HTTP error');return ieccRecord(l,await response.json());}
   catch{return fail('County map unavailable; retry online or confirm with local authority');}finally{clearTimeout(timer);}
  }
+ // A typical-year estimate must never be represented as an authoritative station zone.
+ function thermalScreen(exposure){
+  const h=exposure?.hAshrae,c=exposure?.c10;
+  if(![h,c].every(F)||h<0||c<0)return null;
+  let z=null;
+  if(h>4000&&c<=2500)z=h>7000?'8':h>5000?'7':'6';
+  else if(c<=3500&&h<=4000)z=h>3000?'5':h>2000?'4':'3';
+  else if(h<=2000&&c>3500)z=c>6000?'0':c>5000?'1':'2';
+  return z===null?null:{system:'ASHRAE thermal-zone screening',zone:z,status:'EPW estimate',edition:'169-2013 thermal criteria (65°F and 50°F bases)',source:'https://www.nctcog.org/getContentAsset/f7cf8338-6ff5-4854-8182-fdc6532969c4/dfc3d011-8f63-43f6-9ed8-4b444333a1d0/ASHRAE-Standard-169-2013-CZ-Definition-Excerpts.pdf',reason:'HDD65°F '+Math.round(h*1.8)+'; CDD50°F '+Math.round(c*1.8)+'; typical year, not a published station classification'+(/[0-6]/.test(z)?'; moisture letter not assigned':'')};
+ }
  function jurisdictionRows(location,design,options={}){
-  const result=[{system:'ASHRAE Standard 169',zone:design.zone??null,edition:design.zoneEdition??null,source:design.zoneSource??null,status:design.zone?'station reference':'unavailable',reason:design.zone?'Station classification, not adopted project code':'No qualified station reference; import permitted edition-labelled data'}];
+  const result=[{system:'ASHRAE Standard 169',zone:design.zone??null,edition:design.zoneEdition??null,source:design.zoneSource??null,status:design.zone?'published reference':'unavailable',reason:design.zone?'Published station or county reference, not adopted project code':'No qualified published station reference'}];
+  if(!design.zone){const screen=thermalScreen(options.exposure);if(screen)result.push(screen);}
   if(isCalifornia(location)){
    const ca=options.californiaZone;
    result.push(ca?.key===coordinateKey(location)?ca:{system:'California Title 24 / CEC',source:cecSource,status:'pending',reason:'Online station-coordinate lookup not completed'});
@@ -171,5 +182,5 @@ function compare(r,engine,format,options={}){
   return result;
  }
 
-return {defs,parseHeader,parseCompanion,importStation,match,compare,parseZoneText,referenceZone,isCalifornia,coordinateKey,californiaRecord,lookupCalifornia,jurisdictionRows,isUS,ieccRecord,lookupIECC};
+return {defs,parseHeader,parseCompanion,importStation,match,compare,parseZoneText,referenceZone,isCalifornia,coordinateKey,californiaRecord,lookupCalifornia,jurisdictionRows,isUS,ieccRecord,lookupIECC,thermalScreen};
 });
