@@ -125,13 +125,14 @@ function build(r,si=true,limits={}){
  disciplines.push({title:'Economics and ownership',evidence:costs.map(c=>c.name+': '+show(c.value,'costArea',si,2)).join(' · ')+'. Assumed electricity price '+fmt(ep,3)+' currency units/kWh and heat pump COP '+fmt(cop,2)+'.',action:'Compare indicative annual transmission cost for alternative assemblies and heat sources. Use climate exposure to prioritize lifecycle cost studies, not investment returns.',verify:'Actual tariffs, seasonal equipment performance, capital and maintenance costs, demand charges, discount rate and service life.'});
  disciplineGroups.push({title:'Structural and civil climate exposure',ids:['windPressure95','windPressureMax','freezeIndex','snowmax','freeze']},{title:'Illustrative energy economics',ids:['cost0','cost1']});
  const visuals=buildVisuals(r,si,ops,env,costs);
+ const matrices=buildMatrices(r,si);
  const monthlyHeat=e.monthHour.map(row=>row.map(v=>cv(v.value,'temperature',si)));
  const solarMixed=regression(e.solarRegression,'count','temperature',si);
  const solarEquation=F(solarMixed.slope)?'T ('+transform('temperature',si)[2]+') = '+fmt(solarMixed.slope,4)+' × GHI (Wh/m²) '+(solarMixed.intercept<0?'− ':'+ ')+fmt(Math.abs(solarMixed.intercept),2):'Not available';
- return {rows,findings,visuals,disciplines,disciplineGroups,façade,operationsGroups,operationMonthly,solarOptions,persistence,distribution,rel,tails,monthly,monthlyHeat,solarEquation,dayPeak,hourPeak,coldDir,zones:e.zones,shiftZones:e.shiftZones,system:sys,si,warnings:r.warnings,location:[r.location.city,r.location.state,r.location.country].filter(Boolean).join(', ')};
+ return {rows,findings,visuals,matrices,disciplines,disciplineGroups,façade,operationsGroups,operationMonthly,solarOptions,persistence,distribution,rel,tails,monthly,monthlyHeat,solarEquation,dayPeak,hourPeak,coldDir,zones:e.zones,shiftZones:e.shiftZones,system:sys,si,warnings:r.warnings,location:[r.location.city,r.location.state,r.location.country].filter(Boolean).join(', ')};
 }
 const quote=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-function csv(study){return [['ID','Metric','Value','Unit','Valid count','Method'],...study.rows.map(m=>[m.id,m.label,m.value,m.unit,m.n,m.method]),[],['Finding','Evidence','Meaning','Action','Verify','Priority','Stage'],...study.findings.map(f=>[f.title,f.evidence,f.meaning,f.action,f.verify,f.priority,f.stage]),[],['Month','Mean dry bulb','Daily HDD','Daily CDD','Heating degree-hours','Cooling degree-hours','GHI','Mean snow depth','Snow n'],...study.monthly,[],['Thermal cohort','Threshold','Hours','Dew point','Wet bulb','Wind'],...study.tails,[],['Predictor','Response','n','r','Adjusted r','Slope','Intercept','RMSE','R²'],...study.rel,[],['ASHRAE thermal zone',study.zones.ashrae??'Not available'],['NECB thermal zone',study.zones.necb??'Not available'],['Solar regression (GHI SI reference)',study.solarEquation],[],['Month','Sensible heat','Sensible cool','Latent removal','Ideal recovery','Valid n'],...study.operationMonthly,[],['Solar option','Tilt','Annual','Cold-hour','Hot-hour','Valid n'],...study.solarOptions,[],['Lag hours','Paired n','Anomaly autocorrelation'],...study.persistence,[],['Discipline','Evidence','Action','Verification'],...study.disciplines.map(d=>[d.title,d.evidence,d.action,d.verify]),[],['Facade','Annual incident resource','Illustrative transmitted resource','SHGC'],...study.façade,[],['Chart','Series','Category','Value','Unit'],...study.visuals.flatMap(v=>v.series.flatMap(s=>s.values.map((x,i)=>[v.title,s.name,v.labels[i],x,v.unit]))),['Data quality warnings'],...study.warnings.map(w=>[w])].map(r=>r.map(quote).join(',')).join('\n');}
+function csv(study){return [['ID','Metric','Value','Unit','Valid count','Method'],...study.rows.map(m=>[m.id,m.label,m.value,m.unit,m.n,m.method]),[],['Finding','Evidence','Meaning','Action','Verify','Priority','Stage'],...study.findings.map(f=>[f.title,f.evidence,f.meaning,f.action,f.verify,f.priority,f.stage]),[],['Month','Mean dry bulb','Daily HDD','Daily CDD','Heating degree-hours','Cooling degree-hours','GHI','Mean snow depth','Snow n'],...study.monthly,[],['Thermal cohort','Threshold','Hours','Dew point','Wet bulb','Wind'],...study.tails,[],['Predictor','Response','n','r','Adjusted r','Slope','Intercept','RMSE','R²'],...study.rel,[],['ASHRAE thermal zone',study.zones.ashrae??'Not available'],['NECB thermal zone',study.zones.necb??'Not available'],['Solar regression (GHI SI reference)',study.solarEquation],[],['Month','Sensible heat','Sensible cool','Latent removal','Ideal recovery','Valid n'],...study.operationMonthly,[],['Solar option','Tilt','Annual','Cold-hour','Hot-hour','Valid n'],...study.solarOptions,[],['Lag hours','Paired n','Anomaly autocorrelation'],...study.persistence,[],['Discipline','Evidence','Action','Verification'],...study.disciplines.map(d=>[d.title,d.evidence,d.action,d.verify]),[],['Facade','Annual incident resource','Illustrative transmitted resource','SHGC'],...study.façade,[],['Chart','Series','Category','Value','Unit'],...study.visuals.flatMap(v=>v.series.flatMap(s=>s.values.map((x,i)=>[v.title,s.name,v.labels[i],x,v.unit]))),[],['Monthly hourly matrix','Month','Hour ending','Mean','Unit','Valid samples'],...study.matrices.flatMap(m=>m.z.flatMap((row,h)=>row.map((v,j)=>[m.title,M[j],h+1,v,m.unit,m.counts[h][j]]))),['Data quality warnings'],...study.warnings.map(w=>[w])].map(r=>r.map(quote).join(',')).join('\n');}
 function heatSVG(study){
  const z=study.monthlyHeat,valid=z.flat().filter(F),lo=valid.length?Math.min(...valid):0,hi=valid.length?Math.max(...valid):1,unit=transform('temperature',study.si)[2],esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
  const stops=[[29,66,126],[121,173,209],[246,244,223],[237,153,92],[168,36,53]];
@@ -143,6 +144,28 @@ function heatSVG(study){
  svg+='<rect x="220" y="330" width="220" height="8" fill="url(#kq-heat-scale)"/><text x="211" y="338" text-anchor="end">'+fmt(valid.length?lo:null)+' '+unit+'</text><text x="449" y="338">'+fmt(valid.length?hi:null)+' '+unit+'</text></g></svg>';return svg;
 }
 
+
+function buildMatrices(r,si){
+ const groups=[['dryBulbTemp','temperature','Temperature'],['relativeHumidity','percent','Relative humidity'],['globalHorizontalRadiation','irradiation','Horizontal solar irradiation'],['windSpeed','speed','Wind speed']];
+ return groups.map(([key,kind,title])=>{
+  const h=r.charts.heatmaps[key],labels=r.charts.labels,cols=Array.from({length:12},(_,i)=>labels.map((v,j)=>Number(v.slice(0,2))===i+1?j:-1).filter(j=>j>=0));
+  const values=Array.from({length:24},(_,hour)=>cols.map(idx=>idx.map(j=>h?.z[hour]?.[j]).filter(F)));
+  return {key,title,kind,unit:transform(kind,si)[2],z:values.map(row=>row.map(a=>cv(a.length?a.reduce((s,v)=>s+v,0)/a.length:null,kind,si))),counts:values.map(row=>row.map(a=>a.length))};
+ });
+}
+function matrixSVG(m){
+ const vals=m.z.flat().filter(F).sort((a,b)=>a-b),lo=vals.length?vals[0]:null,hi=vals.length?vals.at(-1):null,low=engine.quantile(vals,.02),high=engine.quantile(vals,.98);
+ if(!vals.length)return '<p>Not available — no valid observations for this variable.</p>';
+ const stops=m.kind==='temperature'?[[25,56,107],[97,163,205],[246,244,224],[236,143,81],[164,35,48]]:m.kind==='irradiation'?[[25,41,65],[78,111,156],[169,155,105],[241,188,81],[255,240,160]]:[[237,246,244],[163,210,208],[89,168,174],[38,111,137],[21,57,91]];
+ const gid='matrix-scale-'+m.key;
+ const color=v=>{if(!F(v))return '#e2e8ed';const t=(high===low?.5:Math.max(0,Math.min(1,(v-low)/(high-low))))*4,k=Math.min(3,Math.floor(t)),a=t-k;return 'rgb('+stops[k].map((x,j)=>Math.round(x+(stops[k+1][j]-x)*a)).join(',')+')';};
+ let svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 365" role="img" aria-label="'+esc(m.title+' monthly hourly mean')+'"><defs><linearGradient id="'+gid+'">'+stops.map((s,i)=>'<stop offset="'+(i*25)+'%" stop-color="rgb('+s.join(',')+')"/>').join('')+'</linearGradient></defs><g font-family="system-ui,sans-serif" font-size="11" fill="#526579">';
+ for(let h=0;h<24;h++)for(let j=0;j<12;j++){const v=m.z[h][j];svg+='<rect x="'+(70+j*55)+'" y="'+(23+(23-h)*11.5)+'" width="55" height="11.5" fill="'+color(v)+'"><title>'+esc(M[j]+' · hour ending '+(h+1)+' · '+fmt(v,1)+' '+m.unit+' · n='+m.counts[h][j])+'</title></rect>';}
+ for(let j=0;j<12;j++)svg+='<text x="'+(97.5+j*55)+'" y="314" text-anchor="middle">'+M[j]+'</text>';
+ for(const h of [1,6,12,18,24])svg+='<text x="62" y="'+(31+(24-h)*11.5)+'" text-anchor="end">'+String(h).padStart(2,'0')+':00</text>';
+ svg+='<rect x="230" y="331" width="280" height="9" rx="3" fill="url(#'+gid+')"/><text x="220" y="340" text-anchor="end">'+fmt(low,1)+' '+esc(m.unit)+'</text><text x="520" y="340">'+fmt(high,1)+' '+esc(m.unit)+'</text></g></svg>';
+ return svg+'<small>Cell mean range '+esc(fmt(lo,1)+' to '+fmt(hi,1)+' '+m.unit)+' · '+m.counts.flat().reduce((a,b)=>a+b,0).toLocaleString()+' valid hourly records. Display color limits are P2–P98 of cell means; gray indicates missing. Exact values are unchanged.</small>';
+}
 const PALETTE=['#236d98','#d47d37','#148579','#a65b9b','#75869a'];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function buildVisuals(r,si,ops,env,costs){
@@ -196,6 +219,6 @@ function psychroSVG(r,si){
  for(const [k,n] of bins){const [a,b]=k.split(',').map(Number);s+='<rect x="'+(70+a*13)+'" y="'+(245-(b+1)*7)+'" width="13" height="7" fill="#137d8b" fill-opacity="'+(.15+.85*Math.sqrt(n/peak))+'"><title>'+n+' hours</title></rect>';}
  return s+'<text x="70" y="17">'+esc(transform('ratio',si)[2])+'</text><text x="395" y="289" text-anchor="middle">Dry bulb ('+esc(transform('temperature',si)[2])+')</text></g></svg><small>Outdoor joint density · '+samples.length.toLocaleString()+' paired hours · darker cells indicate higher frequency. Station-pressure humidity ratio; not a comfort compliance chart.</small>';
 }
-return {build,csv,cv,show,transform,regression,fieldKinds,heatSVG,visualSVG,visualFigure,windSVG,seasonalWind,psychroSVG};
+return {build,csv,cv,show,transform,regression,fieldKinds,heatSVG,visualSVG,visualFigure,windSVG,seasonalWind,psychroSVG,matrixSVG};
 
 });
