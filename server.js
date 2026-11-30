@@ -3,7 +3,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { analyze } = require('./engine');
-const assets = {'/':'index.html','/index.html':'index.html','/ace.html':'ace.html','/engine.js':'engine.js','/dashboard.js':'dashboard.js'};
+const assets = {'/':'index.html','/index.html':'index.html','/ace.html':'ace.html','/engine.js':'engine.js','/dashboard.js':'dashboard.js','/analysis-worker.js':'analysis-worker.js'};
 const server = http.createServer(async (req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
   if (req.method==='POST' && req.url==='/api/analyze') {
@@ -17,8 +17,9 @@ const server = http.createServer(async (req,res)=>{
     return;
   }
   if (req.method==='GET' && req.url==='/api/health') {res.setHeader('Content-Type','application/json');res.end('{"status":"ok"}');return;}
-  if (req.method==='GET' && Object.hasOwn(assets,req.url)) {
-    const name=assets[req.url]; res.setHeader('Content-Type',name.endsWith('.js')?'text/javascript; charset=utf-8':'text/html; charset=utf-8');
+  const pathname=new URL(req.url,'http://localhost').pathname;
+  if (req.method==='GET' && Object.hasOwn(assets,pathname)) {
+    const name=assets[pathname]; res.setHeader('Content-Type',name.endsWith('.js')?'text/javascript; charset=utf-8':'text/html; charset=utf-8');
     fs.createReadStream(path.join(__dirname,name)).pipe(res);return;
   }
   res.writeHead(404);res.end('Not found');

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ACE - Authentication Required</title>
+  <title>KlimaKoIQ | Climate Intelligence</title>
   
   <!-- Firebase SDK -->
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
@@ -13,7 +13,7 @@
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
       font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      background: radial-gradient(ellipse at 12% 15%, #146b78 0%, transparent 45%), linear-gradient(135deg,#102338,#19394d);
       min-height: 100vh;
       display: flex;
       align-items: center;
@@ -70,8 +70,9 @@
   <div class="auth-container">
     <div class="auth-card">
       <div class="auth-header">
-        <h1>ACE</h1>
-        <p>Advanced Climate Engine</p>
+        <h1>KlimaKoIQ</h1>
+        <p>Climate intelligence for building engineers</p>
+        <p style="font-size:13px;line-height:1.5;color:#087a82;margin-bottom:22px">New climate dashboard · Quality-checked EPW analysis · Faster, on-demand charts</p>
       </div>
       
       <div class="form-toggle">
@@ -119,7 +120,7 @@
     auth.onAuthStateChanged((user) => {
       if (user) {
         console.log('User authenticated:', user.email);
-        window.location.href = './ace.html';
+        window.location.href = './ace.html?v=2.1';
       }
     });
 

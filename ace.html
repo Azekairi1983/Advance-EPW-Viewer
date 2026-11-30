@@ -3,17 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Advanced Climate Engine (ACE) - Complete</title>
+  <title>KlimaKoIQ | Climate Intelligence</title>
   
   <!-- Firebase SDK -->
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
   
-  <!-- ACE Analysis Libraries -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@2.0.0"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.0"></script>
-  <script src="https://cdn.plot.ly/plotly-2.18.0.min.js"></script>
+  <!-- Chart libraries are loaded on demand, not before authentication. -->
   
   <script>
     // Firebase configuration for klimakoiq.com
@@ -118,7 +114,7 @@
           currentUser = user;
           if (user) {
             console.log('User authenticated:', user.email);
-            setTimeout(() => showMainApp(), 500);
+            showMainApp();
           } else {
             console.log('User not authenticated');
             showAuthOverlay();
@@ -1808,16 +1804,16 @@
   </div>
 
   <!-- Main ACE Application (hidden by default) -->
-  <div id="mainApp" class="container" style="display: none; visibility: hidden;">
+  <div id="mainApp" class="container verified-only" style="display: none; visibility: hidden;">
     <header>
       <div class="header-content">
         <div style="display: flex; align-items: center; gap: 15px; margin-bottom: 10px;">
           <div style="background: linear-gradient(45deg, #007bff, #0056b3); color: white; width: 50px; height: 50px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 18px; box-shadow: 0 4px 8px rgba(0,123,255,0.3);">
-            ACE
+            KQ
           </div>
           <div>
-            <h2 style="margin: 0; color: #2c3e50;">Advanced Climate Engine</h2>
-            <p style="margin: 5px 0 0 0; color: #495057; font-style: italic; font-size: 0.9rem; font-weight: 500;">The ultimate tool for EPW-based climate analysis, design, and visualization</p>
+            <h2 style="margin: 0; color: #2c3e50;">KlimaKoIQ <span style="font-size:.65em;color:#087a82">2.1</span></h2>
+            <p style="margin:5px 0 0;color:#495057;font-size:.9rem;font-weight:500">Climate intelligence · Engineering analytics · Fast dashboard</p>
           </div>
         </div>
         <div class="user-info">
@@ -1836,7 +1832,7 @@
     </header>
 
     <div id="uploadSection">
-      <p>Drag & Drop your EPW file here or use the button below:</p>
+      <h2>Start a climate analysis</h2><p>Upload or drop an EPW weather file. Your weather data stays on your device.</p>
       <input type="file" id="fileInput" accept=".epw"><br>
       <label><strong>Select Weather Parameter:</strong></label><br>
       <select id="parameterSelect" disabled></select><br>
@@ -1849,9 +1845,9 @@
       </div>
     </div>
 
-    <section id="verified-summary" style="padding:20px;border:1px solid #cbd5e1;border-radius:12px;margin:20px 0;background:white;color:#24364b" aria-live="polite">Upload an EPW file to see quality-checked climate metrics.</section>
+    <section id="verified-summary" style="padding:20px;border:1px solid #cbd5e1;border-radius:12px;margin:20px 0;background:white;color:#24364b" aria-live="polite"><h2>Climate intelligence dashboard</h2><p>Upload a weather file for an immediate annual overview, empirical design temperatures, monthly trends, and interactive engineering graphs.</p><div class="verified-grid"><article><strong>Temperature</strong>Hourly patterns &amp; percentiles</article><article><strong>Solar</strong>Radiation &amp; energy totals</article><article><strong>Wind</strong>Direction &amp; frequency</article><article><strong>HVAC</strong>Design screening &amp; degree days</article></div></section>
     <style>
-      .verified-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:16px 0}.verified-grid article{border:1px solid #cbd5e1;padding:14px;border-radius:9px;background:#f8fafc}.verified-grid strong{display:block;font-size:1.3rem;margin-top:6px}#verified-summary table{width:100%;border-collapse:collapse}#verified-summary td,#verified-summary th{padding:8px;text-align:left;border-bottom:1px solid #e2e8f0;white-space:nowrap}.verified-only .tabs,.verified-only .tab-content{display:none!important}
+      .verified-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:16px 0}.verified-grid article{border:1px solid #cbd5e1;padding:14px;border-radius:9px;background:#f8fafc;border-top:3px solid #087a82}.verified-grid strong{display:block;font-size:1.3rem;margin-top:6px}#verified-summary table{width:100%;border-collapse:collapse}#verified-summary td,#verified-summary th{padding:8px;text-align:left;border-bottom:1px solid #e2e8f0;white-space:nowrap}.verified-only .tabs,.verified-only .tab-content,.verified-only #uploadSection .button-group,.verified-only #uploadSection label,.verified-only #parameterSelect{display:none!important}#verified-summary button{background:#087a82;color:white;border:0;border-radius:7px;padding:10px 15px;cursor:pointer}#verified-summary button:disabled{opacity:.55;cursor:wait}#verified-summary select{max-width:100%}
     </style>
     <div class="tabs">
       <div class="tab active" data-tab="timeseries">Time Series</div>
@@ -2926,24 +2922,33 @@
 
       showLoading();
       const reader = new FileReader();
+      const request=++window.klimaUploadId;
       reader.onload = async function(e) {
         try {
+          if(request!==window.klimaUploadId)return;
           const app=document.getElementById('mainApp');
           app.classList.add('verified-only');
           weatherData=null;globalClimateData=null;
           for(const id of ['parameterSelect','downloadSelectedCSV','downloadAllCSV','downloadBinCSV','downloadReport','downloadPDFReport']) document.getElementById(id).disabled=true;
-          const summary=await renderVerifiedSummary(e.target.result);
+          const summary=await renderVerifiedSummary(e.target.result,request);
+          if(request!==window.klimaUploadId)return;
+          document.getElementById('weatherFileInfo').textContent=`Weather File: ${file.name} — quality-checked dashboard`;
           if(summary.annual.hours!==8760 || Object.keys(summary.missing).length || summary.annual.precipitationMM===null) {
             document.getElementById('weatherFileInfo').textContent=`Weather File: ${file.name} — quality-checked summary only`;
+            const note=document.createElement('p');note.textContent='Detailed legacy reports require a complete non-leap hourly file with valid core fields and hourly precipitation. The quality-checked dashboard remains available.';document.getElementById('verified-summary').append(note);
             hideLoading();return;
           }
-          parseEPWFile(e.target.result, file.name);
-          app.classList.remove('verified-only');
+          const button=document.createElement('button');button.textContent='Open detailed engineering tools & reports';
+          document.getElementById('verified-summary').prepend(button);
+          button.addEventListener('click',async()=>{button.disabled=true;button.textContent='Loading engineering tools…';try{await loadLegacyLibraries();if(request!==window.klimaUploadId)return;app.classList.remove('verified-only');parseEPWFile(e.target.result,file.name);button.textContent='Detailed engineering tools ready';}catch(error){app.classList.add('verified-only');button.disabled=false;button.textContent='Retry detailed engineering tools';alert(error.message);}});
+          hideLoading();
         } catch (error) {
+          if(request!==window.klimaUploadId)return;
           alert('Error parsing EPW file: ' + error.message);
           hideLoading();
         }
       };
+      reader.onerror=()=>{if(request===window.klimaUploadId){hideLoading();alert('Unable to read the selected EPW file.');}};
       reader.readAsText(file);
     }
 
@@ -9600,7 +9605,7 @@
       }
     });
   </script>
-  <script src="engine.js"></script>
-  <script src="dashboard.js"></script>
+  <script src="engine.js?v=2.1"></script>
+  <script src="dashboard.js?v=2.1"></script>
 </body>
 </html>
