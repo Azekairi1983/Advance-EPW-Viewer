@@ -120,14 +120,22 @@
       measurementId: "G-Y5CDVM876W"
     };
 
-    firebase.initializeApp(firebaseConfig);
-    const auth = firebase.auth();
+    let auth = null;
+    try {
+      if (typeof firebase === 'undefined' || !firebase.auth) throw new Error('Firebase authentication library could not load.');
+      if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+      auth = firebase.auth();
+    } catch (error) {
+      const message = document.getElementById('authMessage');
+      message.className = 'auth-message error';
+      message.textContent = 'Authentication is unavailable. Check your connection and reload this page. ' + error.message;
+    }
     let isSignUp = false;
 
-    auth.onAuthStateChanged((user) => {
+    if (auth) auth.onAuthStateChanged((user) => {
       if (user) {
         console.log('User authenticated:', user.email);
-        window.location.href = './ace.html?v=2.3';
+        window.location.replace(new URL('./ace.html?v=2.4', window.location.href).href);
       }
     });
 
@@ -157,6 +165,12 @@
       const authMessage = document.getElementById('authMessage');
       const authSubmit = document.getElementById('authSubmit');
       
+      if (!auth) {
+        authMessage.className = 'auth-message error';
+        authMessage.textContent = 'Authentication is unavailable. Reload and try again.';
+        return;
+      }
+      authMessage.className = '';
       authSubmit.disabled = true;
       authSubmit.textContent = isSignUp ? 'Creating Account...' : 'Signing In...';
 
@@ -169,7 +183,8 @@
           authMessage.innerHTML = '<div class="auth-message success">Signed in successfully!</div>';
         }
       } catch (error) {
-        authMessage.innerHTML = `<div class="auth-message error">${error.message}</div>`;
+        authMessage.className = 'auth-message error';
+        authMessage.textContent = error.message;
       } finally {
         authSubmit.disabled = false;
         authSubmit.textContent = isSignUp ? 'Sign Up' : 'Sign In';

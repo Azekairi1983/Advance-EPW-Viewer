@@ -10,7 +10,7 @@
     windDirection: [20, 0, 360], windSpeed: [21, 0, 40],
     liquidPrecipitationDepth: [33, 0, 998], liquidPrecipitationQuantity: [34, 0, 98]
   };
-  const supplementaryFields={globalIlluminance:[16,0,999899],directIlluminance:[17,0,999899],diffuseIlluminance:[18,0,999899],totalSkyCover:[22,0,10],opaqueSkyCover:[23,0,10]};
+  const supplementaryFields={globalIlluminance:[16,0,999899],directIlluminance:[17,0,999899],diffuseIlluminance:[18,0,999899],totalSkyCover:[22,0,10],opaqueSkyCover:[23,0,10],extraterrestrialHorizontal:[10,0,9998],extraterrestrialDirectNormal:[11,0,9998],horizontalInfrared:[12,0,9998],zenithLuminance:[19,0,9998],visibility:[24,0,9998],ceilingHeight:[25,0,77776],precipitableWater:[28,0,998],snowDepth:[30,0,998],daysSinceSnow:[31,0,98],albedo:[32,0,1]};
   function parse(content) {
     const lines = content.replace(/^\uFEFF/, '').trim().split(/\r?\n/);
     const header = lines[0]?.split(',');
@@ -34,7 +34,7 @@
       data.push(record);
     }
     const coordinate=i=>header[i].trim()&&Number.isFinite(Number(header[i]))?Number(header[i]):null;
-    return { location: { city: header[1], state: header[2], country: header[3], latitude:coordinate(6),longitude:coordinate(7),timezone:coordinate(8) }, data, missing };
+    return { location: { city: header[1], state: header[2], country: header[3], latitude:coordinate(6),longitude:coordinate(7),timezone:coordinate(8), elevation:coordinate(9), source:header[4], station:header[5] }, data, missing };
   }
   const sum = values => values.reduce((a,b) => a+b,0);
   const values = (rows,key) => rows.map(r=>r[key]).filter(Number.isFinite);
@@ -165,13 +165,22 @@
       precipitationMM: rain ? sum(values(rows,'liquidPrecipitationDepth')) : null,
       wetDays: rain ? [...days.values()].filter(d=>d.some(r=>r.liquidPrecipitationDepth>0)).length : null };
   }
+  function supplementalStudy(rows) {
+    const keys=['atmosphericPressure','extraterrestrialHorizontal','extraterrestrialDirectNormal','horizontalInfrared','globalIlluminance','directIlluminance','diffuseIlluminance','zenithLuminance','totalSkyCover','opaqueSkyCover','visibility','ceilingHeight','precipitableWater','snowDepth','daysSinceSnow','albedo'];
+    const fields=Object.fromEntries(keys.map(key=>{const sorted=values(rows,key).sort((a,b)=>a-b);return [key,{n:sorted.length,mean:mean(sorted),p05:quantile(sorted,.05),median:quantile(sorted,.5),p95:quantile(sorted,.95),max:quantile(sorted,1)}];}));
+    const dew=rows.filter(r=>Number.isFinite(r.dryBulbTemp)&&Number.isFinite(r.dewPointTemp)&&r.dewPointTemp<=r.dryBulbTemp+.5);
+    const mild=rows.filter(r=>Number.isFinite(r.dryBulbTemp)&&Number.isFinite(r.relativeHumidity)&&Number.isFinite(r.windSpeed));
+    const pairs=rows.filter(r=>Number.isFinite(r.dryBulbTemp)&&Number.isFinite(r.relativeHumidity)&&Number.isFinite(r.atmosphericPressure));
+    const enthalpy=pairs.map(r=>{const w=humidityRatio(r.dryBulbTemp,r.relativeHumidity,r.atmosphericPressure);return w===null?null:1.006*r.dryBulbTemp+w/1000*(2501+1.86*r.dryBulbTemp);}).filter(Number.isFinite).sort((a,b)=>a-b);
+    return {fields,dewPointSpread:{n:dew.length,within2C:dew.filter(r=>r.dryBulbTemp-r.dewPointTemp<=2).length},ventilationScreen:{n:mild.length,hours:mild.filter(r=>r.dryBulbTemp>=18&&r.dryBulbTemp<=26&&r.relativeHumidity>=30&&r.relativeHumidity<=70&&r.windSpeed>=.5&&r.windSpeed<=6).length},enthalpy:{n:enthalpy.length,p05:quantile(enthalpy,.05),median:quantile(enthalpy,.5),p95:quantile(enthalpy,.95)}};
+  }
   function analyze(content) {
     const {location,data,missing} = parse(content);
     const warnings=[];
     const dewAboveDry=data.filter(r=>r.dewPointTemp!==null&&r.dryBulbTemp!==null&&r.dewPointTemp>r.dryBulbTemp+.5).length;
     if(dewAboveDry)warnings.push(`${dewAboveDry} hours have dew point more than 0.5°C above dry bulb; inspect source observations.`);
     if(data.every(r=>r.liquidPrecipitationDepth===0))warnings.push('All precipitation depths are recorded as zero; this may indicate unavailable precipitation observations, not a dry climate.');
-    return { version: '1.3.0', location, missing, warnings, annual: summarize(data), monthly: Array.from({length:12},(_,i)=>({month:i+1,...summarize(data.filter(r=>r.month===i+1))})), charts:chartData(data), intelligence:climateIntelligence(data), solarGeometry:solarGeometry(data,location),statistics:weatherStatistics(data),coincident:coincidentConditions(data) };
+    return { version: '1.4.0', location, missing, warnings, annual: summarize(data), monthly: Array.from({length:12},(_,i)=>({month:i+1,...summarize(data.filter(r=>r.month===i+1))})), charts:chartData(data), intelligence:climateIntelligence(data), solarGeometry:solarGeometry(data,location),statistics:weatherStatistics(data),coincident:coincidentConditions(data), supplemental:supplementalStudy(data) };
   }
   function humidityRatio(tempC, rh, pressurePa) {
     if (![tempC,rh,pressurePa].every(Number.isFinite) || pressurePa<=0 || rh<0 || rh>100) return null;

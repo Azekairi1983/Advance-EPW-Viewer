@@ -86,7 +86,7 @@
         }
         
         console.log('Firebase SDK loaded, initializing...');
-        firebase.initializeApp(firebaseConfig);
+        if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
         
         // Ensure Firebase Auth is properly set
         window.firebaseAuth = firebase.auth();
@@ -1843,7 +1843,6 @@
         <button id="downloadSelectedCSV" disabled>Download Selected Parameter</button>
         <button id="downloadAllCSV" disabled>Download All Parameters</button>
         <button id="downloadBinCSV" disabled>Download Selected Parameter Bins</button>
-        <button id="downloadReport" class="accent" disabled>Download Text Report</button>
         <button id="downloadPDFReport" class="accent" disabled>Download PDF Report</button>
       </div>
     </div>
@@ -2791,7 +2790,6 @@
       document.getElementById('downloadSelectedCSV').addEventListener('click', downloadSelectedCSV);
       document.getElementById('downloadAllCSV').addEventListener('click', downloadAllCSV);
       document.getElementById('downloadBinCSV').addEventListener('click', downloadBinCSV);
-      document.getElementById('downloadReport').addEventListener('click', downloadReport);
       document.getElementById('downloadPDFReport').addEventListener('click', () => downloadPDFReport());
       
       // Condensate Analysis controls
@@ -2933,14 +2931,15 @@
           weatherData=null;globalClimateData=null;
           window.currentQualityResult=null;
           window.currentEpwSource=content;window.legacyUnavailable='Preparing engineering tools…';
-          for(const id of ['parameterSelect','downloadSelectedCSV','downloadAllCSV','downloadBinCSV','downloadReport','downloadPDFReport']) document.getElementById(id).disabled=true;
+          for(const id of ['parameterSelect','downloadSelectedCSV','downloadAllCSV','downloadBinCSV','downloadPDFReport']) document.getElementById(id).disabled=true;
           const summary=await renderVerifiedSummary(content,request);
           if(request!==window.klimaUploadId)return;
           window.currentQualityResult=summary;
+          window.currentEpwFilename=filename;
           status.textContent=`Analysis complete · ${summary.annual.hours.toLocaleString()} hourly records`;status.className='upload-success';
           document.getElementById('weatherFileInfo').textContent=`Weather File: ${filename} — quality-checked dashboard`;
           document.getElementById('downloadAllCSV').disabled=false;
-          document.getElementById('downloadReport').disabled=false;document.getElementById('downloadPDFReport').disabled=false;
+          document.getElementById('downloadPDFReport').disabled=false;
           if(summary.annual.hours!==8760 || Object.keys(summary.missing).some(key=>!['liquidPrecipitationDepth','liquidPrecipitationQuantity'].includes(key))) {
             document.getElementById('weatherFileInfo').textContent=`Weather File: ${filename} — quality-checked summary only`;
             window.legacyUnavailable='This EPW has incomplete core values or leap-year records. Climate Analysis and Advanced Metrics provide quality-aware analyses and CSV export; the older full-year tools require 8,760 valid core records.';
@@ -3058,7 +3057,6 @@
       document.getElementById('downloadSelectedCSV').disabled = false;
       document.getElementById('downloadAllCSV').disabled = false;
       document.getElementById('downloadBinCSV').disabled = false;
-      document.getElementById('downloadReport').disabled = false;
       document.getElementById('downloadPDFReport').disabled = false;
 
       // Force fresh calculation of all data
@@ -5190,13 +5188,6 @@
       downloadCSVFile(csv, `${currentParameter}_bins_${currentUnits}.csv`);
     }
 
-    function downloadReport() {
-      if (!weatherData){if(window.currentQualityResult)downloadTextFile(buildStudyReport(window.currentQualityResult),'klimakoiq_climate_analysis.txt');return;}
-      
-      const report = generateClimateReport();
-      downloadTextFile(report, `climate_analysis_report_${currentUnits}.txt`);
-    }
-
     function showPDFChartSelector() {
       if (!weatherData) {
         alert('Please load an EPW file first.');
@@ -5413,42 +5404,12 @@
     }
 
     // Generate PDF directly without chart selector popup
-    async function downloadPDFReport() {
-      if (!weatherData || weatherData.length === 0) {
-        if(window.currentQualityResult){createPDF(convertTextReportToHTML(buildStudyReport(window.currentQualityResult)));return;}
-        alert('Please load weather data first');
-        return;
-      }
-      
-      // Show progress notification
-      const progressDiv = document.createElement('div');
-      progressDiv.id = 'pdf-progress';
-      progressDiv.style.cssText = `
-        position: fixed; top: 20px; right: 20px; background: #e8f4f8;
-        border: 2px solid #2c5aa0; padding: 15px; border-radius: 5px;
-        z-index: 10000; max-width: 300px; font-size: 14px;
-      `;
-      progressDiv.innerHTML = 'Generating comprehensive PDF report...<br><small>Please wait</small>';
-      document.body.appendChild(progressDiv);
-      
+    function downloadPDFReport() {
       try {
-        // Generate PDF using the same content as text report
-        const textReport = generateClimateReport();
-        const pdfContent = convertTextReportToHTML(textReport);
-        
-        if (!pdfContent || typeof pdfContent !== 'string') {
-          throw new Error('Invalid PDF content generated');
-        }
-        
-        console.log('PDF content length:', pdfContent.length);
-        createPDF(pdfContent);
-        
+        if (!window.currentQualityResult) throw new Error('Load and validate an EPW file first.');
+        window.KlimaScientificReport.open(window.currentQualityResult, window.currentEpwFilename);
       } catch (error) {
-        console.error('PDF generation error:', error);
-        alert('Unable to generate PDF report. Please check the console for details.');
-      } finally {
-        // Remove progress notification
-        if (progressDiv) progressDiv.remove();
+        alert('Unable to generate climate report: ' + error.message);
       }
     }
 
@@ -9499,11 +9460,11 @@
       const authMessage = document.getElementById('authMessage');
       const authSubmit = document.getElementById('authSubmit');
       
-      if (!window.firebaseAuth || !firebase || !firebase.auth) {
+      if (!window.firebaseAuth || typeof firebase === 'undefined' || !firebase.auth) {
         console.error('Firebase auth check failed:', {
           firebaseAuth: !!window.firebaseAuth,
-          firebase: !!firebase,
-          firebaseAuthMethod: !!(firebase && firebase.auth)
+          firebase: typeof firebase !== 'undefined',
+          firebaseAuthMethod: typeof firebase !== 'undefined' && !!firebase.auth
         });
         authMessage.innerHTML = '<div class="auth-message error">Authentication system loading. Please wait a moment and try again.</div>';
         // Retry initialization if needed
@@ -9536,22 +9497,18 @@
     }
 
     async function handleLogout() {
-      if (window.signOut && window.firebaseAuth) {
-        try {
-          await window.signOut(window.firebaseAuth);
-          // Redirect back to root domain (login page) after successful logout
-          console.log('Logout successful, redirecting to root domain');
-          window.location.href = '/';
-        } catch (error) {
-          console.error('Logout error:', error);
-          // Even if logout fails, redirect to root domain
-          console.log('Logout error occurred, redirecting to root domain');
-          window.location.href = '/';
-        }
-      } else {
-        // If Firebase not available, still redirect to root domain
-        console.log('Firebase not available, redirecting to root domain');
-        window.location.href = '/';
+      const button = document.querySelector('.logout-btn');
+      if (button) button.disabled = true;
+      try {
+        if (!window.firebaseAuth) throw new Error('Authentication is unavailable. Reload this page and try again.');
+        await window.firebaseAuth.signOut();
+        currentUser = null;
+        showAuthOverlay();
+        window.location.replace(new URL('./index.html#signin', window.location.href).href);
+      } catch (error) {
+        console.error('Logout error:', error);
+        alert('Sign-out did not complete: ' + error.message);
+        if (button) button.disabled = false;
       }
     }
 
@@ -9563,9 +9520,10 @@
       }
     });
   </script>
-  <script src="engine.js?v=2.3"></script>
+  <script src="engine.js?v=2.4"></script>
   <script src="epw-upload.js?v=2.3"></script>
-  <script src="dashboard.js?v=2.3"></script>
+  <script src="dashboard.js?v=2.4"></script>
+  <script src="scientific-report.js?v=2.4"></script>
   <script>document.getElementById('epw-paste-run').addEventListener('click',()=>{const content=document.getElementById('epw-paste-text').value;if(!content.trim()){document.getElementById('upload-status').textContent='Paste the complete EPW content first.';return;}showLoading();void analyzeWeatherContent(content,'Pasted EPW',++window.klimaUploadId);});</script>
 </body>
 </html>
