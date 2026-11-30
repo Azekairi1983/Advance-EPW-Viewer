@@ -3,8 +3,8 @@
 'use strict';
 const profiles=Object.freeze({
  lightweight:[['Qwen3.5-0.8B-q4f16_1-MLC','Qwen3.5-0.8B-q4f32_1-MLC']],
- standard:[['Qwen3.5-4B-q4f16_1-MLC','Qwen3.5-4B-q4f32_1-MLC','Qwen3.5-2B-q4f16_1-MLC','Qwen3.5-2B-q4f32_1-MLC'],['gemma-4-E2B-it-q4f16_1-MLC','gemma-4-E2B-it-q4f32_1-MLC','Phi-4-mini-instruct-q4f16_1-MLC','Phi-4-mini-instruct-q4f32_1-MLC']],
- advanced:[['Qwen3.5-9B-q4f16_1-MLC','Qwen3.5-9B-q4f32_1-MLC','Qwen3.5-4B-q4f16_1-MLC','Qwen3.5-4B-q4f32_1-MLC'],['Phi-4-mini-instruct-q4f16_1-MLC','Phi-4-mini-instruct-q4f32_1-MLC','gemma-4-E2B-it-q4f16_1-MLC','gemma-4-E2B-it-q4f32_1-MLC']]
+ standard:[['Qwen3.5-4B-q4f16_1-MLC','Qwen3.5-4B-q4f32_1-MLC','Qwen3.5-2B-q4f16_1-MLC','Qwen3.5-2B-q4f32_1-MLC','Qwen3.5-0.8B-q4f16_1-MLC','Qwen3.5-0.8B-q4f32_1-MLC'],['gemma-4-E2B-it-q4f16_1-MLC','gemma-4-E2B-it-q4f32_1-MLC','Phi-4-mini-instruct-q4f16_1-MLC','Phi-4-mini-instruct-q4f32_1-MLC']],
+ advanced:[['Qwen3.5-9B-q4f16_1-MLC','Qwen3.5-9B-q4f32_1-MLC','Qwen3.5-4B-q4f16_1-MLC','Qwen3.5-4B-q4f32_1-MLC','Qwen3.5-2B-q4f16_1-MLC','Qwen3.5-2B-q4f32_1-MLC','Qwen3.5-0.8B-q4f16_1-MLC','Qwen3.5-0.8B-q4f32_1-MLC'],['Phi-4-mini-instruct-q4f16_1-MLC','Phi-4-mini-instruct-q4f32_1-MLC','gemma-4-E2B-it-q4f16_1-MLC','gemma-4-E2B-it-q4f32_1-MLC']]
 });
 const categories=Object.freeze({capacity:'Capacity and operating envelope',moisture:'Humidity / condensation constraints',water:'Water availability and treatment',controls:'Controls and commissioning',energy:'Whole-system energy and economics',reliability:'Resilience and service reliability'});
 
