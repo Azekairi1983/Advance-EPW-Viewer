@@ -237,7 +237,7 @@ test('adaptive global rules gate findings and share evidence with reports',()=>{
   if(name==='marine')assert.ok(eq.some(x=>x.id==='marine'));
   if(name==='high altitude')assert.ok(eq.some(x=>x.id==='altitude'));
   if(name==='incomplete')assert.equal(eq.length,0);
-  for(const x of eq){assert.ok(html.includes(x.equipment)&&csv.includes(x.equipment),name+' '+x.id);}
+  for(const x of eq){assert.ok(html.includes(x.equipment)&&csv.includes(x.equipment),name+' '+x.id);assert.ok(x.source&&csv.includes(x.source),name+' source '+x.id);} if(name==='hot dry'){assert.ok(eq.some(x=>x.id==='heat-rejection'));assert.ok(eq.some(x=>x.id==='cool-reset'));assert.ok(!eq.some(x=>x.id==='radiant'));} if(name==='tropical'){assert.ok(eq.some(x=>x.id==='radiant'));assert.ok(eq.some(x=>x.id==='cool-reset'));} if(name==='polar')assert.ok(eq.some(x=>x.id==='heat-reset'));
   if(name==='hot dry'){assert.equal(b.climate.koppen,null);assert.ok(b.suppressed.some(x=>x.id==='freeze'));assert.ok(b.suppressed.some(x=>x.id==='snow'));}
   if(lat<0)assert.equal(b.climate.seasons[0].name,'Summer');
   for(const f of b.findings){assert.ok(html.includes(f.title)&&csv.includes(f.title),name+' '+f.id);}
