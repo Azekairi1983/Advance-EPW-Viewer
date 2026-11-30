@@ -213,14 +213,14 @@ const kqParameterKeys=['dryBulbTemp','dewPointTemp','relativeHumidity','atmosphe
 function renderTabIntelligence(tab,r,si){
  if(!['timeseries','histogram','psychro','hdd-cdd','water','daylighting','heatmaps','windrose'].includes(tab))return;
  const target=document.getElementById(tab);if(!target)return;
- const b=window.currentStudy&&window.currentStudy.si===si?window.currentStudy:KlimaStudy.build(r,si,window.currentStudyLimits||{}),I=b.interpretations;
+ const b=window.currentStudy&&window.currentStudyResult===r&&window.currentStudy.si===si?window.currentStudy:KlimaStudy.build(r,si,window.currentStudyLimits||{}),I=b.interpretations;
  let panel=target.querySelector('.kq-tab-intelligence');if(!panel){panel=document.createElement('section');panel.className='kq-tab-intelligence';target.prepend(panel);}panel.replaceChildren();
  const add=(parent,tag,value)=>{const e=document.createElement(tag);e.textContent=value;parent.append(e);return e;};
  add(panel,'small','CLIMATE INTELLIGENCE / DESIGN IMPLICATIONS');add(panel,'h2',{timeseries:'Timing, extremes and operation',histogram:'Distribution and equipment operating ranges',psychro:'Moisture and conditioning strategy','hdd-cdd':'Seasonal thermal demand',water:'Water, freeze protection and recovery',daylighting:'Solar access, shading and daylight',heatmaps:'Seasonal and diurnal climate patterns',windrose:'Directional exposure and ventilation'}[tab]);
  const insight=(title,text)=>{if(!text)return;const e=add(panel,'article','');add(e,'strong',title);add(e,'p',text);};
  if(tab==='timeseries'||tab==='histogram'){
   const key=kqParameterKeys[(typeof epwParameters!=='undefined'?epwParameters[currentParameter]?.index:6)-6];
-  let ps=null;if(key&&window.currentEpwSource&&key!=='windDirection'&&!['daysSinceSnow','visibility'].includes(key)){
+  let ps=null;if(key&&window.currentEpwSource&&key!=='windDirection'&&!r.supplemental?.fields?.[key]?.suspectedPlaceholder){
     if(window.kqParameterSource!==window.currentEpwSource){window.kqParameterSource=window.currentEpwSource;window.kqParameterRows=KlimaEngine.parse(window.currentEpwSource).data;}
     ps=KlimaStudy.parameterStudy(window.kqParameterRows,key,si);
   }
@@ -268,7 +268,7 @@ function kqSelectedRows(r){
  return {key,rows:window.kqParameterRows.map(row=>suspect?{...row,[key]:null}:row)};
 }
 function renderSelectedSeries(r,si,histogram=false){
- if(histogram&&renderDistributionMode(r,si))return;
+ if(histogram&&renderDistributionMode(r,si)){renderTabIntelligence('histogram',r,si);return;}
  const {key,rows}=kqSelectedRows(r),kind=KlimaStudy.fieldKinds[key]||'count',unit=KlimaStudy.transform(kind,si)[2],name=currentParameter,canvas=document.getElementById(histogram?'histogramChart':'weatherChart');
  if(!canvas||typeof Chart==='undefined')return;
  const valid=rows.map(v=>KlimaStudy.cv(v[key],kind,si)),n=valid.filter(Number.isFinite).length;let labels=[],datasets=[];
@@ -295,7 +295,7 @@ function renderCoilStudy(r,si){
  const q=KlimaStudy.coilStudy(r,settings),v=KlimaStudy.coilPresentation(q,si);window.currentStudyLimits={...window.currentStudyLimits,coil:settings};if(window.currentStudy)window.currentStudy.coilView=v;
  const put=(id,x)=>{const e=document.getElementById(id);if(e)e.textContent=x;};
  put('annual-condensate',v.metrics[4][1]);put('peak-condensate-rate',v.metrics[5][1]);put('avg-condensate-rate',v.metrics[6][1]);put('condensate-hours',q.wet.toLocaleString()+' h');put('ashrae-gal-cfm',Number.isFinite(q.total)&&settings.airflowM3s>0?(q.total/3.785411784/(settings.airflowM3s/.00047194745)).toFixed(3):'Not available');
- if(note){note.innerHTML=KlimaStudy.visualFigure(v.chart);const p=document.createElement('p');p.textContent='Assumptions: outdoor-air only; 90% RH at supply reference; effectiveness and bypass are empirical independent modifiers. Not a coil selection or drainage size.';note.append(p);}
+ if(note){note.replaceChildren();const p0=document.createElement('p');p0.textContent=v.interpretation;note.append(p0);const p=document.createElement('p');p.textContent='Assumptions: outdoor-air only; 90% RH at supply reference; effectiveness and bypass are empirical independent modifiers. Not a coil selection or drainage size.';note.append(p);}
  if(typeof Chart!=='undefined'){const old=condensateChart;if(old)old.destroy();const canvas=document.getElementById('condensateChart');if(canvas)condensateChart=new Chart(canvas,{type:'bar',data:{labels:v.chart.labels,datasets:[{label:'Monthly potential ('+v.unit+')',data:v.chart.series[0].values,backgroundColor:'#148579',borderRadius:4}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,title:{display:true,text:v.unit}}}}});}
  const secondary=document.getElementById('condensate-psychro-analysis');if(secondary){secondary.replaceChildren();const title=document.createElement('h4');title.textContent='Outdoor moisture distribution';secondary.append(title);const fig=document.createElement('div');fig.innerHTML=KlimaStudy.psychroSVG(r,si);secondary.append(fig);}
  renderTabIntelligence('water',r,si);
