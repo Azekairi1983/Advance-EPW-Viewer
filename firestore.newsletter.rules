@@ -1,0 +1,21 @@
+// Merge this scoped match into the existing Firestore rules if other collections exist.
+// Do not replace existing rules blindly. No public reads or cross-account access.
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  match /newsletterPreferences/{uid} {
+   function own() { return request.auth != null && request.auth.uid == uid; }
+   allow get: if own();
+   allow list, delete: if false;
+   allow create, update: if own()
+    && request.resource.data.keys().hasAll(['subscribed','email','consentVersion','updatedAt'])
+    && request.resource.data.keys().hasOnly(['subscribed','email','consentVersion','updatedAt'])
+    && request.resource.data.subscribed is bool
+    && request.resource.data.email is string
+    && request.resource.data.email == request.auth.token.email
+    && request.resource.data.consentVersion == '2026-11-30-v1'
+    && request.resource.data.updatedAt == request.time
+    && (!request.resource.data.subscribed || request.auth.token.email_verified == true);
+  }
+ }
+}
