@@ -10,6 +10,7 @@
     windDirection: [20, 0, 360], windSpeed: [21, 0, 40],
     liquidPrecipitationDepth: [33, 0, 998], liquidPrecipitationQuantity: [34, 0, 98]
   };
+  const supplementaryFields={globalIlluminance:[16,0,999899],directIlluminance:[17,0,999899],diffuseIlluminance:[18,0,999899],totalSkyCover:[22,0,10],opaqueSkyCover:[23,0,10]};
   function parse(content) {
     const lines = content.replace(/^\uFEFF/, '').trim().split(/\r?\n/);
     const header = lines[0]?.split(',');
@@ -29,9 +30,11 @@
         record[key] = Number.isFinite(v) && v >= min && v <= max ? v : null;
         if (record[key] === null) missing[key] = (missing[key] || 0) + 1;
       }
+      for(const [key,[column,min,max]] of Object.entries(supplementaryFields)){const value=row[column].trim()===''?NaN:Number(row[column]);record[key]=Number.isFinite(value)&&value>=min&&value<=max?value:null;}
       data.push(record);
     }
-    return { location: { city: header[1], state: header[2], country: header[3] }, data, missing };
+    const coordinate=i=>header[i].trim()&&Number.isFinite(Number(header[i]))?Number(header[i]):null;
+    return { location: { city: header[1], state: header[2], country: header[3], latitude:coordinate(6),longitude:coordinate(7),timezone:coordinate(8) }, data, missing };
   }
   const sum = values => values.reduce((a,b) => a+b,0);
   const values = (rows,key) => rows.map(r=>r[key]).filter(Number.isFinite);
@@ -61,6 +64,52 @@
     const valid=rows.length-missing;
     const percentages=counts.map(bin=>bin.map(n=>valid?100*n/valid:0));
     return {bounds,counts,percentages,valid,missing,calm,calmPercent:valid?100*calm/valid:null};
+  }
+  function climateIntelligence(rows){
+    const months=Array.from({length:12},(_,i)=>rows.filter(r=>r.month===i+1));
+    const temperature=values(rows,'dryBulbTemp');
+    const dayGroups=new Map();for(const r of rows){const key=`${r.month}/${r.day}`;if(!dayGroups.has(key))dayGroups.set(key,[]);dayGroups.get(key).push(r);}
+    const daily=[...dayGroups].map(([date,d])=>({date,mean:values(d,'dryBulbTemp').length===24?mean(values(d,'dryBulbTemp')):null,min:values(d,'dryBulbTemp').length===24?Math.min(...values(d,'dryBulbTemp')):null,max:values(d,'dryBulbTemp').length===24?Math.max(...values(d,'dryBulbTemp')):null}));
+    const complete=daily.every(d=>d.mean!==null);
+    const dailyMeans=daily.map(d=>d.mean);
+    const validDaily=dailyMeans.filter(Number.isFinite).sort((a,b)=>a-b);
+    const p95=quantile(validDaily,.95),p05=quantile(validDaily,.05);
+    function spells(predicate){const result=[];let group=[];const flush=()=>{if(group.length>=3)result.push({start:group[0].date,end:group.at(-1).date,days:group.length});group=[];};for(const d of daily){if(d.mean!==null&&predicate(d.mean))group.push(d);else flush();}flush();return result;}
+    const coverage={temperature:temperature.length,humidity:values(rows,'relativeHumidity').length,sky:values(rows,'totalSkyCover').length,illuminance:values(rows,'globalIlluminance').length};
+    const comfortEligible=rows.filter(r=>Number.isFinite(r.dryBulbTemp)&&Number.isFinite(r.relativeHumidity));
+    const hours=(predicate)=>comfortEligible.filter(predicate).length;
+    const sky=months.map(m=>({samples:values(m,'totalSkyCover').length,totalCoverPercent:mean(values(m,'totalSkyCover').map(v=>v*10)),opaqueCoverPercent:mean(values(m,'opaqueSkyCover').map(v=>v*10))}));
+    const daylight=months.map(m=>{const sample=m.filter(r=>Number.isFinite(r.globalIlluminance));return {samples:sample.length,meanLux:mean(sample.map(r=>r.globalIlluminance)),hoursAbove10000Lux:sample.filter(r=>r.globalIlluminance>=10000).length};});
+    const evidence={hours:rows.length,coverage,dailyMeans,extremeDays:{summer:complete?daily.filter(d=>d.max>25).length:null,tropicalNights:complete?daily.filter(d=>d.min>=20).length:null,frost:complete?daily.filter(d=>d.min<0).length:null},heatSpells:complete?spells(v=>v>p95):null,coldSpells:complete?spells(v=>v<p05):null,dailyMeanP95:complete?p95:null,dailyMeanP05:complete?p05:null,comfort:{eligible:comfortEligible.length,mild:hours(r=>r.dryBulbTemp>=18&&r.dryBulbTemp<=28&&r.relativeHumidity>=30&&r.relativeHumidity<=70),hot:hours(r=>r.dryBulbTemp>28),cold:hours(r=>r.dryBulbTemp<18),humid:hours(r=>r.relativeHumidity>70)},sky,daylight};
+    return evidence;
+  }
+  function sensitivity(dailyMeans,delta=0,base=18.3333333333){if(!Number.isFinite(delta)||!Number.isFinite(base)||dailyMeans.some(v=>!Number.isFinite(v)))return null;return {hdd:sum(dailyMeans.map(v=>Math.max(0,base-v-delta))),cdd:sum(dailyMeans.map(v=>Math.max(0,v+delta-base)))};}
+  function envelopeScreening(temperatureDuration,u,heatingBase=18,coolingBase=24){if(![u,heatingBase,coolingBase].every(Number.isFinite)||u<0||heatingBase>coolingBase||temperatureDuration.some(v=>!Number.isFinite(v)))return null;return {heatingKWhM2:u*sum(temperatureDuration.map(t=>Math.max(0,heatingBase-t)))/1000,coolingKWhM2:u*sum(temperatureDuration.map(t=>Math.max(0,t-coolingBase)))/1000};}
+  // NOAA approximate solar geometry, local standard time and hourly interval midpoint.
+  function solarPosition(day,hour,latitude,longitude,timezone,days=365){
+    const rad=Math.PI/180,g=2*Math.PI/days*(day-1+(hour-12)/24),lat=latitude*rad;
+    const e=229.18*(.000075+.001868*Math.cos(g)-.032077*Math.sin(g)-.014615*Math.cos(2*g)-.040849*Math.sin(2*g));
+    const dec=.006918-.399912*Math.cos(g)+.070257*Math.sin(g)-.006758*Math.cos(2*g)+.000907*Math.sin(2*g)-.002697*Math.cos(3*g)+.00148*Math.sin(3*g);
+    const h=((hour*60+e+4*longitude-60*timezone)/4-180)*rad;
+    const z=Math.acos(Math.max(-1,Math.min(1,Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*Math.cos(dec)*Math.cos(h))));
+    const az=(Math.atan2(Math.sin(h),Math.cos(h)*Math.sin(lat)-Math.tan(dec)*Math.cos(lat))/rad+180+360)%360;
+    return {altitude:90-z/rad,azimuth:az};
+  }
+  function tiltedEnergy(ghi,dni,dhi,altitude,azimuth,tilt,surfaceAzimuth,albedo=.2){
+    if(![ghi,dni,dhi,altitude,azimuth,tilt,surfaceAzimuth,albedo].every(Number.isFinite)||ghi<0||dni<0||dhi<0||tilt<0||tilt>180||albedo<0||albedo>1)return null;
+    const rad=Math.PI/180,b=tilt*rad,a=altitude*rad;
+    const cosine=Math.sin(a)*Math.cos(b)+Math.cos(a)*Math.sin(b)*Math.cos((azimuth-surfaceAzimuth)*rad);
+    return (altitude>0?dni*Math.max(0,cosine):0)+dhi*(1+Math.cos(b))/2+albedo*ghi*(1-Math.cos(b))/2;
+  }
+  function solarGeometry(rows,location){
+    const {latitude,longitude,timezone}=location;if(![latitude,longitude,timezone].every(Number.isFinite)||Math.abs(latitude)>90||Math.abs(longitude)>180||Math.abs(timezone)>14)return null;
+    const days=rows.length/24,monthly=Array.from({length:12},()=>({samples:0,values:[0,0,0,0]})),paths=[];let day=0;
+    const dates=new Set(['3/20','6/21','9/22','12/21']);let currentPath=null;
+    for(const r of rows){if(r.hour===1){day++;currentPath=dates.has(`${r.month}/${r.day}`)?{date:`${r.month}/${r.day}`,hour:[],altitude:[],azimuth:[]}:null;if(currentPath)paths.push(currentPath);}
+      const pos=solarPosition(day,r.hour-.5,latitude,longitude,timezone,days);
+      if(currentPath&&pos.altitude>0){currentPath.hour.push(r.hour-.5);currentPath.altitude.push(pos.altitude);currentPath.azimuth.push(pos.azimuth);}
+      const m=monthly[r.month-1];if([r.globalHorizontalRadiation,r.directNormalRadiation,r.diffuseHorizontalRadiation].every(Number.isFinite)){m.samples++;[0,90,180,270].forEach((az,i)=>m.values[i]+=tiltedEnergy(r.globalHorizontalRadiation,r.directNormalRadiation,r.diffuseHorizontalRadiation,pos.altitude,pos.azimuth,90,az)/1000);}}
+    return {paths,orientation:['North','East','South','West'],monthly:monthly.map((m,i)=>({samples:m.samples,kwh:m.samples===rows.filter(r=>r.month===i+1).length?m.values:null})),albedo:.2};
   }
   function chartData(rows) {
     const months=Array.from({length:12},(_,i)=>rows.filter(r=>r.month===i+1));
@@ -103,12 +152,12 @@
     const dewAboveDry=data.filter(r=>r.dewPointTemp!==null&&r.dryBulbTemp!==null&&r.dewPointTemp>r.dryBulbTemp+.5).length;
     if(dewAboveDry)warnings.push(`${dewAboveDry} hours have dew point more than 0.5°C above dry bulb; inspect source observations.`);
     if(data.every(r=>r.liquidPrecipitationDepth===0))warnings.push('All precipitation depths are recorded as zero; this may indicate unavailable precipitation observations, not a dry climate.');
-    return { version: '1.1.0', location, missing, warnings, annual: summarize(data), monthly: Array.from({length:12},(_,i)=>({month:i+1,...summarize(data.filter(r=>r.month===i+1))})), charts:chartData(data) };
+    return { version: '1.2.0', location, missing, warnings, annual: summarize(data), monthly: Array.from({length:12},(_,i)=>({month:i+1,...summarize(data.filter(r=>r.month===i+1))})), charts:chartData(data), intelligence:climateIntelligence(data), solarGeometry:solarGeometry(data,location) };
   }
   function humidityRatio(tempC, rh, pressurePa) {
     if (![tempC,rh,pressurePa].every(Number.isFinite) || pressurePa<=0 || rh<0 || rh>100) return null;
     const vapor = rh/100 * 611.2*Math.exp(17.67*tempC/(tempC+243.5));
     return vapor<pressurePa ? 621.945*vapor/(pressurePa-vapor) : null;
   }
-  return {parse, analyze, humidityRatio, quantile, windFrequency};
+  return {parse, analyze, humidityRatio, quantile, windFrequency, sensitivity, envelopeScreening,solarPosition,tiltedEnergy};
 });

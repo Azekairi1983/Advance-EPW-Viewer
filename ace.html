@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>KlimaKoIQ | Climate Intelligence</title>
+  <title>KlimaKoIQ | Engineering workspace</title>
+  <link rel="stylesheet" href="professional.css?v=2.2">
   
   <!-- Firebase SDK -->
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
@@ -1804,7 +1805,7 @@
   </div>
 
   <!-- Main ACE Application (hidden by default) -->
-  <div id="mainApp" class="container verified-only" style="display: none; visibility: hidden;">
+  <div id="mainApp" class="container verified-only professional-workspace" style="display: none; visibility: hidden;">
     <header>
       <div class="header-content">
         <div style="display: flex; align-items: center; gap: 15px; margin-bottom: 10px;">
@@ -1812,7 +1813,7 @@
             KQ
           </div>
           <div>
-            <h2 style="margin: 0; color: #2c3e50;">KlimaKoIQ <span style="font-size:.65em;color:#087a82">2.1</span></h2>
+            <h2 style="margin: 0; color: #2c3e50;">KlimaKoIQ <span style="font-size:.65em;color:#087a82">2.2</span></h2>
             <p style="margin:5px 0 0;color:#495057;font-size:.9rem;font-weight:500">Climate intelligence · Engineering analytics · Fast dashboard</p>
           </div>
         </div>
@@ -1833,7 +1834,9 @@
 
     <div id="uploadSection">
       <h2>Start a climate analysis</h2><p>Upload or drop an EPW weather file. Your weather data stays on your device.</p>
-      <input type="file" id="fileInput" accept=".epw"><br>
+      <input type="file" id="fileInput" accept=".epw,text/plain" aria-label="Choose EPW weather file"><br>
+      <p id="upload-status" role="status" aria-live="polite"></p>
+      <details class="epw-paste"><summary>Having trouble opening a file? Paste EPW text instead.</summary><label for="epw-paste-text" style="display:block!important">EPW content</label><textarea id="epw-paste-text" rows="4" placeholder="Paste the complete EPW file contents"></textarea><button type="button" id="epw-paste-run">Analyze pasted weather data</button></details>
       <label><strong>Select Weather Parameter:</strong></label><br>
       <select id="parameterSelect" disabled></select><br>
       <div class="button-group">
@@ -2914,42 +2917,50 @@
       }
     }
 
-    function handleFile(file) {
+    async function handleFile(file) {
       if (!file.name.toLowerCase().endsWith('.epw')) {
         alert('Please select a valid EPW file.');
         return;
       }
-
-      showLoading();
-      const reader = new FileReader();
       const request=++window.klimaUploadId;
-      reader.onload = async function(e) {
+      const status=document.getElementById('upload-status');
+      showLoading();
+      status.textContent=`Reading ${file.name}…`;
+      status.className='';
+      let content;
+      try{content=await readEpwFile(file);}catch(error){if(request===window.klimaUploadId){status.textContent=error.message;status.className='upload-error';hideLoading();document.getElementById('fileInput').value='';}return;}
+      if(request!==window.klimaUploadId)return;
+      document.getElementById('fileInput').value='';
+      await analyzeWeatherContent(content,file.name,request);
+    }
+
+    async function analyzeWeatherContent(content,filename,request){
+      const status=document.getElementById('upload-status');
+      status.textContent='Validating hourly records and calculating climate metrics…';status.className='';
         try {
           if(request!==window.klimaUploadId)return;
           const app=document.getElementById('mainApp');
           app.classList.add('verified-only');
           weatherData=null;globalClimateData=null;
           for(const id of ['parameterSelect','downloadSelectedCSV','downloadAllCSV','downloadBinCSV','downloadReport','downloadPDFReport']) document.getElementById(id).disabled=true;
-          const summary=await renderVerifiedSummary(e.target.result,request);
+          const summary=await renderVerifiedSummary(content,request);
           if(request!==window.klimaUploadId)return;
-          document.getElementById('weatherFileInfo').textContent=`Weather File: ${file.name} — quality-checked dashboard`;
+          status.textContent=`Analysis complete · ${summary.annual.hours.toLocaleString()} hourly records`;status.className='upload-success';
+          document.getElementById('weatherFileInfo').textContent=`Weather File: ${filename} — quality-checked dashboard`;
           if(summary.annual.hours!==8760 || Object.keys(summary.missing).length || summary.annual.precipitationMM===null) {
-            document.getElementById('weatherFileInfo').textContent=`Weather File: ${file.name} — quality-checked summary only`;
+            document.getElementById('weatherFileInfo').textContent=`Weather File: ${filename} — quality-checked summary only`;
             const note=document.createElement('p');note.textContent='Detailed legacy reports require a complete non-leap hourly file with valid core fields and hourly precipitation. The quality-checked dashboard remains available.';document.getElementById('verified-summary').append(note);
             hideLoading();return;
           }
           const button=document.createElement('button');button.textContent='Open detailed engineering tools & reports';
           document.getElementById('verified-summary').prepend(button);
-          button.addEventListener('click',async()=>{button.disabled=true;button.textContent='Loading engineering tools…';try{await loadLegacyLibraries();if(request!==window.klimaUploadId)return;app.classList.remove('verified-only');parseEPWFile(e.target.result,file.name);button.textContent='Detailed engineering tools ready';}catch(error){app.classList.add('verified-only');button.disabled=false;button.textContent='Retry detailed engineering tools';alert(error.message);}});
+          button.addEventListener('click',async()=>{button.disabled=true;button.textContent='Loading engineering tools…';try{await loadLegacyLibraries();if(request!==window.klimaUploadId)return;app.classList.remove('verified-only');parseEPWFile(content,filename);button.textContent='Detailed engineering tools ready';}catch(error){app.classList.add('verified-only');button.disabled=false;button.textContent='Retry detailed engineering tools';alert(error.message);}});
           hideLoading();
         } catch (error) {
           if(request!==window.klimaUploadId)return;
-          alert('Error parsing EPW file: ' + error.message);
+          status.textContent='EPW validation failed: '+error.message;status.className='upload-error';
           hideLoading();
         }
-      };
-      reader.onerror=()=>{if(request===window.klimaUploadId){hideLoading();alert('Unable to read the selected EPW file.');}};
-      reader.readAsText(file);
     }
 
     function parseEPWFile(content, filename) {
@@ -9605,7 +9616,9 @@
       }
     });
   </script>
-  <script src="engine.js?v=2.1"></script>
-  <script src="dashboard.js?v=2.1"></script>
+  <script src="engine.js?v=2.2"></script>
+  <script src="epw-upload.js?v=2.2"></script>
+  <script src="dashboard.js?v=2.2"></script>
+  <script>document.getElementById('epw-paste-run').addEventListener('click',()=>{const content=document.getElementById('epw-paste-text').value;if(!content.trim()){document.getElementById('upload-status').textContent='Paste the complete EPW content first.';return;}showLoading();void analyzeWeatherContent(content,'Pasted EPW',++window.klimaUploadId);});</script>
 </body>
 </html>
