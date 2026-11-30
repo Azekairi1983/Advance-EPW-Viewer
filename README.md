@@ -39,15 +39,7 @@ and exclude calm hours from directional bins. Empirical heating/cooling percenti
 are explicitly not certified ASHRAE design conditions. Zero recorded precipitation
 is not evidence that a location received no rain; EPW precipitation coverage varies.
 
-Design inspiration and cross-checking: EPW Insights by Ehsan Rostami,
-https://epwinsights.github.io/ (AGPL-3.0). No source code or bundled assets from
-that project are included here; its public sample EPWs were used locally to test
-the independently implemented analysis. Outdoor UTCI, SET, MRT and future climate
-morphing are not implemented or claimed to be validated by this update.
-
-For repeatable data reconciliation with a local directory of independent EPW
-files, run `node validate-samples.js /path/to/epw-directory`. The reference
-sample data are not redistributed in this repository.
+For numerical regression checks, run `node validate-samples.js /path/to/epw-directory`.
 
 ## Fast dashboard (2.1)
 
@@ -96,3 +88,7 @@ study adds empirical distributions, pairwise correlation, regression, RMSE,
 lag-one correlation, and month/hour-adjusted associations. These descriptive
 relationships do not establish causality, long-term climate trends, or IID
 confidence intervals. The application is independent of any external ERP.
+
+## Design interpretation
+
+The dashboard and report explain measured exposure, seasonal timing, alternative comparisons and engineering implications using the shared climate study. Screening assumptions are editable; conclusions are conditional on data coverage. Weather-data and scientific-method citations remain applicable.

@@ -58,7 +58,7 @@ test('workspace retains PDF and CSV exports and waits for sign-out before relati
  assert.doesNotMatch(html,/id="downloadReport"|getElementById\('downloadReport'\)/);
  assert.match(html,/id="downloadPDFReport"/);assert.match(html,/id="downloadAllCSV"/);
  assert.match(html,/KlimaScientificReport\.open\(window\.currentQualityResult/);
- assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.7\.0#signin'/);
+ assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.7\.1#signin'/);
 });
 
 test('EPW reads are attempted even with zero browser size and distinguish invalid content',async()=>{const read=require('./epw-upload');const source=fixture();assert.equal(await read({name:'weather.epw',size:0,text:async()=>source},null),source);await assert.rejects(read({name:'empty.epw',size:0,text:async()=>''},null),/No usable EPW text/);await assert.rejects(read({name:'invalid.epw',size:10,text:async()=>'<html>'},null),/LOCATION header/);});
@@ -183,4 +183,16 @@ test('monthly hourly matrices retain valid counts and affine temperature convers
  for(const m of si.matrices){assert.equal(m.z.length,24);assert.equal(m.z[0].length,12);assert.equal(m.counts.flat().reduce((a,b)=>a+b,0),8760);assert.ok(!S.matrixSVG(m).includes('NaN'));}
  assert.ok(Math.abs(ip.matrices[0].z[0][0]-si.matrices[0].z[0][0]*1.8-32)<1e-8);
  assert.ok(S.csv(si).includes('Monthly hourly matrix'));
+});
+
+test('weather-conditioned design reasoning is shared by charts, report and export',()=>{
+ const S=require('./climate-study'),P=require('./scientific-report'),r=analyze(fixture()),b=S.build(r,true),ip=S.build(r,false);
+ assert.ok(b.visuals.every(v=>typeof v.interpretation==='string'&&v.interpretation.length>60));
+ assert.ok(b.disciplines.every(v=>typeof v.meaning==='string'&&v.meaning.length>60));
+ assert.ok(b.matrices.every(v=>typeof v.interpretation==='string'));
+ assert.match(b.interpretations.degree,/Heating represents/);
+ assert.match(b.interpretations.cold,/No recorded hour crosses/);
+ assert.match(ip.interpretations.temperature,/°F/);
+ assert.match(P.render(r,'test.epw'),/Design interpretation/);
+ assert.match(S.csv(b),/Analytical topic/);
 });
