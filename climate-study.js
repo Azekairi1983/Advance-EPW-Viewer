@@ -257,13 +257,44 @@ function windSVG(w,si,title='Annual wind exposure'){
  return svg+'<div class="kq-legend">'+w.bounds.map((v,k)=>'<span><i style="background:'+colors[k]+'"></i>'+esc(show(v,'speed',si,1)+(k===w.bounds.length-1?'+':' to '+show(w.bounds[k+1],'speed',si,1)))+'</span>').join('')+'</div><small>Center: calm fraction. '+w.valid.toLocaleString()+' valid / '+w.missing.toLocaleString()+' missing hours.</small>';
 }
 function seasonalWind(r){return [['Annual',r.charts.wind[0]],...Object.entries({'Dec–Feb':[12,1,2],'Mar–May':[3,4,5],'Jun–Aug':[6,7,8],'Sep–Nov':[9,10,11]}).map(([name,months])=>{const src=months.map(m=>r.charts.wind[m]),valid=src.reduce((a,b)=>a+b.valid,0),calm=src.reduce((a,b)=>a+b.calm,0);return [name,{bounds:src[0].bounds,counts:src[0].counts.map((row,i)=>row.map((_,j)=>src.reduce((a,b)=>a+b.counts[i][j],0))),valid,missing:src.reduce((a,b)=>a+b.missing,0),calm,calmPercent:valid?100*calm/valid:null}];})];}
-function psychroSVG(r,si){
- const samples=r.exposure.samples.filter(v=>F(v.t)&&F(v.w)&&v.w>=0);if(!samples.length)return '<p>Not available — paired temperature, RH and pressure needed.</p>';
- const tx=samples.map(v=>cv(v.t,'temperature',si)),wy=samples.map(v=>cv(v.w,'ratio',si)),lo=Math.min(...tx),hi=Math.max(...tx),max=Math.max(1,...wy),x=v=>70+(v-lo)/(hi-lo||1)*650,y=v=>245-v/max*210;const bins=new Map();for(let i=0;i<tx.length;i++){const a=Math.min(49,Math.floor((tx[i]-lo)/(hi-lo||1)*50)),b=Math.min(29,Math.floor(wy[i]/max*30)),k=a+','+b;bins.set(k,(bins.get(k)||0)+1);}const peak=Math.max(...bins.values());let s='<svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Outdoor psychrometric density"><g font-family="system-ui,sans-serif" font-size="11" fill="#526579">';
- for(let i=0;i<=5;i++){const v=i*max/5;s+='<path d="M70 '+y(v)+' H720" stroke="#e1e8ef"/><text x="60" y="'+(y(v)+4)+'" text-anchor="end">'+fmt(v,1)+'</text><text x="'+(70+i*130)+'" y="266" text-anchor="middle">'+fmt(lo+(hi-lo)*i/5,1)+'</text>';}
- for(const [k,n] of bins){const [a,b]=k.split(',').map(Number);s+='<rect x="'+(70+a*13)+'" y="'+(245-(b+1)*7)+'" width="13" height="7" fill="#137d8b" fill-opacity="'+(.15+.85*Math.sqrt(n/peak))+'"><title>'+n+' hours</title></rect>';}
- return s+'<text x="70" y="17">'+esc(transform('ratio',si)[2])+'</text><text x="395" y="289" text-anchor="middle">Dry bulb ('+esc(transform('temperature',si)[2])+')</text></g></svg><small>Outdoor joint density · '+samples.length.toLocaleString()+' paired hours · darker cells indicate higher frequency. Station-pressure humidity ratio; not a comfort compliance chart.</small>';
+
+function psychroSpec(r,si){
+ const samples=r.exposure.samples.filter(v=>F(v.t)&&F(v.w)&&v.w>=0&&F(v.p)&&v.p>0);
+ if(!samples.length)return null;
+ const pressures=samples.map(v=>v.p).sort((a,b)=>a-b),p=engine.quantile(pressures,.5),temp=samples.map(v=>v.t),min=Math.floor(Math.min(18,...temp)/5)*5,max=Math.ceil(Math.max(28,...temp)/5)*5;
+ const t=Array.from({length:(max-min)*2+1},(_,i)=>min+i*.5),x=v=>cv(v,'temperature',si),y=v=>cv(v,'ratio',si),w=(v,rh)=>engine.humidityRatio(v,rh,p);
+ const curves=[10,20,30,40,50,60,70,80,90,100].map(rh=>({rh,x:t.map(x),y:t.map(v=>y(w(v,rh)))}));
+ const b=Array.from({length:21},(_,i)=>18+i*.5),polygon=[...b.map(v=>[x(v),y(w(v,30))]),...b.slice().reverse().map(v=>[x(v),y(w(v,70))])];polygon.push(polygon[0]);
+ const enthalpy=[-20,0,20,40,60,80,100].map(h=>({h:cv(h,'enthalpy',si),x:t.map(x),y:t.map(v=>{const q=1000*(h-1.006*v)/(2501+1.86*v);return q>=0&&F(w(v,100))&&q<=w(v,100)?y(q):null;})}));
+ return {pressure:p,curves,polygon,enthalpy,x:samples.map(v=>x(v.t)),y:samples.map(v=>y(v.w)),month:samples.map(v=>v.month),n:samples.length,unitX:transform('temperature',si)[2],unitY:transform('ratio',si)[2],unitH:transform('enthalpy',si)[2]};
 }
-return {build,csv,cv,show,transform,regression,fieldKinds,heatSVG,visualSVG,visualFigure,windSVG,seasonalWind,psychroSVG,matrixSVG,interpretationHTML};
+function psychroSVG(r,si){
+ const q=psychroSpec(r,si);if(!q)return '<p>Not available — paired temperature, RH and pressure needed.</p>';
+ const lo=q.curves[0].x[0],hi=q.curves[0].x.at(-1),max=Math.max(1,...q.y,...q.polygon.map(v=>v[1]))*1.10,x=v=>74+(v-lo)/(hi-lo||1)*650,y=v=>310-v/max*270;
+ const bins=new Map();for(let i=0;i<q.x.length;i++){const a=Math.min(79,Math.floor((q.x[i]-lo)/(hi-lo||1)*80)),b=Math.min(39,Math.floor(q.y[i]/max*40)),k=a+','+b;bins.set(k,(bins.get(k)||0)+1);}const peak=Math.max(...bins.values());
+ let s='<svg viewBox="0 0 760 365" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Pressure-aware outdoor psychrometric density"><defs><clipPath id="psychro-plot"><rect x="74" y="40" width="650" height="270"/></clipPath></defs><g font-family="system-ui,sans-serif" font-size="11" fill="#526579">';
+ for(let i=0;i<=5;i++){const v=i*max/5;s+='<path d="M74 '+y(v)+' H724" stroke="#e1e8ef"/><text x="64" y="'+(y(v)+4)+'" text-anchor="end">'+fmt(v,1)+'</text><text x="'+(74+i*130)+'" y="331" text-anchor="middle">'+fmt(lo+(hi-lo)*i/5,1)+'</text>';}
+ s+='<g clip-path="url(#psychro-plot)">';
+ const poly=q.polygon.map(v=>x(v[0])+','+y(v[1])).join(' ');s+='<polygon points="'+poly+'" fill="#a8dfbd" fill-opacity=".45" stroke="#298655" stroke-width="1.5"/>';
+ for(const [k,n] of bins){const [a,b]=k.split(',').map(Number);s+='<rect x="'+(74+a*650/80)+'" y="'+(310-(b+1)*270/40)+'" width="'+650/80+'" height="'+270/40+'" fill="#126b91" fill-opacity="'+(.12+.88*Math.sqrt(n/peak))+'"><title>'+n+' hours</title></rect>';}
+ const draw=(c,color,width,dash)=>{let path='',prev=false;for(let i=0;i<c.x.length;i++){if(!F(c.y[i])){prev=false;continue;}path+=(prev?' L':' M')+x(c.x[i])+' '+y(c.y[i]);prev=true;}return '<path d="'+path+'" stroke="'+color+'" stroke-width="'+width+'" stroke-dasharray="'+dash+'" fill="none"/>';};
+ for(const c of q.curves)s+=draw(c,c.rh===100?'#194e5c':'#9aaeb9',c.rh===100?2:0.8,'');
+ for(const c of q.enthalpy)s+=draw(c,'#b9a18b',.7,'3 3');
+ return s+'</g><text x="74" y="23">'+esc(q.unitY)+'</text><text x="399" y="351" text-anchor="middle">Dry bulb ('+esc(q.unitX)+')</text></g></svg><small>'+q.n.toLocaleString()+' paired hours. RH curves (10–100%) and dashed constant-enthalpy lines at median station pressure '+esc(show(q.pressure,'pressure',si,2))+'. Green: illustrative outdoor 18–28°C / 30–70% RH band, not indoor comfort compliance. Density uses individual hourly pressure.</small>';
+}
+function degreeStudy(r,heat=65/1.8-32/1.8,cool=65/1.8-32/1.8){
+ const h=r.charts.heatmaps.dryBulbTemp.z,labels=r.charts.labels,months=Array.from({length:12},()=>({days:0,valid:0,hdd:0,cdd:0,hdh:0,cdh:0,hours:0}));
+ for(let j=0;j<labels.length;j++){const m=months[Number(labels[j].slice(0,2))-1],vals=h.map(row=>row[j]).filter(F);m.days++;m.hours+=vals.length;for(const t of vals){m.hdh+=Math.max(0,heat-t);m.cdh+=Math.max(0,t-cool);}if(vals.length!==24)continue;m.valid++;const t=vals.reduce((a,b)=>a+b,0)/24;m.hdd+=Math.max(0,heat-t);m.cdd+=Math.max(0,t-cool);}
+ const complete=months.every(m=>m.valid===m.days),sum=k=>months.reduce((a,m)=>a+m[k],0);
+ return {months:months.map(m=>({...m,hdd:m.valid===m.days?m.hdd:null,cdd:m.valid===m.days?m.cdd:null,hdh:m.hours===m.days*24?m.hdh:null,cdh:m.hours===m.days*24?m.cdh:null})),heat,cool,days:sum('days'),valid:sum('valid'),hdd:complete?sum('hdd'):null,cdd:complete?sum('cdd'):null,hdh:complete?sum('hdh'):null,cdh:complete?sum('cdh'):null};
+}
+function parameterStudy(rows,key,si){
+ const a=rows.map(r=>r[key]).filter(F).sort((x,y)=>x-y),kind=fieldKinds[key]||'count',n=a.length;if(!n)return null;
+ const mean=a.reduce((s,v)=>s+v,0)/n,q=p=>engine.quantile(a,p),std=Math.sqrt(a.reduce((s,v)=>s+(v-mean)**2,0)/n),groups=Array.from({length:12},(_,j)=>rows.filter(r=>r.month===j+1).map(r=>r[key]).filter(F));
+ const monthly=groups.map(v=>v.length?v.reduce((a,b)=>a+b,0)/v.length:null),top=monthly.map((v,j)=>({v,j})).filter(o=>F(o.v)).sort((a,b)=>b.v-a.v)[0],bottom=monthly.map((v,j)=>({v,j})).filter(o=>F(o.v)).sort((a,b)=>a.v-b.v)[0];
+ const f=v=>show(v,kind,si,2),spread=fmt(std*Math.abs(transform(kind,si)[0]),2)+' '+transform(kind,si)[2];
+ return {n,mean:f(mean),std:spread,p01:f(q(.01)),p25:f(q(.25)),median:f(q(.5)),p75:f(q(.75)),p99:f(q(.99)),min:f(a[0]),max:f(a.at(-1)),monthly:monthly.map(v=>cv(v,kind,si)),unit:transform(kind,si)[2],text: 'Of '+rows.length.toLocaleString()+' hourly records, '+n.toLocaleString()+' are valid. P1–P99 spans '+f(q(.01))+' to '+f(q(.99))+'; the middle half spans '+f(q(.25))+' to '+f(q(.75))+'. '+(top&&bottom?'Highest monthly mean: '+M[top.j]+' ('+f(top.v)+'); lowest: '+M[bottom.j]+' ('+f(bottom.v)+'). ':'')+(a[0]===a.at(-1)?'The series is constant; verify whether the value is a provider placeholder before using it for design.':'The percentile range is a more useful description of routine exposure than the isolated observed extrema; compare tail duration with the applicable operating limit.')};
+}
+return {build,csv,cv,show,transform,regression,fieldKinds,heatSVG,visualSVG,visualFigure,windSVG,seasonalWind,psychroSVG,matrixSVG,interpretationHTML,psychroSpec,degreeStudy,parameterStudy};
 
 });
