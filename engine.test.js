@@ -58,7 +58,7 @@ test('workspace retains PDF and CSV exports and waits for sign-out before relati
  assert.doesNotMatch(html,/id="downloadReport"|getElementById\('downloadReport'\)/);
  assert.match(html,/id="downloadPDFReport"/);assert.match(html,/id="downloadAllCSV"/);
  assert.match(html,/KlimaScientificReport\.open\(window\.currentQualityResult/);
- assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.6\.1#signin'/);
+ assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.7\.0#signin'/);
 });
 
 test('EPW reads are attempted even with zero browser size and distinguish invalid content',async()=>{const read=require('./epw-upload');const source=fixture();assert.equal(await read({name:'weather.epw',size:0,text:async()=>source},null),source);await assert.rejects(read({name:'empty.epw',size:0,text:async()=>''},null),/No usable EPW text/);await assert.rejects(read({name:'invalid.epw',size:10,text:async()=>'<html>'},null),/LOCATION header/);});
@@ -135,7 +135,7 @@ test('weather-normalized outdoor air, recovery and plant temperature opportuniti
  assert.equal(c.persistence.cold.complete,0);
 });
 
-test('predesign envelope, water and five-discipline report agreement',()=>{
+test('predesign envelope, water and seven-discipline report agreement',()=>{
  const E=require('./engine'),S=require('./climate-study'),P=require('./scientific-report');
  const source=fixture().split('\n').map((line,i)=>{if(i<8)return line;const v=line.split(',');v[6]='-20';v[7]='-25';return v.join(',');}).join('\n');
  const r=analyze(source),b=S.build(r,true),ip=S.build(r,false),poor=S.build(r,true,{windowU:2.5}),metric=(s,id)=>s.rows.find(x=>x.id===id);
@@ -145,8 +145,35 @@ test('predesign envelope, water and five-discipline report agreement',()=>{
  assert.equal(metric(b,'freezeIndex').value,7300);
  assert.ok(Math.abs(metric(b,'roofYield').value-19.2)<1e-8);
  assert.ok(Math.abs(metric(ip,'wallHeat').value-metric(b,'wallHeat').value*.316998)<1e-6);
- assert.equal(b.disciplines.length,5);assert.equal(b.façade.length,4);
+ assert.equal(b.disciplines.length,7);assert.equal(b.façade.length,4);
  const pdf=P.render(r,'synthetic.epw'),csv=S.csv(b);
  for(const d of b.disciplines){assert.ok(pdf.includes(d.title));assert.ok(csv.includes(d.title));}
  assert.equal(metric(S.build(analyze(fixture({missing:true})),true),'wallHeat').value,null);
+});
+
+test('shared visual atlas, structural screening and normalized economics',()=>{
+ const S=require('./climate-study'),P=require('./scientific-report');
+ for(const opts of [{},{leap:true},{missing:true}]){
+  const r=analyze(fixture(opts)),b=S.build(r,true),ip=S.build(r,false,{electricPrice:.3,heatingCOP:4}),metric=(study,id)=>study.rows.find(v=>v.id===id);
+  assert.equal(b.visuals.length,14);assert.equal(b.disciplines.length,7);
+  assert.ok(b.visuals.every(v=>v.series.every(s=>s.values.length===v.labels.length)));
+  assert.equal(S.seasonalWind(r).length,5);assert.ok(metric(b,'windPressureMax').value>=0);
+  if(!opts.missing){assert.ok(Math.abs(metric(ip,'cost0').value-metric(b,'cost0').value*2*.09290304)<1e-6);assert.ok(Math.abs(metric(ip,'cost1').value-metric(ip,'cost0').value/4)<1e-6);}
+  else assert.equal(metric(b,'cost0').value,null);
+  const report=P.render(r,'test.epw'),csv=S.csv(b);
+  assert.match(report,/Outdoor psychrometric distribution/);assert.match(report,/Normalized outdoor-air heating and cooling/);assert.match(report,/Structural and civil engineering/);
+  assert.match(csv,/Chart","Series","Category","Value","Unit/);assert.doesNotMatch(report,/\bNaN\b|\bundefined\b/);
+ }
+});
+test('single EPW ZIP reader accepts stored and deflated entries',async()=>{
+ const read=require('./epw-upload'),{deflateRawSync}=require('node:zlib'),source=Buffer.from(fixture()),name=Buffer.from('weather.epw');
+ for(const method of [0,8]){
+  const data=method===0?source:deflateRawSync(source),local=Buffer.alloc(30),central=Buffer.alloc(46),end=Buffer.alloc(22);
+  local.writeUInt32LE(0x04034b50,0);local.writeUInt16LE(20,4);local.writeUInt16LE(method,8);local.writeUInt32LE(data.length,18);local.writeUInt32LE(source.length,22);local.writeUInt16LE(name.length,26);
+  central.writeUInt32LE(0x02014b50,0);central.writeUInt16LE(20,4);central.writeUInt16LE(20,6);central.writeUInt16LE(method,10);central.writeUInt32LE(data.length,20);central.writeUInt32LE(source.length,24);central.writeUInt16LE(name.length,28);
+  end.writeUInt32LE(0x06054b50,0);end.writeUInt16LE(1,8);end.writeUInt16LE(1,10);end.writeUInt32LE(46+name.length,12);end.writeUInt32LE(30+name.length+data.length,16);
+  const zip=new File([local,name,data,central,name,end],'weather.zip');
+  assert.equal(await read(zip),source.toString());
+ }
+ await assert.rejects(read(new File(['not zip'],'bad.zip')),/Invalid ZIP/);
 });
