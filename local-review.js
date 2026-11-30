@@ -53,7 +53,7 @@ function run(study,result,onResult){
  const item={signature,callbacks:[onResult],value:null};cache.set(result,item);
  let worker,timer,done=false;const finish=v=>{if(done)return;done=true;clearTimeout(timer);worker?.terminate();if(active?.stop===stop)active=null;item.value=v;for(const cb of item.callbacks)cb(v);item.callbacks=[];};
  const stop=()=>{if(done)return;done=true;clearTimeout(timer);worker?.terminate();cache.delete(result);};
- try{worker=new Worker('local-review-worker.js?v=1',{type:'module'});active={stop};timer=setTimeout(()=>finish(consensus([],rows)),300000);
+ try{worker=new Worker('local-review-worker.js?v=2',{type:'module'});active={stop};timer=setTimeout(()=>finish(consensus([],rows)),300000);
  worker.onmessage=e=>{const a=e.data?.results;if(!Array.isArray(a)){finish(consensus([],rows));return;}const allowed=new Set(profiles[selected].flat()),seen=new Set(),valid=[];for(const x of a){if(!allowed.has(x.model)||seen.has(x.model))continue;const review=validate(x.raw,rows);if(review){seen.add(x.model);valid.push({model:x.model,review});}}finish(consensus(valid,rows));};
  worker.onerror=()=>finish(consensus([],rows));worker.postMessage({rows,methods,stages:profiles[selected]});}catch(e){finish(consensus([],rows));}
 }
