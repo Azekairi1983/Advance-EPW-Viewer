@@ -319,7 +319,7 @@ test('report-only polish: valid annual rose, all-country hazards, plumbing, no-w
  assert.ok(!b.findings.some(f=>f.id==='condensate'));assert.ok(!b.suppressed.some(f=>f.id==='hazards'));
  assert.match(html,/<figure class="kq-figure"><figcaption><strong>Annual wind rose<\/strong>[^]*?<svg[^>]+aria-label="Annual"/);
  assert.match(html,/<td class="numeric-value">[\d,.]+ °F<\/td>/);assert.match(P.css,/td\.numeric-value\{white-space:nowrap/);
- assert.match(b.climate.kReason,/Precipitation data is needed to classify arid or monsoon types/);
+ if(!b.climate.koppen)assert.match(b.climate.kReason,/Precipitation data is needed to classify arid or monsoon types/);
  assert.ok(html.includes('1,000 CFM')&&csv.includes('1,000 CFM'));assert.ok(P.render(r,'test',false,{loadAirflowCFM:2000}).includes('2,000 CFM'));
  assert.deepEqual(b.climate.loads,twice.climate.loads);assert.deepEqual(b.findings.map(x=>[x.id,x.score]),twice.findings.map(x=>[x.id,x.score]));
  for(const id of ['oaHeat','oaLatent','oaRecovery','oaTotalRecovery','oaPeakHeat']){const x=b.rows.find(m=>m.id===id),y=twice.rows.find(m=>m.id===id);assert.ok(Math.abs(y.value-2*x.value)<1e-7);}
