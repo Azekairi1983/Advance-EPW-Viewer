@@ -316,9 +316,11 @@ function renderSelectedSeries(r,si,histogram=false){
  renderTabIntelligence(histogram?'histogram':'timeseries',r,si);
  if(!n||(!histogram&&key==='windDirection'&&window.kqSeriesMode!=='hourly')){const panel=document.querySelector((histogram?'#histogram':'#timeseries')+' .kq-tab-intelligence'),p=document.createElement('p');p.textContent=!n?'No qualified numeric values for this selection.':'Wind direction is circular; daily or monthly arithmetic averages are not displayed. Use Wind Rose.';panel?.append(p);}
 }
+function readCoilSettings(si){
+ const val=id=>Number(document.getElementById(id)?.value),unit=document.getElementById('airflow-units')?.value,flow=val('airflow-input'),supply=val('supply-temp'),settings={airflowM3s:unit==='cfm'?flow*.00047194745:unit==='cmh'?flow/3600:flow,supplyC:si?supply:(supply-32)/1.8,supplyRH:90,effectiveness:val('coil-effectiveness'),bypass:val('bypass-factor'),schedule:Array.from({length:24},(_,i)=>document.getElementById('hour-'+i)?.checked??true)};return settings;
+}
 function renderCoilStudy(r,si){
- const val=id=>Number(document.getElementById(id)?.value),unit=document.getElementById('airflow-units')?.value,flow=val('airflow-input'),supply=val('supply-temp'),settings={airflowM3s:unit==='cfm'?flow*.00047194745:unit==='cmh'?flow/3600:flow,supplyC:si?supply:(supply-32)/1.8,supplyRH:90,effectiveness:val('coil-effectiveness'),bypass:val('bypass-factor'),schedule:Array.from({length:24},(_,i)=>document.getElementById('hour-'+i)?.checked??true)};
- const note=document.getElementById('condensate-design-notes');try{
+ const settings=readCoilSettings(si),note=document.getElementById('condensate-design-notes');try{
  const q=KlimaStudy.coilStudy(r,settings),v=KlimaStudy.coilPresentation(q,si);window.currentStudyLimits={...window.currentStudyLimits,coil:settings};if(window.currentStudy)window.currentStudy=KlimaStudy.build(r,si,window.currentStudyLimits);
  const put=(id,x)=>{const e=document.getElementById(id);if(e)e.textContent=x;};
  put('annual-condensate',v.metrics[4][1]);put('peak-condensate-rate',v.metrics[5][1]);put('avg-condensate-rate',v.metrics[6][1]);put('condensate-hours',q.wet.toLocaleString()+' h');put('ashrae-gal-cfm',Number.isFinite(q.total)&&settings.airflowM3s>0?(q.total/3.785411784/(settings.airflowM3s/.00047194745)).toFixed(3):'Not available');

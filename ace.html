@@ -2842,7 +2842,7 @@
       // Set 7 AM to 7 PM (12 hours)
       for (let hour = 0; hour < 24; hour++) {
         const checkbox = document.getElementById(`hour-${hour}`);
-        if (checkbox) checkbox.checked = (hour >= 7 && hour <= 19);
+        if (checkbox) checkbox.checked = (hour >= 7 && hour < 19);
       }
       updateHourCount();
       if (weatherData) updateCondensateAnalysis();
@@ -5419,7 +5419,9 @@
     function downloadPDFReport() {
       try {
         if (!window.currentQualityResult) throw new Error('Load and validate an EPW file first.');
-        window.KlimaScientificReport.open(window.currentQualityResult, window.currentEpwFilename, currentUnits==='SI', window.currentStudyLimits||{});
+        const si=currentUnits==='SI',limits={...(window.currentStudyLimits||{})};
+        if(typeof readCoilSettings==='function'&&document.getElementById('hour-0')){limits.coil=readCoilSettings(si);window.KlimaStudy.coilStudy(window.currentQualityResult,limits.coil);}
+        window.KlimaScientificReport.open(window.currentQualityResult, window.currentEpwFilename, si, limits);
       } catch (error) {
         alert('Unable to generate climate report: ' + error.message);
       }
@@ -9555,11 +9557,11 @@
   <script src="epw-upload.js?v=2.9.7"></script>
   <script src="local-review.js?v=7"></script>
   <script src="engineering-feedback.js?v=2"></script>
-  <script src="dashboard.js?v=2.9.7.2"></script>
+  <script src="dashboard.js?v=2.9.7.3"></script>
   <script src="adaptive-climate.js?v=2.9.7"></script>
   <script src="design-weather.js?v=2.9.7"></script>
-  <script src="climate-study.js?v=2.9.7.1"></script>
-  <script src="scientific-report.js?v=2.9.7.2"></script>
+  <script src="climate-study.js?v=2.9.7.3"></script>
+  <script src="scientific-report.js?v=2.9.7.3"></script>
   <script>document.getElementById('epw-paste-run').addEventListener('click',()=>{const content=document.getElementById('epw-paste-text').value;if(!content.trim()){document.getElementById('upload-status').textContent='Paste the complete EPW content first.';return;}showLoading();void analyzeWeatherContent(content,'Pasted EPW',++window.klimaUploadId);});</script>
   <script>(function(){const el=document.getElementById('kq-ai-download-consent');if(!el||!window.KlimaReview)return;el.checked=KlimaReview.mode()==='auto';if(!navigator.gpu){document.getElementById('kq-ai-download-setting').hidden=true;return;}el.onchange=()=>{const previous=KlimaReview.mode()==='auto';if(el.checked&&!confirm('Allow KlimaKoIQ to select and download compatible local AI models automatically? Downloads may total several gigabytes and use local GPU memory. No paid AI calls. The complete scientific analysis works without these downloads.')){el.checked=previous;return;}try{KlimaReview.setMode(el.checked?'auto':'off');if(window.currentStudyResult)renderUnifiedStudy(window.currentStudyResult);}catch(e){el.checked=previous;}};document.getElementById('signOutButton')?.addEventListener('click',()=>KlimaReview.cancel());})();</script>
   <script>(function(){const el=document.getElementById('kq-delete-feedback'),status=document.getElementById('kq-feedback-status'),panel=document.getElementById('kq-feedback-privacy');if(!el||!panel)return;let seq=0;const refresh=async()=>{const n=++seq;panel.hidden=true;panel.open=false;status.textContent='';const user=window.firebaseAuth?.currentUser;if(!user)return;try{const exists=await KlimaFeedback.exists();if(n!==seq||window.firebaseAuth?.currentUser?.uid!==user.uid)return;panel.hidden=!exists;}catch(e){if(n!==seq||window.firebaseAuth?.currentUser?.uid!==user.uid)return;panel.hidden=false;status.textContent='Feedback status unavailable. You can still request deletion of your own stored case.';}};window.kqRefreshFeedbackPrivacy=refresh;const attach=()=>{if(window.firebaseAuth?.onAuthStateChanged)window.firebaseAuth.onAuthStateChanged(refresh);else refresh();};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',attach);else attach();el.addEventListener('click',async()=>{if(!confirm('Delete your currently stored engineering feedback case? Previously reviewed aggregate findings cannot be undone.'))return;const uid=window.firebaseAuth?.currentUser?.uid;el.disabled=true;try{await KlimaFeedback.remove();if(window.firebaseAuth?.currentUser?.uid===uid){++seq;panel.hidden=true;panel.open=false;status.textContent='';}}catch(e){if(window.firebaseAuth?.currentUser?.uid===uid)status.textContent='Unable to delete feedback; sign in again or contact the maintainer.';}finally{el.disabled=false;}});})();</script>
