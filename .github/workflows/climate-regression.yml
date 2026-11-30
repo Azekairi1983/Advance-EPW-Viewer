@@ -13,27 +13,56 @@ jobs:
         with:
           node-version: '22'
       - run: node --test engine.test.js
-  riyadh-and-print:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Independent ASHRAE psychrometric reference validation
+        run: |
+          python -m pip install psychrolib==2.5.0
+          python - <<'PY'
+          import psychrolib as p, json, subprocess
+          p.SetUnitSystem(p.SI)
+          cases=[(t,rh,pressure) for t in [-20,-5,5,15,25,35,46] for rh in [10,35,65,95,100] for pressure in [80000,90000,101325]]
+          expected=[p.GetTWetBulbFromRelHum(t,rh/100,pressure) for t,rh,pressure in cases]
+          js='const E=require("./engine");console.log(JSON.stringify(JSON.parse(process.argv[1]).map(([t,rh,p])=>E.wetBulb({dryBulbTemp:t,relativeHumidity:rh,atmosphericPressure:p}))));'
+          actual=json.loads(subprocess.check_output(['node','-e',js,json.dumps(cases)],text=True))
+          errors=[abs(a-b) for a,b in zip(actual,expected)]
+          print(f'{len(errors)} ASHRAE/PsychroLib reference states; max difference {max(errors):.4f} C')
+          assert max(errors)<.01
+          PY
+  five-climate-and-print:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Download public Riyadh TMYx station sample
+      - name: Retrieve five published TMYx stations
         run: |
           mkdir -p /tmp/klima-weather
-          curl --fail --location --retry 2 --max-time 90 'https://climate.onebuilding.org/WMO_Region_2_Asia/SAU_Saudi_Arabia/RI_Riyadh/SAU_RI_Riyadh-Khalid.Intl.AP.404370_TMYx.2011-2025.zip' -o /tmp/riyadh.zip
-          unzip -j /tmp/riyadh.zip '*.epw' -d /tmp/klima-weather
-      - name: Check actual Riyadh climate and render report
+          urls=(
+            'https://climate.onebuilding.org/WMO_Region_2_Asia/SAU_Saudi_Arabia/RI_Riyadh/SAU_RI_Riyadh-Khalid.Intl.AP.404370_TMYx.2011-2025.zip'
+            'https://climate.onebuilding.org/WMO_Region_4_North_and_Central_America/CAN_Canada/BC_British_Columbia/CAN_BC_Vancouver.Harbour.CS.712010_TMYx.2011-2025.zip'
+            'https://climate.onebuilding.org/WMO_Region_4_North_and_Central_America/CAN_Canada/AB_Alberta/CAN_AB_CFB.Wainwright-Wainwright.Field.21.AF.711180_TMYx.2011-2025.zip'
+            'https://climate.onebuilding.org/WMO_Region_5_Southwest_Pacific/PHL_Philippines/NCR_National_Capital_Region/PHL_NCR_Manila-Aquino.Intl.AP.984290_TMYx.2011-2025.zip'
+            'https://climate.onebuilding.org/WMO_Region_5_Southwest_Pacific/AUS_Australia/QLD_Queensland/AUS_QLD_Brisbane.Intl.AP.945780_TMYx.2011-2025.zip'
+          )
+          for url in "${urls[@]}"; do
+            curl --fail --location --retry 2 --max-time 90 "$url" -o /tmp/station.zip
+            unzip -jo /tmp/station.zip '*.epw' -d /tmp/klima-weather
+          done
+          test "$(find /tmp/klima-weather -name '*.epw' | wc -l)" -eq 5
+      - name: Verify all five climates and print each report
         run: |
           node validate-samples.js /tmp/klima-weather
-          node -e 'const fs=require("fs"),E=require("./engine"),P=require("./scientific-report"),f=process.argv[1],r=E.analyze(fs.readFileSync(f,"utf8"));fs.writeFileSync("/tmp/riyadh-report.html","<!doctype html><html><meta charset=utf-8><style>"+P.css+"</style><body>"+P.render(r,"Riyadh TMYx 2011-2025")+"</body></html>");' /tmp/klima-weather/*.epw
-          google-chrome --headless --no-sandbox --disable-gpu --no-pdf-header-footer --print-to-pdf=/tmp/riyadh-report.pdf file:///tmp/riyadh-report.html
           command -v pdftotext || (sudo apt-get update -qq && sudo apt-get install -y poppler-utils)
-          pages=$(pdfinfo /tmp/riyadh-report.pdf | awk '/^Pages:/ {print $2}')
-          test "$pages" -gt 0
-          for p in $(seq 1 "$pages"); do
-            pdftotext -f "$p" -l "$p" /tmp/riyadh-report.pdf - | grep -q '[[:alnum:]]' || { echo "Blank PDF page: $p"; exit 1; }
+          for f in /tmp/klima-weather/*.epw; do
+            node -e 'const fs=require("fs"),E=require("./engine"),P=require("./scientific-report"),f=process.argv[1],r=E.analyze(fs.readFileSync(f,"utf8"));fs.writeFileSync("/tmp/climate-report.html","<!doctype html><html><meta charset=utf-8><style>"+P.css+"</style><body>"+P.render(r,f,false)+"</body></html>");' "$f"
+            google-chrome --headless --no-sandbox --disable-gpu --no-pdf-header-footer --print-to-pdf=/tmp/climate-report.pdf file:///tmp/climate-report.html 2>/dev/null
+            pages=$(pdfinfo /tmp/climate-report.pdf | awk '/^Pages:/ {print $2}')
+            test "$pages" -gt 0
+            for p in $(seq 1 "$pages"); do
+              pdftotext -f "$p" -l "$p" /tmp/climate-report.pdf - | grep -q '[[:alnum:]]' || { echo "Blank PDF page: $p"; exit 1; }
+            done
+            echo "$(basename "$f"): $pages nonblank pages verified"
           done
-          echo "Riyadh report: $pages nonblank pages verified"
