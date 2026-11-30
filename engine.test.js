@@ -549,3 +549,22 @@ test('reference ingestion and feedback cases do not expose weather or identity a
  const out=R.aggregateFeedback([caseFile,caseFile,{...caseFile,reason:'untrusted'},null]);assert.equal(out.accepted,2);assert.equal(out.rejected,2);assert.equal(out.groups[0].reports,2);assert.match(out.groups[0].status,/Unverified/);
  assert.equal(R.feedback(study,'cooling','priority').priority,'Primary');
 });
+
+test('public source monitor detects changes, preserves failed snapshots and rejects blocked content',async()=>{
+ const M=require('./scripts/reference-monitor'),body='<html><body>'+('engineering weather data '.repeat(30))+'</body></html>';
+ const first=await M.review({},async()=>body);assert.equal(first.rows.length,5);assert.ok(first.rows.every(x=>x.status==='Initial snapshot'));
+ const same=await M.review(first.next,async()=>body+'<script>new Date()</script>');assert.ok(same.rows.every(x=>x.status==='Unchanged'));
+ const changed=await M.review(first.next,async url=>{if(url.includes('ashrae'))throw Error('blocked');return body+' corrected method';});
+ assert.equal(changed.rows.filter(x=>x.status.startsWith('Changed')).length,3);assert.equal(changed.next['ashrae-addenda'],first.next['ashrae-addenda']);assert.throws(()=>M.fingerprint('Access denied'));
+});
+test('shared feedback client requires consent and verified sign-in; private aggregation discards resource identity',async()=>{
+ const F=require('./engineering-feedback'),R=require('./local-review'),{readFeedback}=require('./scripts/review-shared-feedback');
+ const study={intent:{lead:'Cooling-led'},localAI:{recommendations:[{id:'cooling',priority:'Primary'}]}};
+ await assert.rejects(F.submit(study,'cooling','priority',false),/consent/i);
+ const before={firebase:global.firebase,KlimaReview:global.KlimaReview};let writes=0,deletes=0,stored;
+ const u={uid:'test-uid',emailVerified:true,getIdToken:async()=>''},auth={currentUser:u},ref={set:async x=>{writes++;stored=x;},delete:async()=>{deletes++;}},firestore=()=>({collection:()=>({doc:()=>ref})});firestore.FieldValue={serverTimestamp:()=>123};
+ try{global.firebase={apps:[{}],auth:()=>auth,firestore};global.KlimaReview=R;await F.submit(study,'cooling','priority',true);assert.equal(writes,1);assert.ok(!JSON.stringify(stored).includes('test-uid'));assert.equal(stored.consentVersion,F.consentVersion);u.emailVerified=false;await assert.rejects(F.submit(study,'cooling','priority',true),/verified/i);await F.remove();assert.equal(deletes,1);}finally{global.firebase=before.firebase;global.KlimaReview=before.KlimaReview;}
+ const row=R.feedback(study,'cooling','priority'),fields=Object.fromEntries(Object.entries({...row,consentVersion:F.consentVersion}).map(([k,v])=>[k,typeof v==='number'?{integerValue:String(v)}:{stringValue:v}]));
+ const out=await readFeedback('klimakoiq','test-token',async()=>({ok:true,json:async()=>({documents:[{name:'private/account-id',fields}]})}));
+ assert.equal(out.accepted,1);assert.ok(!JSON.stringify(out).includes('account-id'));assert.ok(!JSON.stringify(out).includes('test-token'));
+});
