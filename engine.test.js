@@ -155,7 +155,7 @@ test('shared visual atlas, structural screening and normalized economics',()=>{
  const S=require('./climate-study'),P=require('./scientific-report');
  for(const opts of [{},{leap:true},{missing:true}]){
   const r=analyze(fixture(opts)),b=S.build(r,true),ip=S.build(r,false,{electricPrice:.3,heatingCOP:4}),metric=(study,id)=>study.rows.find(v=>v.id===id);
-  assert.equal(b.visuals.length,14);assert.equal(b.disciplines.length,7);
+  assert.equal(b.visuals.length,14);assert.equal(b.disciplines.length,7);assert.equal(b.matrices.length,4);assert.equal(b.matrices[0].counts.flat().reduce((a,b)=>a+b,0),r.annual.temperatureSamples);
   assert.ok(b.visuals.every(v=>v.series.every(s=>s.values.length===v.labels.length)));
   assert.equal(S.seasonalWind(r).length,5);assert.ok(metric(b,'windPressureMax').value>=0);
   if(!opts.missing){assert.ok(Math.abs(metric(ip,'cost0').value-metric(b,'cost0').value*2*.09290304)<1e-6);assert.ok(Math.abs(metric(ip,'cost1').value-metric(ip,'cost0').value/4)<1e-6);}
@@ -176,4 +176,11 @@ test('single EPW ZIP reader accepts stored and deflated entries',async()=>{
   assert.equal(await read(zip),source.toString());
  }
  await assert.rejects(read(new File(['not zip'],'bad.zip')),/Invalid ZIP/);
+});
+
+test('monthly hourly matrices retain valid counts and affine temperature conversion',()=>{
+ const S=require('./climate-study'),r=analyze(fixture()),si=S.build(r,true),ip=S.build(r,false);
+ for(const m of si.matrices){assert.equal(m.z.length,24);assert.equal(m.z[0].length,12);assert.equal(m.counts.flat().reduce((a,b)=>a+b,0),8760);assert.ok(!S.matrixSVG(m).includes('NaN'));}
+ assert.ok(Math.abs(ip.matrices[0].z[0][0]-si.matrices[0].z[0][0]*1.8-32)<1e-8);
+ assert.ok(S.csv(si).includes('Monthly hourly matrix'));
 });
