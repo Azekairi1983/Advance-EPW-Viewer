@@ -9,7 +9,7 @@ function loadPlotly(){return typeof Plotly!=='undefined'?Promise.resolve():loadS
 async function loadLegacyLibraries(){await Promise.all([loadPlotly(),loadScriptOnce('https://cdn.jsdelivr.net/npm/chart.js@4.4.9')]);await loadScriptOnce('https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@2.0.0');await loadScriptOnce('https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.0');}
 function analyzeOffThread(content){
   if(typeof Worker==='undefined')return Promise.resolve().then(()=>KlimaEngine.analyze(content));
-  return new Promise((resolve,reject)=>{let worker;try{worker=new Worker('analysis-worker.js?v=2.5.0');}catch(error){reject(error);return;}worker.onmessage=event=>{worker.terminate();if(event.data.error)reject(Error(event.data.error));else resolve(event.data.result);};worker.onerror=event=>{worker.terminate();reject(Error(event.message||'Worker failed'));};worker.postMessage(content);}).catch(()=>KlimaEngine.analyze(content));
+  return new Promise((resolve,reject)=>{let worker;try{worker=new Worker('analysis-worker.js?v=2.6.0');}catch(error){reject(error);return;}worker.onmessage=event=>{worker.terminate();if(event.data.error)reject(Error(event.data.error));else resolve(event.data.result);};worker.onerror=event=>{worker.terminate();reject(Error(event.message||'Worker failed'));};worker.postMessage(content);}).catch(()=>KlimaEngine.analyze(content));
 }
 async function renderVerifiedSummary(content,request=window.klimaUploadId) {
   const panel = document.getElementById('verified-summary');
@@ -23,28 +23,7 @@ async function renderVerifiedSummary(content,request=window.klimaUploadId) {
     try {const response=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'text/plain'},body:content});if(response.ok){result=await response.json();mode='Local backend analysis';}} catch {}
   }
   if(request!==window.klimaUploadId)return result;
-  panel.replaceChildren();add(panel,'h2','Climate intelligence · Annual overview');
-  add(panel,'p',`${result.location.city}, ${result.location.state} · ${result.annual.hours.toLocaleString()} hours · ${mode}`);
-  const fmt=v=>v===null?'Unavailable':v.toLocaleString(undefined,{maximumFractionDigits:1});
-  const metrics=[['Mean temperature',result.annual.meanTemperatureC,'°C'],['Annual solar energy',result.annual.solarKWhM2,'kWh/m²'],['Heating degree days',result.annual.hddC,'°C·day'],['Cooling degree days',result.annual.cddC,'°C·day'],['Recorded wet days',result.annual.wetDays,'days'],['Recorded precipitation',result.annual.precipitationMM,'mm']];
-  const grid=add(panel,'div','');grid.className='verified-grid';
-  for(const [label,value,unit] of metrics){const card=add(grid,'article','');add(card,'small',label);add(card,'strong',`${fmt(value)} ${value===null?'':unit}`);}
-  // Immediate lightweight monthly chart; no external plotting library required.
-  const preview=add(panel,'div','');preview.style.cssText='background:#f4f8fa;border-radius:10px;padding:12px;margin:12px 0';add(preview,'h3','Monthly temperature trend (°C)');
-  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 640 180');svg.setAttribute('role','img');svg.setAttribute('aria-label','Monthly mean temperature in degrees Celsius');svg.style.cssText='display:block;width:100%;max-height:220px';preview.append(svg);
-  const samples=result.monthly.map(m=>m.meanTemperatureC),valid=samples.filter(Number.isFinite);
-  if(valid.length){const lo=Math.floor(Math.min(...valid)/5)*5-5,hi=Math.ceil(Math.max(...valid)/5)*5+5;const y=v=>145-(v-lo)/(hi-lo)*110;const x=i=>45+i*51;const make=(tag,attrs,label)=>{const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);if(label!==undefined)e.textContent=label;svg.append(e);return e;};for(let i=0;i<=4;i++){const t=lo+(hi-lo)*i/4;make('line',{x1:45,x2:606,y1:y(t),y2:y(t),stroke:'#cbd5e1'});make('text',{x:5,y:y(t)+4,'font-size':11,fill:'#475569'},t.toFixed(1));}for(let i=0;i<12;i++){make('text',{x:x(i),y:166,'text-anchor':'middle','font-size':11,fill:'#475569'},['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][i]);if(Number.isFinite(samples[i])){if(i>0&&Number.isFinite(samples[i-1]))make('line',{x1:x(i-1),y1:y(samples[i-1]),x2:x(i),y2:y(samples[i]),stroke:'#087a82','stroke-width':3});const dot=make('circle',{cx:x(i),cy:y(samples[i]),r:4,fill:'#087a82'});const title=document.createElementNS(ns,'title');title.textContent=`${samples[i].toFixed(1)} °C`;dot.append(title);}}}else add(preview,'p','No valid temperature values.');
-  const problems=Object.entries(result.missing).map(([k,v])=>`${k}: ${v}`);
-  add(panel,'p',problems.length?`Missing or invalid records — ${problems.join('; ')}. Totals requiring complete coverage are withheld.`:'Core hourly fields pass range and calendar checks.');
-  for(const warning of result.warnings||[])add(panel,'p',`Data quality: ${warning}`);
-  add(panel,'p','Degree-day base: 18.33°C (65°F). Screening metrics, not certified design conditions. Rain totals require hourly accumulation; temperature averages use available samples.');
-  const wrap=add(panel,'details','');add(wrap,'summary','Monthly data table');wrap.style.overflowX='auto';const table=add(wrap,'table','');const header=table.insertRow();
-  for(const label of ['Month','Hours','Mean °C','Solar kWh/m²','HDD °C·day','CDD °C·day','Wet days'])add(header,'th',label);
-  for(const row of result.monthly){const tr=table.insertRow();for(const v of [row.month,row.hours,row.meanTemperatureC,row.solarKWhM2,row.hddC,row.cddC,row.wetDays])add(tr,'td',fmt(v));}
-  renderIntelligence(details,result,add);
-  renderStatisticalStudy(details,result,add);
-  renderSupplementalEvidence(details,result,add);
-  renderDesignEvidence(panel,result,add);
+  window.currentStudyResult=result;window.currentStudyLimits={};renderUnifiedStudy(result);
   return result;
 }
 
@@ -163,4 +142,34 @@ function renderDistributionMode(result,si){
  else if(mode==='diurnal'){traces=KQ_MONTHS.map((name,i)=>({type:'scatter',mode:'lines',name,x:Array.from({length:24},(_,j)=>j+1),y:c.diurnal[i].map(convert)}));layout=kqLayout('Monthly mean hourly temperature profiles',unit);layout.xaxis.title='EPW hour ending';}
  else{traces=[{type:'scatter',mode:'lines',x:c.temperatureDuration.map((_,i)=>i+1),y:c.temperatureDuration.map(convert),line:{color:'#176b64'},name:'Dry bulb'}];layout=kqLayout('Temperature duration curve',unit);layout.xaxis.title='Ranked valid hours (warmest first)';}
  Plotly.react(plot,traces,layout,kqConfig);return true;
+}
+
+function renderUnifiedStudy(result){
+ const panel=document.getElementById('verified-summary'),advanced=document.getElementById('verified-detail');if(!panel||!advanced)return;
+ const si=typeof currentUnits==='undefined'||currentUnits==='SI',b=KlimaStudy.build(result,si,window.currentStudyLimits||{});
+ window.currentStudy=b;
+ const add=(parent,tag,value)=>{const el=document.createElement(tag);if(value!==undefined)el.textContent=value;parent.append(el);return el;};
+ const table=(parent,headers,rows)=>{const wrap=add(parent,'div');wrap.style.overflowX='auto';const t=add(wrap,'table'),head=t.insertRow();headers.forEach(v=>add(head,'th',v));rows.forEach(r=>{const row=t.insertRow();r.forEach(v=>add(row,'td',String(v??'Not available')));});};
+ const metric=id=>b.rows.find(m=>m.id===id);
+ const selectRows=ids=>b.rows.filter(m=>ids.includes(m.id)).map(m=>[m.label,m.display,m.n,m.method]);
+ panel.replaceChildren();advanced.replaceChildren();
+ add(panel,'h2',b.location||'Climate design assessment');
+ add(panel,'p','ASHRAE thermal screening: '+(b.zones.ashrae??'Not available')+' · NECB thermal screening: '+(b.zones.necb??'Not available')+' · '+result.annual.hours.toLocaleString()+' hourly records');
+ const grid=add(panel,'div');grid.className='verified-grid';
+ for(const id of ['mean','hdd','cdd','ghi','cold0','backup']){const m=metric(id),card=add(grid,'article');add(card,'small',m.label);add(card,'strong',m.display);}
+ add(panel,'h3','Priority design decisions');
+ for(const [index,f] of b.findings.slice(0,5).entries()){const card=add(panel,'article');card.className='kq-decision';add(card,'small',f.priority+' · '+f.stage);add(card,'h3',(index+1)+'. '+f.title);add(card,'p',f.evidence);add(card,'p',f.meaning);const action=add(card,'p');add(action,'strong','Design action: ');action.append(document.createTextNode(f.action));const verify=add(card,'p');add(verify,'strong','Verify: ');verify.append(document.createTextNode(f.verify));}
+ add(panel,'p','Climate screening, not certified design data. See Advanced Metrics for editable equipment limits, monthly exposure, coincident conditions and technical appendix.');
+ add(advanced,'h2','Engineering exposure and operating limits');
+ const ctl=add(advanced,'details');add(ctl,'summary','Edit operating assumptions');const fields=[['hrvFrostC','Heat recovery frost limit','temperature'],['heatPumpBackupC','Heat pump backup limit','temperature'],['economizerMinC','Economizer minimum dry bulb','temperature'],['economizerMaxC','Economizer maximum dry bulb','temperature'],['economizerMaxEnthalpy','Economizer maximum enthalpy','enthalpy'],['nightCoolingMinC','Night cooling minimum dry bulb','temperature'],['nightCoolingMaxC','Night cooling maximum dry bulb','temperature'],['pvEfficiency','Illustrative PV conversion fraction','count']];
+ const inputs=fields.map(([key,label,kind])=>{const l=add(ctl,'label',label+' '+KlimaStudy.transform(kind,si)[2]+' '),input=add(l,'input');input.type='number';input.step='any';input.value=KlimaStudy.cv(b.system.limits[key],kind,si);return {key,kind,input};});
+ const apply=add(ctl,'button','Apply limits');apply.type='button';apply.addEventListener('click',()=>{if(inputs.some(o=>o.input.value===''||!Number.isFinite(Number(o.input.value))))return;const next={};for(const o of inputs){const [scale,offset]=KlimaStudy.transform(o.kind,si);next[o.key]=(Number(o.input.value)-offset)/scale;}if(next.pvEfficiency<0||next.pvEfficiency>1||next.economizerMinC>next.economizerMaxC||next.nightCoolingMinC>next.nightCoolingMaxC){alert('Check limit ranges and PV fraction (0–1).');return;}window.currentStudyLimits=next;renderUnifiedStudy(result);});
+ add(advanced,'h3','Cold-weather exposure');table(advanced,['Metric','Value','Valid count','Definition'],selectRows(['min','max','sd','cold0','cold-15','cold-25','cold-30','coldrun','freeze','swing','coldwind','chill','frost','backup']));add(advanced,'p','Coldest 1% dominant wind sector: '+b.coldDir);
+ add(advanced,'h3','Coincident HVAC design screening');table(advanced,['Thermal cohort','Threshold','Hours','Dew point','Wet bulb','Wind'],b.tails);add(advanced,'p','Pressure-aware liquid-water wet-bulb approximation; below-freezing results require an ice-bulb method. Official design weather needed for sizing.');
+ add(advanced,'h3','Passive and control opportunities');table(advanced,['Metric','Value','Valid count','Definition'],selectRows(['economizer','night','comfort-mild','comfort-hot','comfort-cold','comfort-other','comfort-missing']));
+ add(advanced,'h3','Solar, snow and temperature sensitivity');table(advanced,['Metric','Value','Valid count','Definition'],selectRows(['ghi','pv','rain','shift','shiftCDD']));add(advanced,'p','Uniform temperature shift, not forecast. Shifted ASHRAE thermal zone: '+(b.shiftZones.ashrae??'Not available')+'; NECB: '+(b.shiftZones.necb??'Not available')+'. Daily cooling peak: '+b.dayPeak+'; hourly degree-hour peak: '+b.hourPeak+'.');
+ const monthly=add(advanced,'details');add(monthly,'summary','Monthly climate exposure and snow depth');table(monthly,['Month','Mean dry bulb','Daily HDD','Daily CDD','Heating degree-hours','Cooling degree-hours','GHI','Mean snow depth','Snow n'],b.monthly);
+ const appendix=add(advanced,'details');add(appendix,'summary','Technical appendix · statistics and source quality');table(appendix,['Variable','n','Mean','SD','P1','Median','P99'],b.distribution);table(appendix,['Predictor','Response','n','r','Adjusted r','Slope','Intercept','RMSE','R²'],b.rel);for(const w of b.warnings)add(appendix,'p',w);
+ const exp=add(advanced,'button','Download engineering analysis CSV');exp.type='button';exp.addEventListener('click',()=>downloadCSVFile(KlimaStudy.csv(window.currentStudy),'klimakoiq_analysis_'+(si?'SI':'Imperial')+'.csv'));
+ const compare=add(advanced,'details');add(compare,'summary','Compare another EPW');const file=add(compare,'input');file.type='file';file.accept='.epw';const output=add(compare,'div');file.addEventListener('change',async()=>{try{const other=await analyzeOffThread(await readEpwFile(file.files[0]));if(!output.isConnected)return;const bb=KlimaStudy.build(other,si,window.currentStudyLimits);output.replaceChildren();table(output,['Metric',b.location,bb.location,'Difference'],['mean','hdd','cdd','ghi','cold0','backup'].map(id=>{const a=metric(id),x=bb.rows.find(v=>v.id===id);return [a.label,a.display,x.display,Number.isFinite(a.value)&&Number.isFinite(x.value)?(x.value-a.value).toFixed(1)+' '+a.unit:'Not available'];}));}catch(error){output.textContent=error.message;}});
 }
