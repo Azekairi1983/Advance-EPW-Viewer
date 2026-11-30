@@ -15,8 +15,8 @@ function profile(r,ops,options={}){
  const h=ops.annual?.sensibleHeat,c=ops.annual?.sensibleCool,l=ops.annual?.latent,total=F(h)&&F(c)&&F(l)?h+c+l:null,share=total>0?(c+l)/total:null;
  const dominant=share===null?'unknown':share>=p.dominantShare?'cooling':share<=1-p.dominantShare?'heating':'mixed';
  for(const [key,pred,eligible] of [['heat',hot,tv],['extremeHeat',x=>x.t>=p.extremeHeatC,tv],['humidHeat',x=>hot(x)&&x.dp>=p.humidDewC,mo],['dryHeat',x=>hot(x)&&x.dp<=p.dryDewC,mo],['cold',x=>x.t<p.coldC,tv],['extremeCold',x=>x.t<p.extremeColdC,tv]])events[key]=run(rows,pred,eligible);
- if(!r.quality?.windMonths?.length)events.strongWind=run(rows,x=>x.wind>=p.strongWindMS,x=>F(x.wind));
- if(!r.quality?.snowSuspect)events.snow=run(rows,x=>x.snow>0,x=>F(x.snow));
+ if(!r.quality?.windMonths?.length&&rows.every(x=>F(x.wind)))events.strongWind=run(rows,x=>x.wind>=p.strongWindMS,x=>F(x.wind));
+ if(!r.quality?.snowSuspect&&rows.every(x=>F(x.snow)))events.snow=run(rows,x=>x.snow>0,x=>F(x.snow));
  for(const [key,event] of Object.entries(events)){if(event.hours>0)add(key+' exposure',{hours:event.hours,longestHours:event.longest,start:event.start},event.n,N);}
  const thermal=complete?(high<=0?'Polar ice-like temperature pattern':high<=10?'Polar tundra-like temperature pattern':mean>=p.veryHotMeanC?'Very hot':mean>=p.hotMeanC?'Hot':mean>=p.warmMeanC?'Warm':mean>=p.coolMeanC?'Cool':mean>=p.coldMeanC?'Cold':'Very cold'):'Unclassified temperature pattern';
  add(thermal,complete?{annualMeanC:mean,coldestMonthC:low,warmestMonthC:high}:null,r.annual.temperatureSamples,N);
@@ -32,14 +32,14 @@ function profile(r,ops,options={}){
  const near=r.supplemental.dewPointSpread;if(complete&&range<=p.marineRangeC&&mean<p.warmMeanC&&near.n===N&&near.within2C/N>=p.nearSaturationShare)add('Cool-damp, low seasonal range (marine-like exposure; not a maritime climate classification)',{rangeC:range,nearSaturationHours:near.within2C,thresholdShare:p.nearSaturationShare},near.n,N);
  const precip=r.monthly.map(m=>m.precipitationMM),qualified=F(r.predesign.rain)&&precip.every(F)&&precip.reduce((s,x)=>s+x,0)>0;
  let koppen=null,kReason='Complete qualified precipitation and monthly temperature are required; dry air is not evidence of an arid climate.';
- if(complete&&qualified&&F(r.location.latitude)){const ap=precip.reduce((s,x)=>s+x,0),summer=(south?[9,10,11,0,1,2]:[3,4,5,6,7,8]),sp=summer.map(i=>precip[i]),wp=precip.filter((_,i)=>!summer.includes(i)),s=sp.reduce((a,b)=>a+b,0)/ap,threshold=2*mean+(s>=.7?28:s<=.3?0:14);
+ if(complete&&qualified&&F(r.location.latitude)){const ap=precip.reduce((s,x)=>s+x,0),aprSep=[3,4,5,6,7,8],octMar=[9,10,11,0,1,2],summer=avg(aprSep.map(i=>t[i]))>=avg(octMar.map(i=>t[i]))?aprSep:octMar,sp=summer.map(i=>precip[i]),wp=precip.filter((_,i)=>!summer.includes(i)),s=sp.reduce((a,b)=>a+b,0)/ap,threshold=2*mean+(s>.7?28:s<.3?0:14);
   if(ap<10*threshold)koppen='B'+(ap<5*threshold?'W':'S')+(mean>=18?'h':'k');
-  else if(low>=18){const pd=Math.min(...precip);koppen=pd>=60?'Af':pd>=100-ap/25?'Am':Math.min(...sp)<Math.min(...wp)?'As':'Aw';}
+  else if(low>=18){const pd=Math.min(...precip);koppen=pd>=60?'Af':pd>=100-ap/25?'Am':'Aw';}
   else if(high<=10)koppen=high>0?'ET':'EF';
   else {const group=low>0?'C':'D',sd=Math.min(...sp),wd=Math.min(...wp),dryS=sd<40&&sd<Math.max(...wp)/3,dryW=wd<Math.max(...sp)/10;
-   if(dryS&&dryW){koppen=null;kReason='Both dry-season tests are satisfied; subtype withheld pending verified classification.';}
-   else koppen=group+(dryS?'s':dryW?'w':'f')+(high>=22?'a':t.filter(x=>x>10).length>=4?'b':group==='D'&&low<-38?'d':'c');}
-  if(koppen)kReason='Provisional file-based Köppen–Geiger class using Beck et al. (2018), Table 2; not a multiyear normal or official map.';
+   const season= dryS&&dryW?(wp.reduce((a,b)=>a+b,0)>sp.reduce((a,b)=>a+b,0)?'s':'w'):dryS?'s':dryW?'w':'f';
+   koppen=group+season+(high>=22?'a':t.filter(x=>x>10).length>=4?'b':group==='D'&&low<-38?'d':'c');}
+  if(koppen){kReason='Provisional file-based Köppen–Geiger '+koppen+' using Beck et al. (2018), Table 2; not a multiyear normal or official map.';add('Köppen–Geiger '+koppen,{annualMeanC:mean,coldestMonthC:low,warmestMonthC:high,annualPrecipitationMM:ap,warmHalfPrecipitationShare:s,aridThresholdMM:10*threshold},N,N,'Beck et al. 2018, Table 2; doi:10.1038/sdata.2018.214');}
  }
  return {p,dominant,thermal,traits,seasons,events,koppen,kReason,qualifiedPrecip:qualified,share,loads:{h,c,l,total},hemisphere:south?'Southern':'Northern',coverage:{temperature:r.annual.temperatureSamples,moisture:paired.length,hours:N},source};
 }
