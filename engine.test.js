@@ -58,7 +58,7 @@ test('workspace retains PDF and CSV exports and waits for sign-out before relati
  assert.doesNotMatch(html,/id="downloadReport"|getElementById\('downloadReport'\)/);
  assert.match(html,/id="downloadPDFReport"/);assert.match(html,/id="downloadAllCSV"/);
  assert.match(html,/KlimaScientificReport\.open\(window\.currentQualityResult/);
- assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.8\.1#signin'/);
+ assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.8\.2#signin'/);
 });
 
 test('EPW reads are attempted even with zero browser size and distinguish invalid content',async()=>{const read=require('./epw-upload');const source=fixture();assert.equal(await read({name:'weather.epw',size:0,text:async()=>source},null),source);await assert.rejects(read({name:'empty.epw',size:0,text:async()=>''},null),/No usable EPW text/);await assert.rejects(read({name:'invalid.epw',size:10,text:async()=>'<html>'},null),/LOCATION header/);});
@@ -268,7 +268,7 @@ test('complete coverage does not generate false quality priority; both seasons r
  const r=analyze(lines.join('\n')),limits={electricPrice:.2,heatingCOP:2,coolingCOP:4,currency:'CAD'},b=S.build(r,true,limits),env=E.envelopePredesign(r.predesign,limits),ops=E.operationsStudy(r.exposure.samples,limits);
  assert.ok(!b.findings.some(x=>x.id==='quality'));assert.ok(env.wall.heat>0&&env.wall.cool>0);
  assert.ok(Math.abs(b.rows.find(x=>x.id==='cost1').value-.2*(env.wall.heat/2+env.wall.cool/4))<1e-8);
- assert.ok(Math.abs(b.rows.find(x=>x.id==='oaRecovery').value-(ops.annual.sensibleHeat+ops.annual.sensibleCool)*ops.limits.heatRecoveryEfficiency)<1e-8);
+ assert.ok(Math.abs(b.rows.find(x=>x.id==='oaRecovery').value-(ops.annual.sensibleHeat+ops.annual.sensibleCool)*ops.limits.heatRecoveryEfficiency*b.airflow.massFlow)<1e-8);
  assert.match(b.interpretations.cost,/CAD/);assert.match(b.interpretations.recovery,/sensible-only/);assert.match(b.interpretations.recovery,/latent transfer/);
 });
 test('snow anomaly quarantined across outputs; published tropical classification requires precipitation',()=>{
@@ -308,7 +308,24 @@ test('readable profile labels, source names and rounded condensate presentation'
  assert.doesNotMatch(html,/annualMeanC|snow suspect true|extremeHeat exposure/);
  assert.ok(b.profileRows.some(x=>x[1].includes('Annual mean dry bulb')));
  assert.ok(b.coilView.monthlyDisplay.every(x=>typeof x[1]==='string'));
- assert.ok(b.rows.find(x=>x.id==='oaHeat').unit.includes('at 1 lb/s'));
+ assert.ok(b.rows.find(x=>x.id==='oaHeat').unit==='kBtu'&&b.airflow.cfm===1000);
 });
 
-test('latent-led tropical screening separates sensible loads and raises hazard, fan, drainage and peak-wind actions',()=>{const S=require('./climate-study'),lines=fixture().split('\n');lines[0]='LOCATION,Test,NCR,PHL,TMY,123,14,121,8,20';for(let i=8;i<lines.length;i++){const x=lines[i].split(',');x[6]=30;x[7]=25;x[8]=75;x[33]=0;x[21]=i===100?30:3;lines[i]=x.join(',');}const r=analyze(lines.join('\n')),b=S.build(r,true),m=id=>b.rows.find(x=>x.id===id);assert.equal(b.climate.dominant,'latent');assert.equal(b.findings[0].id,'latent');assert.ok(!b.findings.find(x=>x.id==='cooling').evidence.includes('latent'));assert.ok(b.findings.some(x=>x.id==='hazards'));assert.ok(b.findings.some(x=>x.id==='fans'));assert.ok(b.findings.some(x=>x.id==='condensate'));assert.ok(b.findings.some(x=>x.id==='wind-peak'));assert.equal(m('windPressureMax').value,null);assert.equal(b.noHeating,true);assert.equal(m('oaHeat'),undefined);assert.equal(b.currency,'PHP');assert.ok(Math.abs(m('oaLatentRecovery').value-b.climate.loads.l*.6)<1e-6);assert.ok(Math.abs(m('oaTotalRecovery').value-m('oaRecovery').value-m('oaLatentRecovery').value)<1e-6);assert.ok(!b.interpretations.cost.includes('Heating COP'));});
+test('latent-led tropical screening separates sensible loads and raises hazard, fan, drainage and peak-wind actions',()=>{const S=require('./climate-study'),lines=fixture().split('\n');lines[0]='LOCATION,Test,NCR,PHL,TMY,123,14,121,8,20';for(let i=8;i<lines.length;i++){const x=lines[i].split(',');x[6]=30;x[7]=25;x[8]=75;x[33]=0;x[21]=i===100?30:3;lines[i]=x.join(',');}const r=analyze(lines.join('\n')),b=S.build(r,true),m=id=>b.rows.find(x=>x.id===id);assert.equal(b.climate.dominant,'latent');assert.equal(b.findings[0].id,'latent');assert.ok(!b.findings.find(x=>x.id==='cooling').evidence.includes('latent'));assert.ok(b.findings.some(x=>x.id==='hazards'));assert.ok(b.findings.some(x=>x.id==='fans'));assert.ok(b.plumbingOpportunity);assert.ok(!b.findings.some(x=>x.id==='condensate'));assert.ok(b.findings.some(x=>x.id==='wind-peak'));assert.equal(m('windPressureMax').value,null);assert.equal(b.noHeating,true);assert.equal(m('oaHeat'),undefined);assert.equal(b.currency,'PHP');assert.ok(Math.abs(m('oaLatentRecovery').value-b.climate.loads.l*.6*b.airflow.massFlow)<1e-6);assert.ok(Math.abs(m('oaTotalRecovery').value-m('oaRecovery').value-m('oaLatentRecovery').value)<1e-6);assert.ok(!b.interpretations.cost.includes('Heating COP'));});
+
+test('report-only polish: valid annual rose, all-country hazards, plumbing, no-wrap values, and airflow scaling',()=>{
+ const S=require('./climate-study'),P=require('./scientific-report'),r=analyze(fixture()),b=S.build(r,false),twice=S.build(r,false,{loadAirflowCFM:2000}),html=P.render(r,'test',false),csv=S.csv(b);
+ assert.ok(b.findings.some(f=>f.id==='hazards'&&f.action.includes('authority having jurisdiction')));
+ assert.ok(!b.findings.some(f=>f.id==='condensate'));assert.ok(!b.suppressed.some(f=>f.id==='hazards'));
+ assert.match(html,/<figure class="kq-figure"><figcaption><strong>Annual wind rose<\/strong>[^]*?<svg[^>]+aria-label="Annual"/);
+ assert.match(html,/<td class="numeric-value">[\d,.]+ °F<\/td>/);assert.match(P.css,/td\.numeric-value\{white-space:nowrap/);
+ if(!b.climate.koppen)assert.match(b.climate.kReason,/Precipitation data is needed to classify arid or monsoon types/);
+ assert.ok(html.includes('1,000 CFM')&&csv.includes('1,000 CFM'));assert.ok(P.render(r,'test',false,{loadAirflowCFM:2000}).includes('2,000 CFM'));
+ assert.deepEqual(b.climate.loads,twice.climate.loads);assert.deepEqual(b.findings.map(x=>[x.id,x.score]),twice.findings.map(x=>[x.id,x.score]));
+ for(const id of ['oaHeat','oaLatent','oaRecovery','oaTotalRecovery','oaPeakHeat']){const x=b.rows.find(m=>m.id===id),y=twice.rows.find(m=>m.id===id);assert.ok(Math.abs(y.value-2*x.value)<1e-7);}
+ assert.equal(b.coilView.metrics[4][1],twice.coilView.metrics[4][1]);assert.doesNotMatch(html,/kBtu at 1 lb\/s dry-air flow/);
+ const v=fixture().split('\n');for(let i=8;i<v.length;i++){const x=v[i].split(',');if(+x[1]===1)x[21]=0;v[i]=x.join(',');}
+ const bad=analyze(v.join('\n'));assert.ok(bad.quality.windMonths.length);assert.doesNotMatch(P.render(bad,'test',false),/<strong>Annual wind rose<\/strong>/);
+ const warm=fixture().split('\n');for(let i=8;i<warm.length;i++){const x=warm[i].split(',');x[6]=25;x[7]=12;x[8]=44;warm[i]=x.join(',');}
+ const wb=S.build(analyze(warm.join('\n')),false);assert.doesNotMatch(wb.interpretations.humidity,/Cool air can have high RH/);
+});
