@@ -48,3 +48,12 @@ morphing are not implemented or claimed to be validated by this update.
 For repeatable data reconciliation with a local directory of independent EPW
 files, run `node validate-samples.js /path/to/epw-directory`. The reference
 sample data are not redistributed in this repository.
+
+## Fast dashboard (2.1)
+
+The app now starts without loading Plotly or Chart.js. Browser analysis runs in
+a web worker, with a synchronous fallback if workers are unavailable. Immediate
+summary cards and a native SVG temperature trend require no external chart library.
+Interactive plots load on request, one selected chart group at a time. Detailed
+legacy tools and reports are explicitly opened when needed, instead of generating
+every engineering chart after each upload. Firebase authentication is unchanged.
