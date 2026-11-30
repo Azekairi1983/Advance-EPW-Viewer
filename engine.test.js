@@ -568,3 +568,16 @@ test('shared feedback client requires consent and verified sign-in; private aggr
  const out=await readFeedback('klimakoiq','test-token',async()=>({ok:true,json:async()=>({documents:[{name:'private/account-id',fields}]})}));
  assert.equal(out.accepted,1);assert.ok(!JSON.stringify(out).includes('account-id'));assert.ok(!JSON.stringify(out).includes('test-token'));
 });
+
+test('model worker retries invalid output, supports non-FP16 GPU and reports actual execution',async()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),R=require('./local-review');
+ const stage=R.profiles.lightweight[0],fp16=stage[0],fp32=stage[1],secondary=R.profiles.standard[1][1];
+ assert.match(fp32,/f32/);assert.match(secondary,/f32/);
+ const rows=[{id:'cooling',equipment:'Cooling',evidence:'Qualified',verify:'Capacity'}],attempted=[],unloaded=[];let output;
+ const valid=JSON.stringify({review:[{id:'cooling',risk:'capacity'}]});
+ const runtime={prebuiltAppConfig:{model_list:[fp16,fp32,secondary].map(model_id=>({model_id}))},CreateMLCEngine:async id=>{attempted.push(id);return {chat:{completions:{create:async()=>({choices:[{message:{content:id===fp32?'{"review":[{"id":"invented","risk":"capacity"}]}':valid}}]})}},unload:async()=>{unloaded.push(id)}};}};
+ const code=fs.readFileSync(require('node:path').join(__dirname,'local-review-worker.js'),'utf8').replace("await import('https://esm.sh/@mlc-ai/web-llm@0.2.89')",'runtime');
+ const self={postMessage:x=>{output=x;}};vm.runInNewContext(code,{self,navigator:{gpu:{requestAdapter:async()=>({features:new Set()})}},runtime});
+ await self.onmessage({data:{rows,methods:[],stages:[[fp16,fp32,secondary]]}});
+ assert.deepEqual(attempted,[fp32,secondary]);assert.deepEqual(unloaded,attempted);assert.equal(output.status,'completed');assert.equal(output.results[0].model,secondary);assert.equal(output.attempts[0].status,'requires-f16');assert.equal(output.attempts[1].status,'invalid-output');
+});
