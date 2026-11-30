@@ -124,6 +124,18 @@ function equipmentComparison(r,loadCSV,config){
 const projectCache=new WeakMap();
 function setEquipmentProject(r,loads,config){const result=equipmentComparison(r,loads,config);projectCache.set(r,result);return result;}
 function clearEquipmentProject(r){projectCache.delete(r);}
+function researchProfile(r){
+ const F=Number.isFinite,s=r.exposure.samples;if(!s.length||!s.every(x=>[x.t,x.w,x.ghi].every(F)))return null;
+ const vector=[];for(let m=1;m<=12;m++){const rows=s.filter(x=>x.month===m);if(!rows.length)return null;for(const k of ['t','w','ghi'])vector.push(Number((rows.reduce((a,x)=>a+x[k],0)/rows.length).toFixed(2)));}
+ return {schema:'klimakoiq-climate-profile-v1',vector};
+}
+function validateResearchProfile(o){
+ if(o?.schema!=='klimakoiq-climate-profile-v1'||!Array.isArray(o.vector)||o.vector.length!==36||!o.vector.every((v,i)=>Number.isFinite(v)&&v>=[-70,0,0][i%3]&&v<=[70,150,9998][i%3]))throw Error('Invalid climate research profile.');
+ return {schema:o.schema,vector:o.vector.map(v=>Number(v.toFixed(2)))};
+}
+function researchSimilarity(a,b){
+ a=validateResearchProfile(a);b=validateResearchProfile(b);return Math.sqrt(a.vector.reduce((s,v,i)=>s+((v-b.vector[i])/[10,5,200][i%3])**2,0)/36);
+}
 function build(r,si=true,limits={}){
  const airflow=airflowView(limits.loadAirflowCFM??1000),{cv,transform,show}=airflow;
  const a=r.annual,e=r.exposure,i=r.intelligence,sys=engine.systemExposure(e.samples,limits),p=sys.limits,ops=engine.operationsStudy(e.samples,limits),rows=[],findings=[];
@@ -480,6 +492,6 @@ function parameterStudy(rows,key,si){
  const f=v=>show(v,kind,si,2),spread=fmt(std*Math.abs(transform(kind,si)[0]),2)+' '+transform(kind,si)[2];
  return {n,mean:f(mean),std:spread,p01:f(q(.01)),p25:f(q(.25)),median:f(q(.5)),p75:f(q(.75)),p99:f(q(.99)),min:f(a[0]),max:f(a.at(-1)),monthly:monthly.map(v=>cv(v,kind,si)),unit:transform(kind,si)[2],text: 'Of '+rows.length.toLocaleString()+' hourly records, '+n.toLocaleString()+' are valid. P1–P99 spans '+f(q(.01))+' to '+f(q(.99))+'; the middle half spans '+f(q(.25))+' to '+f(q(.75))+'. '+(top&&bottom?'Highest monthly mean: '+M[top.j]+' ('+f(top.v)+'); lowest: '+M[bottom.j]+' ('+f(bottom.v)+'). ':'')+(a[0]===a.at(-1)?'The series is constant; verify whether the value is a provider placeholder before using it for design.':'The percentile range is a more useful description of routine exposure than the isolated observed extrema; compare tail duration with the applicable operating limit.')};
 }
-return {build,csv,historicalForecast,equipmentComparison,setEquipmentProject,clearEquipmentProject,cv,show,transform,airflowView,regression,fieldKinds,heatSVG,visualSVG,visualFigure,windSVG,seasonalWind,psychroSVG,matrixSVG,interpretationHTML,adaptiveDefaults:adaptive.DEFAULTS,importDesignStation:designAPI.importStation,parseDesignCompanion:designAPI.parseCompanion,parseZoneText:designAPI.parseZoneText,lookupCalifornia:designAPI.lookupCalifornia,isCalifornia:designAPI.isCalifornia,lookupIECC:designAPI.lookupIECC,isUS:designAPI.isUS,coordinateKey:designAPI.coordinateKey,psychroSpec,degreeStudy,parameterStudy,coilStudy,coilPresentation};
+return {build,csv,researchProfile,validateResearchProfile,researchSimilarity,historicalForecast,equipmentComparison,setEquipmentProject,clearEquipmentProject,cv,show,transform,airflowView,regression,fieldKinds,heatSVG,visualSVG,visualFigure,windSVG,seasonalWind,psychroSVG,matrixSVG,interpretationHTML,adaptiveDefaults:adaptive.DEFAULTS,importDesignStation:designAPI.importStation,parseDesignCompanion:designAPI.parseCompanion,parseZoneText:designAPI.parseZoneText,lookupCalifornia:designAPI.lookupCalifornia,isCalifornia:designAPI.isCalifornia,lookupIECC:designAPI.lookupIECC,isUS:designAPI.isUS,coordinateKey:designAPI.coordinateKey,psychroSpec,degreeStudy,parameterStudy,coilStudy,coilPresentation};
 
 });
