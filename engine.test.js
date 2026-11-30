@@ -459,7 +459,7 @@ test('local learning uses chronological matched holdout, unit-safe errors and te
  assert.equal(m.valid,8760);assert.equal(m.train,6131);assert.equal(m.test,2628);
  assert.ok(m.rmse.every(Number.isFinite));assert.ok(Math.abs(ip.localAI.models[0].rmse[0]-1.8*m.rmse[0])<1e-8);
  const s=b.localAI.scenarios;assert.ok(s[0].heat>=s.at(-1).heat);assert.ok(s[0].cool<=s.at(-1).cool);
- assert.ok(b.visuals.some(x=>x.id==='temperature-scenarios'));assert.match(S.csv(b),/Local model backtest/);assert.match(P.render(r,'test',true),/Equipment options and predictive backtest/);
+ assert.ok(b.visuals.some(x=>x.id==='temperature-scenarios'));assert.match(S.csv(b),/Local model backtest/);assert.match(P.render(r,'test',true),/Climate-ranked system alternatives and predictive validation/);
  const missing=S.build(analyze(fixture({missing:true})),true);assert.ok(missing.localAI.scenarios.every(x=>x.heat===null&&x.cool===null));
 });
 
@@ -501,3 +501,5 @@ test('local multi-model review strictly validates evidence IDs, risk categories 
  assert.equal(R.consensus([{model:'A',review:one}],rows).agreed.length,0);assert.equal(R.consensus([],rows).independent,false);
  assert.equal(R.profiles.advanced.length,2);assert.equal(R.profiles.standard.length,2);assert.equal(R.profiles.lightweight.length,1);
 });
+
+test('climate design intent reconciles annual components, coincident peaks and complete mode accounting',()=>{const S=require('./climate-study'),P=require('./scientific-report'),r=analyze(fixture()),b=S.build(r,true),q=b.intent;assert.equal(q.complete,true);assert.equal(q.counts.reduce((a,b)=>a+b,0),8760);assert.equal(q.valid,8760);assert.ok(q.peakRows.length>0);assert.ok(q.chart);assert.match(S.csv(b),/Climate basis of design/);assert.match(P.render(r,'test',true),/Climate-driven design intent/);const missing=S.build(analyze(fixture({missing:true})),true).intent;assert.equal(missing.complete,false);assert.equal(missing.peakRows.length,0);assert.ok(missing.modeRows.every(x=>x[1]===null));});
