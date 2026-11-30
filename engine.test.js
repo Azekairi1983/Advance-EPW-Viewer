@@ -581,3 +581,18 @@ test('model worker retries invalid output, supports non-FP16 GPU and reports act
  await self.onmessage({data:{rows,methods:[],stages:[[fp16,fp32,secondary]]}});
  assert.deepEqual(attempted,[fp32,secondary]);assert.deepEqual(unloaded,attempted);assert.equal(output.status,'completed');assert.equal(output.results[0].model,secondary);assert.equal(output.attempts[0].status,'requires-f16');assert.equal(output.attempts[1].status,'invalid-output');
 });
+
+test('automatic AI selection requires no manual model tiers and preserves conservative device fallback',()=>{
+ const R=require('./local-review'),fs=require('node:fs');
+ assert.equal(R.autoProfile({deviceMemory:8,userAgent:'Desktop'}),'advanced');
+ assert.equal(R.autoProfile({deviceMemory:4,userAgent:'Desktop'}),'standard');
+ assert.equal(R.autoProfile({deviceMemory:2,userAgent:'Desktop'}),'lightweight');
+ assert.equal(R.autoProfile({deviceMemory:4,userAgent:'Android'}),'lightweight');
+ assert.equal(R.autoProfile({deviceMemory:8,userAgent:'Android'}),'standard');
+ assert.equal(R.autoProfile({}),'standard');
+ assert.match(R.profiles.advanced[0][0],/9B/);
+ assert.ok(R.profiles.advanced[0].some(x=>x.includes('0.8B')));
+ const html=fs.readFileSync(require('node:path').join(__dirname,'ace.html'),'utf8');
+ assert.doesNotMatch(html,/kq-local-model-mode|Two-model desktop review|Advanced desktop review/);
+ assert.match(html,/kq-ai-download-consent/);
+});
