@@ -3,7 +3,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { analyze } = require('./engine');
-const assets = {'/':'index.html','/index.html':'index.html','/ace.html':'ace.html','/engine.js':'engine.js','/dashboard.js':'dashboard.js','/analysis-worker.js':'analysis-worker.js','/epw-upload.js':'epw-upload.js','/professional.css':'professional.css','/scientific-report.js':'scientific-report.js','/climate-study.js':'climate-study.js'};
+const assets = {'/CAN_BC_Vancouver.Harbour.CS.712010_TMYx.2011-2025.epw':'CAN_BC_Vancouver.Harbour.CS.712010_TMYx.2011-2025.epw','/':'index.html','/index.html':'index.html','/ace.html':'ace.html','/engine.js':'engine.js','/dashboard.js':'dashboard.js','/analysis-worker.js':'analysis-worker.js','/epw-upload.js':'epw-upload.js','/professional.css':'professional.css','/scientific-report.js':'scientific-report.js','/climate-study.js':'climate-study.js'};
 const server = http.createServer(async (req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
   if (req.method==='POST' && req.url==='/api/analyze') {
@@ -19,8 +19,8 @@ const server = http.createServer(async (req,res)=>{
   if (req.method==='GET' && req.url==='/api/health') {res.setHeader('Content-Type','application/json');res.end('{"status":"ok"}');return;}
   const pathname=new URL(req.url,'http://localhost').pathname;
   if (req.method==='GET' && Object.hasOwn(assets,pathname)) {
-    const name=assets[pathname]; res.setHeader('Content-Type',name.endsWith('.js')?'text/javascript; charset=utf-8':name.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8');
-    fs.createReadStream(path.join(__dirname,name)).pipe(res);return;
+    const name=assets[pathname]; res.setHeader('Content-Type',name.endsWith('.js')?'text/javascript; charset=utf-8':name.endsWith('.css')?'text/css; charset=utf-8':name.endsWith('.epw')?'text/plain; charset=utf-8':'text/html; charset=utf-8');
+    const stream=fs.createReadStream(path.join(__dirname,name));stream.on('error',()=>{if(!res.headersSent)res.writeHead(404);res.end('Asset not found');});stream.pipe(res);return;
   }
   res.writeHead(404);res.end('Not found');
 });
