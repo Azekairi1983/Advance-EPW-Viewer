@@ -34,6 +34,9 @@ for(const name of files){
   if(/Vancouver\.Harbour.*2011-2025/i.test(name)){assert.deepEqual(r.quality.windMonths.map(m=>m.month),[1,3,6,10,11,12]);assert.ok(r.quality.snowSuspect);}
   if(/Wainwright/i.test(name))assert.equal(b.climate.dominant,'heating');
   if(/Riyadh/i.test(name)){assert.equal(b.climate.dominant,'cooling');assert.equal(b.findings[0].id,'cooling');}
-  console.log(JSON.stringify({file:name,hours:count,profile:b.climate.traits.map(x=>x.trait),dominant:b.climate.dominant,loads:b.climate.loads,windAudit:r.quality.windMonths,findings:b.findings.slice(0,5).map(({id,title,score,trigger})=>({id,title,score,trigger})),suppressed:b.suppressed,passed:true},null,2));
+  const night=b.system.nightScreen;for(const [id,key] of [['night','dryHours'],['nightDays','dryDays'],['nightMoist','moistHours'],['nightMoistDays','moistDays']])assert.equal(b.rows.find(x=>x.id===id).value,night[key]);
+  if(/Vancouver\.Harbour.*2011-2025/i.test(name)){assert.equal(night.dryDays,12);assert.equal(night.moistDays,7);assert.equal(night.dryHours,81);assert.equal(night.moistHours,50);assert.ok(b.findings.findIndex(x=>x.id==='latent')>b.findings.findIndex(x=>x.id==='damp'));assert.ok(b.findings.find(x=>x.id==='latent').score<30);}
+  assert.ok(b.design.table.filter(x=>x.label.includes('coincident')).every(x=>!x.flag&&x.difference==='Not comparable'));
+  console.log(JSON.stringify({night,coincident:b.design.table.filter(x=>x.label.includes('coincident')).map(x=>({label:x.label,ashrae:x.ashrae,epw:x.epw,n:x.n,difference:x.difference})),file:name,hours:count,profile:b.climate.traits.map(x=>x.trait),dominant:b.climate.dominant,loads:b.climate.loads,windAudit:r.quality.windMonths,findings:b.findings.slice(0,5).map(({id,title,score,trigger})=>({id,title,score,trigger})),suppressed:b.suppressed,passed:true},null,2));
 }
 console.log(`${files.length} EPW files validated.`);
