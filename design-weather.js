@@ -108,5 +108,38 @@ function compare(r,engine,format,options={}){
  const ref=referenceZone(r.location,options),suppliedZone=active&&m.sameWMO&&zoneCode(selected.zone)&&/^169-\d{4}$/.test(selected.zoneEdition||'')&&!m.weak;const z=suppliedZone&&zoneRank(selected.zoneEdition)>=zoneRank(ref?.edition)?{zone:selected.zone,edition:selected.zoneEdition,source:selected.source}:ref;
  return {source:selected.source,year:selected.year,period:selected.period||'Not stated',station:selected.station,match:m,active,reason:!active&&selected.available?'Weak match; confirmation required.':selected.reason||'User-supplied source, not independently certified.',table,zone:z?.zone??null,zoneEdition:z?.edition??null,zoneSource:z?.source??null,zoneTargetEdition:latestZoneEdition,zoneCurrent:zoneRank(z?.edition)>=2025,notice:'EPW percentiles are not multiyear design statistics. Coincident EPW diagnostics use a ±0.5°C band around the file percentile, not a verified edition-specific ASHRAE method; their differences are not flagged. Differences in comparable percentiles may reflect station, period or typical-year construction. Return-period quantities cannot be estimated from one EPW.'};
 }
-return {defs,parseHeader,parseCompanion,importStation,match,compare,parseZoneText,referenceZone};
+
+ // CEC public polygon lookup; only weather-station coordinates are sent, never EPW contents.
+ const cecURL='https://services3.arcgis.com/bWPjFyq029ChCGur/arcgis/rest/services/BuildingClimateZones_CEC_2015/FeatureServer/0';
+ const cecSource='https://data.ca.gov/@california-energy-commission/california-building-climate-zones';
+ const normal=v=>String(v??'').trim().toUpperCase();
+ function isCalifornia(l){return ['USA','US','UNITED STATES','UNITED STATES OF AMERICA'].includes(normal(l.country))&&['CA','CALIFORNIA'].includes(normal(l.state));}
+ function coordinateKey(l){return [normal(l.country),normal(l.state),String(l.station??''),l.latitude,l.longitude].join('|');}
+ function californiaRecord(l,payload){
+  const base={key:coordinateKey(l),system:'California Title 24 / CEC',source:cecSource,scope:'Weather-station location; project address and adopted code edition require confirmation'};
+  if(!payload||payload.error||!Array.isArray(payload.features)||payload.exceededTransferLimit)return {...base,status:'unavailable',reason:'CEC service returned incomplete or invalid data'};
+  const raw=payload.features.map(f=>String(f?.attributes?.BZone??'').trim());
+  if(raw.some(v=>!/^0?[1-9]$|^1[0-6]$/.test(v)))return {...base,status:'unavailable',reason:'Unrecognized CEC zone field'};
+  const zones=[...new Set(raw.map(Number))];
+  return zones.length===1?{...base,status:'matched',zone:String(zones[0]),method:'Official CEC polygon intersection'}:{...base,status:'unavailable',reason:zones.length?'Multiple intersecting zones; confirm project address':'No intersecting CEC zone'};
+ }
+ async function lookupCalifornia(l,fetcher=globalThis.fetch){
+  if(!isCalifornia(l))return null;
+  const fail=reason=>({key:coordinateKey(l),system:'California Title 24 / CEC',source:cecSource,status:'unavailable',reason});
+  if(![l.latitude,l.longitude].every(F)||Math.abs(l.latitude)>90||Math.abs(l.longitude)>180)return fail('Invalid station coordinates');
+  const q=new URLSearchParams({f:'json',where:'1=1',geometry:l.longitude+','+l.latitude,geometryType:'esriGeometryPoint',inSR:'4326',spatialRel:'esriSpatialRelIntersects',outFields:'BZone',returnGeometry:'false'});
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+  try{const response=await fetcher(cecURL+'/query?'+q,{signal:controller.signal});if(!response.ok)throw Error('HTTP error');return californiaRecord(l,await response.json());}
+  catch{return fail('CEC geographic lookup unavailable; retry online or confirm with CEC');}finally{clearTimeout(timer);}
+ }
+ function jurisdictionRows(location,design,options={}){
+  const result=[{system:'ASHRAE Standard 169',zone:design.zone??null,edition:design.zoneEdition??null,source:design.zoneSource??null,status:design.zone?'station reference':'unavailable',reason:design.zone?'Station classification, not adopted project code':'No qualified station reference; import permitted edition-labelled data'}];
+  if(isCalifornia(location)){
+   const ca=options.californiaZone;
+   result.push(ca?.key===coordinateKey(location)?ca:{system:'California Title 24 / CEC',source:cecSource,status:'pending',reason:'Online station-coordinate lookup not completed'});
+  }
+  return result;
+ }
+
+return {defs,parseHeader,parseCompanion,importStation,match,compare,parseZoneText,referenceZone,isCalifornia,coordinateKey,californiaRecord,lookupCalifornia,jurisdictionRows};
 });
