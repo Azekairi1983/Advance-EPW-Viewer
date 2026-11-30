@@ -136,7 +136,7 @@
     }
     let isSignUp = false;
     let signupInProgress = false, workspaceEntering = false;
-    function enterWorkspace() { if(workspaceEntering)return; workspaceEntering=true; document.getElementById('login-transition').hidden=false; requestAnimationFrame(()=>window.location.replace(new URL('./ace.html?v=2.9.4',window.location.href).href)); }
+    function enterWorkspace() { if(workspaceEntering)return; workspaceEntering=true; document.getElementById('login-transition').hidden=false; requestAnimationFrame(()=>window.location.replace(new URL('./ace.html?v=2.9.6',window.location.href).href)); }
 
     if (auth) auth.onAuthStateChanged((user) => {
       if (user && !signupInProgress) enterWorkspace();

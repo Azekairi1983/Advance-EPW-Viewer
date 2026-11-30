@@ -300,12 +300,21 @@
     return {n,complete,thresholds:[0,-15,-25,-30].map(c=>({c,hours:n?t.filter(v=>v<c).length:null,n})),longestColdRun:n?longest:null,freezeThawDays:daily.length?daily.filter(d=>Math.min(...d)<0&&Math.max(...d)>=0).length:null,completeDays:daily.length,crossings,adjacent,meanDailySwing:mean(swing),h18,hAshrae,c10,zones:zones(h18,c10,hAshrae),shift,shiftZones:zones(shift18?.hdd??null,sensitivity(dailyMeans,2,10)?.cdd??null,shift?.hdd??null),coldThreshold,coldWind:{n:cold.length,speed:sampleMetric(cold.some(r=>r.windQuarantined)?[]:values(cold,'windSpeed')),frequency:wind,chill:sampleMetric(cold.some(r=>r.windQuarantined)?[]:cold.map(r=>windChill(r.dryBulbTemp,r.windSpeed)))},snow,monthHour,samples,solarResource:solar===null?null:solar/1000,solarRegression:pairedStatistics(rows.map(r=>[r.globalHorizontalRadiation,r.dryBulbTemp]))};
   }
   // Normalized outdoor-air analysis: fixed 1 kg/s dry-air flow, no building load assumed.
+  // One shared hourly kernel: normalized thermal power per kg/s dry air.
+  // Humidity ratio is g/kg, temperatures are Celsius, pressure is Pa.
+  function outdoorAirComponents(r,p){
+    if(!r||![r.t,r.w,r.p,p.indoorHeatC,p.indoorCoolC,p.indoorRH].every(finite)||r.w<0||r.p<=0||p.indoorHeatC>p.indoorCoolC||p.indoorRH<0||p.indoorRH>100)return null;
+    const wh=humidityRatio(p.indoorHeatC,p.indoorRH,r.p),wc=humidityRatio(p.indoorCoolC,p.indoorRH,r.p);
+    if(![wh,wc].every(finite))return null;
+    const cp=1.006+1.86*r.w/1000;
+    const heating=Math.max(0,p.indoorHeatC-r.t)*cp,cooling=Math.max(0,r.t-p.indoorCoolC)*cp,latent=Math.max(0,r.w-wc)*2.501;
+    return {heating,cooling,latent,humidification:Math.max(0,wh-r.w)*3.6,combinedCooling:cooling+latent};
+  }
   function operationsStudy(samples,limits={}){
     const p={...DEFAULT_LIMITS,...limits},N=samples.length,metric=(valid,test)=>{const a=samples.filter(valid);return {n:a.length,hours:a.length?a.filter(test).length:null};};
     const monthly=Array.from({length:12},()=>({n:0,sensibleHeat:0,sensibleCool:0,latent:0,humidification:0,recovery:0}));
     const total={n:0,sensibleHeat:0,sensibleCool:0,latent:0,humidification:0,recovery:0,peakHeat:null,peakCool:null,peakLatent:null};
-    for(const r of samples){if(![r.t,r.w,r.p].every(finite))continue;const wh=humidityRatio(p.indoorHeatC,p.indoorRH,r.p),wc=humidityRatio(p.indoorCoolC,p.indoorRH,r.p);if(![wh,wc].every(finite))continue;
-      const cp=1.006+1.86*r.w/1000,heating=Math.max(0,p.indoorHeatC-r.t)*cp,cooling=Math.max(0,r.t-p.indoorCoolC)*cp,latent=Math.max(0,r.w-wc)*2.501,humidification=Math.max(0,wh-r.w)*3.6,recovery=heating*p.heatRecoveryEfficiency;
+    for(const r of samples){const q=outdoorAirComponents(r,p);if(!q)continue;const {heating,cooling,latent,humidification}=q,recovery=heating*p.heatRecoveryEfficiency;
       const m=monthly[r.month-1];for(const x of [total,m]){x.n++;x.sensibleHeat+=heating;x.sensibleCool+=cooling;x.latent+=latent;x.humidification+=humidification;x.recovery+=recovery;}
       total.peakHeat=Math.max(total.peakHeat??0,heating);total.peakCool=Math.max(total.peakCool??0,cooling);total.peakLatent=Math.max(total.peakLatent??0,latent);
     }
@@ -389,5 +398,5 @@ function fullFieldAudit(rows){
     const vapor = rh/100 * 611.2*Math.exp(17.67*tempC/(tempC+243.5));
     return vapor<pressurePa ? 621.945*vapor/(pressurePa-vapor) : null;
   }
-  return {parse, analyze, humidityRatio, quantile, windFrequency, sensitivity, envelopeScreening,solarPosition,tiltedEnergy,pairedStatistics,zones,windChill,wetBulb,evaporativeOutlet,evaporativeScreen,economizerScreen,systemExposure,operationsStudy,persistenceStudy,solarOptions,envelopePredesign,DEFAULT_LIMITS};
+  return {parse, analyze, humidityRatio, quantile, windFrequency, sensitivity, envelopeScreening,solarPosition,tiltedEnergy,pairedStatistics,zones,windChill,wetBulb,evaporativeOutlet,evaporativeScreen,economizerScreen,systemExposure,operationsStudy,outdoorAirComponents,persistenceStudy,solarOptions,envelopePredesign,DEFAULT_LIMITS};
 });

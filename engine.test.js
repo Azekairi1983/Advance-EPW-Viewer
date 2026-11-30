@@ -58,7 +58,7 @@ test('workspace retains PDF and CSV exports and waits for sign-out before relati
  assert.doesNotMatch(html,/id="downloadReport"|getElementById\('downloadReport'\)/);
  assert.match(html,/id="downloadPDFReport"/);assert.match(html,/id="downloadAllCSV"/);
  assert.match(html,/KlimaScientificReport\.open\(window\.currentQualityResult/);
- assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.9\.4#signin'/);
+ assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.9\.6#signin'/);
 });
 
 test('EPW reads are attempted even with zero browser size and distinguish invalid content',async()=>{const read=require('./epw-upload');const source=fixture();assert.equal(await read({name:'weather.epw',size:0,text:async()=>source},null),source);await assert.rejects(read({name:'empty.epw',size:0,text:async()=>''},null),/No usable EPW text/);await assert.rejects(read({name:'invalid.epw',size:10,text:async()=>'<html>'},null),/LOCATION header/);});
@@ -155,7 +155,7 @@ test('shared visual atlas, structural screening and normalized economics',()=>{
  const S=require('./climate-study'),P=require('./scientific-report');
  for(const opts of [{},{leap:true},{missing:true}]){
   const r=analyze(fixture(opts)),b=S.build(r,true),ip=S.build(r,false,{electricPrice:.3,heatingCOP:4}),metric=(study,id)=>study.rows.find(v=>v.id===id);
-  assert.ok(b.visuals.length>=8&&b.visuals.length<=14);assert.ok(b.visuals.every(v=>v.series.some(s=>s.values.some(Number.isFinite))));assert.equal(b.disciplines.length,7);assert.equal(b.matrices.length,4);assert.equal(b.matrices[0].counts.flat().reduce((a,b)=>a+b,0),r.annual.temperatureSamples);
+  assert.ok(b.visuals.length>=8&&b.visuals.length<=15);assert.equal(new Set(b.visuals.map(v=>v.id)).size,b.visuals.length);assert.ok(b.visuals.every(v=>v.series.some(s=>s.values.some(Number.isFinite))));assert.equal(b.disciplines.length,7);assert.equal(b.matrices.length,4);assert.equal(b.matrices[0].counts.flat().reduce((a,b)=>a+b,0),r.annual.temperatureSamples);
   assert.ok(b.visuals.every(v=>v.series.every(s=>s.values.length===v.labels.length)));
   assert.equal(S.seasonalWind(r).length,5);assert.ok(metric(b,'windPressureMax').value>=0);
   if(!opts.missing){assert.ok(Math.abs(metric(ip,'cost0').value-metric(b,'cost0').value*2*.09290304)<1e-6);assert.ok(Math.abs(metric(ip,'cost1').value-metric(ip,'cost0').value*2.5/4)<1e-6);}
@@ -230,6 +230,18 @@ test('adaptive global rules gate findings and share evidence with reports',()=>{
   assert.equal(b.climate.dominant,dominant,name);assert.ok(b.findings.some(f=>f.id===rule),name);
   if(dominant==='cooling')assert.equal(b.findings[0].id,'cooling',name);
   if(windBad){assert.equal(r.quality.windMonths.length,6);assert.equal(r.annual.meanWindMS,null);assert.ok(b.suppressed.some(x=>x.id==='wind'));}
+  const eq=b.localAI.recommendations;
+  if(name==='hot dry'){assert.equal(eq[0].id,'cooling');assert.ok(eq.some(x=>x.id==='dry'));assert.ok(!eq.some(x=>['heating','freeze','frost','latent'].includes(x.id)));assert.ok(!eq.some(x=>/cold-climate|backup heating/i.test(x.equipment)));}
+  if(['tropical','monsoon','humid subtropical'].includes(name)){assert.equal(eq[0].id,'latent');assert.ok(!eq.some(x=>x.id==='heating'||x.id==='freeze'||x.id==='frost'));}
+  if(['continental','polar'].includes(name)){assert.equal(eq[0].id,'heating');assert.ok(eq.some(x=>x.id==='freeze'));}
+  if(name==='marine')assert.ok(eq.some(x=>x.id==='marine'));
+  if(name==='high altitude')assert.ok(eq.some(x=>x.id==='altitude'));
+  if(name==='incomplete')assert.equal(eq.length,0);
+  for(const x of eq.filter(x=>x.coolingExposureShare!==undefined))assert.ok(x.coolingExposureShare>=0&&x.coolingExposureShare<=1,name+' weighted exposure');
+  if(name==='hot dry')assert.ok(eq.some(x=>x.id==='absorption'));
+  if(name==='tropical')assert.ok(eq.some(x=>x.id==='desiccant'));
+  if(name==='polar')assert.ok(eq.some(x=>x.id==='ground'));
+  for(const x of eq){assert.ok(html.includes(x.equipment)&&csv.includes(x.equipment),name+' '+x.id);assert.ok(x.source&&csv.includes(x.source),name+' source '+x.id);} if(name==='hot dry'){assert.ok(eq.some(x=>x.id==='heat-rejection'));assert.ok(eq.some(x=>x.id==='cool-reset'));assert.ok(!eq.some(x=>x.id==='radiant'));} if(name==='tropical'){assert.ok(eq.some(x=>x.id==='radiant'));assert.ok(eq.some(x=>x.id==='cool-reset'));} if(name==='polar')assert.ok(eq.some(x=>x.id==='heat-reset'));
   if(name==='hot dry'){assert.equal(b.climate.koppen,null);assert.ok(b.suppressed.some(x=>x.id==='freeze'));assert.ok(b.suppressed.some(x=>x.id==='snow'));}
   if(lat<0)assert.equal(b.climate.seasons[0].name,'Summer');
   for(const f of b.findings){assert.ok(html.includes(f.title)&&csv.includes(f.title),name+' '+f.id);}
@@ -447,7 +459,7 @@ test('local learning uses chronological matched holdout, unit-safe errors and te
  assert.equal(m.valid,8760);assert.equal(m.train,6131);assert.equal(m.test,2628);
  assert.ok(m.rmse.every(Number.isFinite));assert.ok(Math.abs(ip.localAI.models[0].rmse[0]-1.8*m.rmse[0])<1e-8);
  const s=b.localAI.scenarios;assert.ok(s[0].heat>=s.at(-1).heat);assert.ok(s[0].cool<=s.at(-1).cool);
- assert.ok(b.visuals.some(x=>x.id==='temperature-scenarios'));assert.match(S.csv(b),/Local model backtest/);assert.match(P.render(r,'test',true),/Equipment options and predictive backtest/);
+ assert.ok(b.visuals.some(x=>x.id==='temperature-scenarios'));assert.match(S.csv(b),/Local model backtest/);assert.match(P.render(r,'test',true),/Climate-ranked system alternatives and predictive validation/);
  const missing=S.build(analyze(fixture({missing:true})),true);assert.ok(missing.localAI.scenarios.every(x=>x.heat===null&&x.cool===null));
 });
 
@@ -471,4 +483,88 @@ test('equipment comparison ranks only fully served alternatives and never extrap
 
 test('local climate profiles are validated, comparable and omit location identity',()=>{const S=require('./climate-study'),r=analyze(fixture()),p=S.researchProfile(r);assert.ok(p);assert.equal(p.vector.length,36);assert.deepEqual(Object.keys(p).sort(),['schema','vector']);assert.equal(S.researchSimilarity(p,p),0);assert.ok(S.researchSimilarity(p,{...p,vector:p.vector.map((v,i)=>i%3===0?v+1:v)})>0);assert.throws(()=>S.validateResearchProfile({...p,vector:[1]}),/Invalid/);assert.equal(S.researchProfile(analyze(fixture({missing:true}))),null);});
 
-test('automatic intelligence is visible in climate summary and release cache versions agree',()=>{const fs=require('node:fs'),p=require('node:path'),read=x=>fs.readFileSync(p.join(__dirname,x),'utf8'),dash=read('dashboard.js'),html=read('ace.html'),index=read('index.html'),worker=read('analysis-worker.js');const summary=dash.slice(dash.indexOf('function renderUnifiedStudy'),dash.indexOf('const advHero=add(advanced'));assert.match(summary,/add\(panel,'section'\)/);assert.match(summary,/Engineering decision brief/);assert.match(summary,/Equipment and system opportunities/);assert.match(summary,/Predictive model comparison/);assert.match(summary,/temperature-scenarios/);assert.match(index,/ace\.html\?v=2\.9\.4/);assert.match(dash,/analysis-worker\.js\?v=2\.9\.4/);assert.match(worker,/engine\.js\?v=2\.9\.4/);for(const script of ['engine','dashboard','climate-study','scientific-report'])assert.ok(html.includes(script+'.js?v=2.9.4'));});
+test('automatic intelligence is visible in climate summary and release cache versions agree',()=>{const fs=require('node:fs'),p=require('node:path'),read=x=>fs.readFileSync(p.join(__dirname,x),'utf8'),dash=read('dashboard.js'),html=read('ace.html'),index=read('index.html'),worker=read('analysis-worker.js');const summary=dash.slice(dash.indexOf('function renderUnifiedStudy'),dash.indexOf('const advHero=add(advanced'));assert.match(summary,/add\(panel,'section'\)/);assert.match(summary,/Engineering decision brief/);assert.match(summary,/Climate-ranked system alternatives/);assert.match(summary,/Predictive model comparison/);assert.match(summary,/temperature-scenarios/);assert.match(index,/ace\.html\?v=2\.9\.6/);assert.match(dash,/analysis-worker\.js\?v=2\.9\.6/);assert.match(worker,/engine\.js\?v=2\.9\.6/);for(const script of ['engine','dashboard','climate-study','scientific-report'])assert.ok(html.includes(script+'.js?v=2.9.6'));});
+
+test('default engineering workspace does not expose disconnected AI and research tools',()=>{const fs=require('node:fs'),p=require('node:path'),c=fs.readFileSync(p.join(__dirname,'dashboard.js'),'utf8');assert.doesNotMatch(c,/Optional on-device AI decision assistant|Historical daily temperature forecast \(separate from EPW\)|Project-specific equipment and life-cycle comparison|Opt-in local climate learning and comparison|Optional research contribution/);assert.match(c,/Persistent operating conditions/);assert.match(c,/Thermal exposure variability/);assert.match(c,/Recurring weather regimes/);});
+
+test('cooling-dominant hot climate with winter heating does not prioritize cold-climate equipment',()=>{const S=require('./climate-study'),N=8760,s=Array.from({length:N},(_,i)=>({t:i<2200?2.5:40,dp:2,wb:12})),r={exposure:{samples:s}},ops={annual:{sensibleHeat:32981,sensibleCool:91143,latent:1028},limits:{evapMinimumHours:24},evap:{n:N,hours:0},indirectEvap:{n:N,hours:0,precool:4000},ventilation:{n:N,hours:0}},sys={backup:{n:N,hours:0},frost:{n:N,hours:0},economizer:{n:N,hours:2062}},climate={p:S.adaptiveDefaults,traits:[]},eq=S.equipmentScreen(r,ops,sys,climate,false,S.airflowView(1000));assert.equal(eq[0].id,'cooling');assert.ok(eq.slice(0,3).every(x=>x.id!=='seasonal-heat'));assert.ok(eq.some(x=>x.id==='seasonal-heat'&&x.priority==='Conditional'));assert.ok(!eq.some(x=>['heating','freeze','frost','latent','evap'].includes(x.id)));assert.ok(eq.some(x=>x.id==='indirect'));assert.ok(!eq.some(x=>/cold-climate/i.test(x.equipment)));assert.deepEqual(S.equipmentScreen(r,{...ops,annual:null},sys,climate,false,S.airflowView(1000)),[]);});
+
+test('revision labels are hidden and system options are not prescriptive',()=>{const fs=require('node:fs'),p=require('node:path'),read=x=>fs.readFileSync(p.join(__dirname,x),'utf8');assert.doesNotMatch(read('ace.html'),/KlimaKoIQ\s*<span[^>]*>\d+\.\d+/);assert.doesNotMatch(read('scientific-report.js'),/ · Report \d+\.\d+/);assert.match(read('dashboard.js'),/Not a code-baseline selection, equipment restriction or proven project optimum/);});
+
+test('local multi-model review strictly validates evidence IDs, risk categories and independent agreement',()=>{
+ const R=require('./local-review'),rows=R.packet({localAI:{recommendations:[{id:'cooling',equipment:'High ambient cooling',evidence:'Cooling led',action:'Compare',verify:'Manufacturer capacity',priority:'Primary',source:'Reviewed method'},{id:'tower',equipment:'Cooling tower',evidence:'Wet bulb',action:'Compare water',verify:'Water availability',priority:'Conditional',source:'Reviewed method'}]},location:'Private station'});
+ assert.equal(rows.length,2);assert.ok(!JSON.stringify(rows).includes('Private station'));
+ const one=R.validate('{"review":[{"id":"cooling","risk":"capacity"},{"id":"tower","risk":"water"}]}',rows),two=R.validate('{"review":[{"id":"tower","risk":"water"}]}',rows);
+ assert.equal(one.length,2);assert.equal(two.length,1);
+ for(const raw of ['{"review":[{"id":"invented","risk":"water"}]}','{"review":[{"id":"tower","risk":"invented"}]}','{"review":[{"id":"tower","risk":"water","savings":42}]}','{"review":[{"id":"tower","risk":"water"},{"id":"tower","risk":"water"}]}','{"review":[],"claim":"unverified"}','not JSON'])assert.equal(R.validate(raw,rows),null);
+ const q=R.consensus([{model:'A',review:one},{model:'B',review:two}],rows);assert.equal(q.independent,true);assert.equal(q.agreed.length,1);assert.equal(q.agreed[0].id,'tower');assert.equal(q.agreed[0].verify,'Water availability');
+ assert.equal(R.consensus([{model:'A',review:one}],rows).agreed.length,0);assert.equal(R.consensus([],rows).independent,false);
+ assert.equal(R.profiles.advanced.length,2);assert.equal(R.profiles.standard.length,2);assert.equal(R.profiles.lightweight.length,1);
+});
+
+test('climate design intent reconciles annual components, coincident peaks and complete mode accounting',()=>{const S=require('./climate-study'),P=require('./scientific-report'),r=analyze(fixture()),b=S.build(r,true),q=b.intent;assert.equal(q.complete,true);assert.equal(q.counts.reduce((a,b)=>a+b,0),8760);assert.equal(q.valid,8760);assert.ok(q.peakRows.length>0);assert.ok(q.chart);assert.match(S.csv(b),/Climate basis of design/);assert.match(P.render(r,'test',true),/Climate-driven design intent/);const missing=S.build(analyze(fixture({missing:true})),true).intent;assert.equal(missing.complete,false);assert.equal(missing.peakRows.length,0);assert.ok(missing.modeRows.every(x=>x[1]===null));});
+
+test('shared reference retrieval supplies climate-relevant reviewed methods to every local model',()=>{const R=require('./local-review');const cold=R.retrieve([{id:'freeze'}]),dry=R.retrieve([{id:'heat-rejection'},{id:'indirect'}]),humid=R.retrieve([{id:'radiant'}]);assert.ok(cold.some(x=>x.id==='freeze'));assert.ok(!cold.some(x=>x.id==='plant'));assert.ok(dry.some(x=>x.id==='plant'));assert.ok(dry.some(x=>x.id==='air'));assert.ok(humid.some(x=>x.id==='moisture'));for(const a of [cold,dry,humid]){assert.ok(a.some(x=>x.id==='weather'));assert.ok(a.every(x=>x.source&&x.method));}});
+
+test('shared outdoor-air component kernel and reference duration accounting are dimensionally consistent',()=>{
+ const E=require('./engine'),S=require('./climate-study'),P=require('./scientific-report'),p=E.DEFAULT_LIMITS;
+ const x={t:35,w:E.humidityRatio(35,30,101325),p:101325},z=E.outdoorAirComponents(x,p);
+ assert.ok(Math.abs(z.cooling-(35-p.indoorCoolC)*(1.006+1.86*x.w/1000))<1e-12);
+ assert.equal(z.combinedCooling,z.cooling+z.latent);
+ assert.equal(E.outdoorAirComponents({...x,w:null},p),null);
+ assert.equal(E.outdoorAirComponents(x,{...p,indoorHeatC:30,indoorCoolC:20}),null);
+ const r=analyze(fixture()),b=S.build(r,true),q=b.intent,ops=E.operationsStudy(r.exposure.samples);
+ for(const [j,k] of ['sensibleHeat','sensibleCool','latent'].entries())assert.equal(q.annual[j],ops.annual[k]);
+ for(const x of q.bins){assert.equal(x.hours.reduce((a,b)=>a+b,0),q.hours);const expected=x.label==='Sensible heating'?q.annual[0]:q.annual[1]+q.annual[2];assert.ok(Math.abs(x.energy.reduce((a,b)=>a+b,0)-expected)<1e-6);}
+ assert.ok(q.standards.length>=10);assert.ok(q.standards.every(x=>x[5].startsWith('Not evaluated')));assert.ok(q.standards.some(x=>x[0]==='recovery'&&x[2].includes('6.5.6.1')));
+ assert.match(P.render(r,'test',true),/ASHRAE 90.1-2022 design-development checklist/);assert.match(S.csv(b),/Observed peak fraction/);
+ const bad=S.build(analyze(fixture({missing:true})),true).intent;assert.equal(bad.bins.length,0);assert.ok(bad.standards.every(x=>x[5].startsWith('Not evaluated')));
+});
+
+test('multivariate lag models use matched chronological samples, training-only scaling and unit-safe test errors',()=>{
+ const S=require('./climate-study'),N=8760,rows=Array.from({length:N},(_,i)=>{const d=new Date(Date.UTC(2025,0,1, i)),h=d.getUTCHours(),t=18+9*Math.sin(i*.021)+4*Math.sin(h*Math.PI/12),w=8+2*Math.cos(i*.033);return {month:d.getUTCMonth()+1,day:d.getUTCDate(),hour:h+1,t,w,dp:3+2*Math.sin(i*.03),wb:t-4,ghi:Math.max(0,600*Math.sin((h-6)*Math.PI/12)),p:100000+500*Math.sin(i*.02),wind:2+Math.cos(i*.05)};});
+ const r={exposure:{samples:rows},quality:{}},q=S.multivariateRegression(r,true),ip=S.multivariateRegression(r,false);
+ assert.ok(q.summary.some(x=>x[1]==='Multivariable ridge'));assert.ok(q.detail.length>=5);
+ for(const [target] of q.detail){const s=q.summary.filter(x=>x[0]===target);assert.equal(s.filter(x=>x[2]==='Selected').length,1);assert.ok(s.every(x=>x[4]===s[0][4]&&x[5]===s[0][5]&&x[6]===s[0][6]));assert.ok(s.every(x=>Number.isFinite(x[9])&&x[9]>=0));}
+ const c=q.detail.find(x=>x[0]==='Dry bulb'),f=ip.detail.find(x=>x[0]==='Dry bulb');assert.ok(Math.abs(1.8*c[2]-f[2])<.001);assert.ok(q.detail.every(x=>x[5]<N));
+ const constant={exposure:{samples:rows.map(x=>({...x,t:15}))},quality:{}};assert.ok(S.multivariateRegression(constant).withheld.some(x=>x[0]==='Dry bulb'));
+});
+test('design applications reconcile weather opportunities with coincident reference component exposure',()=>{
+ const E=require('./engine'),S=require('./climate-study'),r={exposure:{samples:[{t:35,w:8,p:101325,wb:18,h:55,month:1},{t:8,w:5,p:101325,wb:5,h:20,month:1},{t:28,w:20,p:101325,wb:23,h:80,month:1}]}};
+ const ops=E.operationsStudy(r.exposure.samples),q=S.designApplications(r,ops,true,S.airflowView(1000));
+ for(const x of q.rows){assert.ok(x[2]<=x[1]&&x[2]<=x[3]);assert.ok(x[4]===null||x[4]>=0&&x[4]<=100);}
+ const econ=q.rows.find(x=>x[0]==='Air economizer weather window');assert.equal(econ[1],1);assert.equal(econ[2],0);
+ const heat=q.rows.find(x=>x[0]==='Sensible heat recovery');assert.equal(heat[4],100);const scenarios=q.scenarioResults;assert.ok(scenarios[1].h<=scenarios[0].h);assert.ok(scenarios[2].c<=scenarios[0].c);assert.ok(scenarios[3].l>=scenarios[0].l);assert.ok(scenarios[4].l<=scenarios[0].l);assert.match(heat[5],/kWh$/);assert.match(S.designApplications(r,ops,false,S.airflowView(1000)).rows[0][5],/kBtu$/);
+ const bad={exposure:{samples:r.exposure.samples.map((x,i)=>i===0?{...x,w:null}:x)}};assert.ok(S.designApplications(bad,E.operationsStudy(bad.exposure.samples),true,S.airflowView(1000)).rows.every(x=>x[1]===null&&x[4]===null));
+});
+
+test('reference ingestion and feedback cases do not expose weather or identity and cannot update rules',()=>{
+ const R=require('./local-review'),study={intent:{lead:'Cooling-led'},location:'Private location',localAI:{recommendations:[{id:'cooling',priority:'Primary',evidence:'private EPW values'}]}};
+ assert.ok(R.knowledge.length>=23);
+ const notes=R.retrieve([{id:'tower'}]);assert.ok(notes.some(x=>x.id==='tower-model'&&x.url.startsWith('https://')));assert.ok(notes.some(x=>x.id==='code-maintenance'));
+ const caseFile=R.feedback(study,'cooling','priority');assert.equal(caseFile.regime,'Cooling-led');
+ assert.deepEqual(Object.keys(caseFile).sort(),['engine','priority','reason','recommendation','regime','schema']);
+ assert.ok(!JSON.stringify(caseFile).includes('Private'));assert.ok(!JSON.stringify(caseFile).includes('EPW'));
+ assert.equal(R.feedback(study,'unknown','priority'),null);assert.equal(R.validateFeedback({...caseFile,email:'private@example.com'}),null);
+ const out=R.aggregateFeedback([caseFile,caseFile,{...caseFile,reason:'untrusted'},null]);assert.equal(out.accepted,2);assert.equal(out.rejected,2);assert.equal(out.groups[0].reports,2);assert.match(out.groups[0].status,/Unverified/);
+ assert.equal(R.feedback(study,'cooling','priority').priority,'Primary');
+});
+
+test('public source monitor detects changes, preserves failed snapshots and rejects blocked content',async()=>{
+ const M=require('./scripts/reference-monitor'),body='<html><body>'+('engineering weather data '.repeat(30))+'</body></html>';
+ const first=await M.review({},async()=>body);assert.equal(first.rows.length,5);assert.ok(first.rows.every(x=>x.status==='Initial snapshot'));
+ const same=await M.review(first.next,async()=>body+'<script>new Date()</script>');assert.ok(same.rows.every(x=>x.status==='Unchanged'));
+ const changed=await M.review(first.next,async url=>{if(url.includes('ashrae'))throw Error('blocked');return body+' corrected method';});
+ assert.equal(changed.rows.filter(x=>x.status.startsWith('Changed')).length,3);assert.equal(changed.next['ashrae-addenda'],first.next['ashrae-addenda']);assert.throws(()=>M.fingerprint('Access denied'));
+});
+test('shared feedback client requires consent and verified sign-in; private aggregation discards resource identity',async()=>{
+ const F=require('./engineering-feedback'),R=require('./local-review'),{readFeedback}=require('./scripts/review-shared-feedback');
+ const study={intent:{lead:'Cooling-led'},localAI:{recommendations:[{id:'cooling',priority:'Primary'}]}};
+ await assert.rejects(F.submit(study,'cooling','priority',false),/consent/i);
+ const before={firebase:global.firebase,KlimaReview:global.KlimaReview};let writes=0,deletes=0,stored;
+ const u={uid:'test-uid',emailVerified:true,getIdToken:async()=>''},auth={currentUser:u},ref={set:async x=>{writes++;stored=x;},delete:async()=>{deletes++;}},firestore=()=>({collection:()=>({doc:()=>ref})});firestore.FieldValue={serverTimestamp:()=>123};
+ try{global.firebase={apps:[{}],auth:()=>auth,firestore};global.KlimaReview=R;await F.submit(study,'cooling','priority',true);assert.equal(writes,1);assert.ok(!JSON.stringify(stored).includes('test-uid'));assert.equal(stored.consentVersion,F.consentVersion);u.emailVerified=false;await assert.rejects(F.submit(study,'cooling','priority',true),/verified/i);await F.remove();assert.equal(deletes,1);}finally{global.firebase=before.firebase;global.KlimaReview=before.KlimaReview;}
+ const row=R.feedback(study,'cooling','priority'),fields=Object.fromEntries(Object.entries({...row,consentVersion:F.consentVersion}).map(([k,v])=>[k,typeof v==='number'?{integerValue:String(v)}:{stringValue:v}]));
+ const out=await readFeedback('klimakoiq','test-token',async()=>({ok:true,json:async()=>({documents:[{name:'private/account-id',fields}]})}));
+ assert.equal(out.accepted,1);assert.ok(!JSON.stringify(out).includes('account-id'));assert.ok(!JSON.stringify(out).includes('test-token'));
+});
