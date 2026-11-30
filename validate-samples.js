@@ -39,6 +39,13 @@ for(const name of files){
   assert.ok(b.design.table.filter(x=>x.label.includes('coincident')).every(x=>!x.flag&&x.difference==='Not comparable'));
   if(/Manila/i.test(name)){assert.equal(b.climate.dominant,'latent');assert.equal(b.findings[0].id,'latent');assert.ok(b.noHeating);assert.ok(b.windPeak.isolated);assert.ok(b.plumbingOpportunity);assert.ok(!b.findings.some(f=>f.id==='condensate'));assert.ok(b.findings.some(f=>f.id==='hazards'));}
   if(/Brisbane/i.test(name)){assert.equal(b.climate.dominant,'latent');assert.equal(b.climate.seasons[0].name,'Summer');assert.ok(b.interpretations.envelope.includes('Heating conduction dominates'));assert.ok(b.findings.some(f=>f.id==='hazards'));}
+  const scaled=S.build(r,true,{loadAirflowCFM:2000});
+  assert.deepEqual(b.climate.loads,scaled.climate.loads);assert.deepEqual(b.findings.map(f=>[f.id,f.score]),scaled.findings.map(f=>[f.id,f.score]));
+  assert.ok(b.findings.some(f=>f.id==='hazards'));assert.ok(!b.findings.some(f=>f.id==='condensate'));assert.ok(!b.suppressed.some(f=>f.id==='hazards'));
+  assert.ok(html.includes('1,000 CFM')&&csv.includes('1,000 CFM'));
+  assert.equal(html.includes('<strong>Annual wind rose</strong>'),!!r.charts.wind[0].valid&&!r.quality.windMonths.length);
+  if(/Riyadh|Brisbane|Manila/i.test(name))assert.ok(!html.includes('Cool air can have high RH'));
+  if(!b.climate.koppen)assert.ok(b.climate.kReason.includes('Precipitation data is needed to classify arid or monsoon types'));
   console.log(JSON.stringify({night,windPeak:b.windPeak,fan:b.fan,condensate:b.coilView.metrics,recovery:b.rows.filter(x=>['oaRecovery','oaLatentRecovery','oaTotalRecovery'].includes(x.id)),envelope:b.interpretations.envelope,coincident:b.design.table.filter(x=>x.label.includes('coincident')).map(x=>({label:x.label,ashrae:x.ashrae,epw:x.epw,n:x.n,difference:x.difference})),file:name,hours:count,profile:b.climate.traits.map(x=>x.trait),dominant:b.climate.dominant,loads:b.climate.loads,windAudit:r.quality.windMonths,findings:b.findings.slice(0,5).map(({id,title,score,trigger})=>({id,title,score,trigger})),suppressed:b.suppressed,passed:true},null,2));
 }
 console.log(`${files.length} EPW files validated.`);
