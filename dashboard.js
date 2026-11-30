@@ -9,7 +9,7 @@ function loadPlotly(){return typeof Plotly!=='undefined'?Promise.resolve():loadS
 async function loadLegacyLibraries(){await Promise.all([loadPlotly(),loadScriptOnce('https://cdn.jsdelivr.net/npm/chart.js@4.4.9')]);await loadScriptOnce('https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@2.0.0');await loadScriptOnce('https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.0');}
 function analyzeOffThread(content){
   if(typeof Worker==='undefined')return Promise.resolve().then(()=>KlimaEngine.analyze(content));
-  return new Promise((resolve,reject)=>{let worker;try{worker=new Worker('analysis-worker.js?v=2.8.5');}catch(error){reject(error);return;}worker.onmessage=event=>{worker.terminate();if(event.data.error)reject(Error(event.data.error));else resolve(event.data.result);};worker.onerror=event=>{worker.terminate();reject(Error(event.message||'Worker failed'));};worker.postMessage(content);}).catch(()=>KlimaEngine.analyze(content));
+  return new Promise((resolve,reject)=>{let worker;try{worker=new Worker('analysis-worker.js?v=2.8.6');}catch(error){reject(error);return;}worker.onmessage=event=>{worker.terminate();if(event.data.error)reject(Error(event.data.error));else resolve(event.data.result);};worker.onerror=event=>{worker.terminate();reject(Error(event.message||'Worker failed'));};worker.postMessage(content);}).catch(()=>KlimaEngine.analyze(content));
 }
 async function renderVerifiedSummary(content,request=window.klimaUploadId) {
   const panel = document.getElementById('verified-summary');
@@ -168,7 +168,12 @@ function renderUnifiedStudy(result){
  panel.replaceChildren();advanced.replaceChildren();
  const hero=add(panel,'div');hero.className='kq-hero';const over=add(hero,'small','CLIMATE INTELLIGENCE / SITE BRIEF');over.className='kq-eyebrow';add(hero,'h2',b.location||'Climate design assessment');
  add(hero,'p',result.annual.hours.toLocaleString()+' hourly records · weather-station classification, not project-site approval');
- table(hero,['Climate classification','Zone','Status','Edition / evidence'],b.classifications.map(x=>[x.system,x.zone??'Not available',x.status,[x.edition,x.method,x.reason,x.scope,x.source].filter(Boolean).join(' · ')]));
+ const climateCards=add(hero,'div');climateCards.className='verified-grid';
+ for(const x of b.classifications){
+  if(x.system==='ASHRAE Standard 169'&&!x.zone&&b.classifications.some(y=>y.status==='EPW estimate'))continue;
+  const card=add(climateCards,'article');add(card,'small',x.system);add(card,'strong',x.zone??(x.status==='pending'?'Checking…':'Not available'));add(card,'small',[x.status,x.edition].filter(Boolean).join(' · '));
+  const evidence=add(card,'details');add(evidence,'summary','Source and limitations');add(evidence,'p',[x.method,x.reason,x.scope,x.source].filter(Boolean).join(' · '));
+ }
  if(b.classifications.some(x=>['California Title 24 / CEC','US IECC / DOE-PNNL map'].includes(x.system)&&x.status==='unavailable')){
   const retry=add(hero,'button','Retry regional climate-zone lookup');retry.type='button';retry.onclick=()=>{retry.disabled=true;retry.textContent='Checking regional maps…';resolveKqRegionalZone(result,true);};
  }add(hero,'p',b.climate.thermal+' · '+b.climate.dominant+' conditioning · '+(b.climate.koppen||'Köppen class unavailable'));

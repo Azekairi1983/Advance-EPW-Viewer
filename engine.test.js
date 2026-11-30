@@ -58,7 +58,7 @@ test('workspace retains PDF and CSV exports and waits for sign-out before relati
  assert.doesNotMatch(html,/id="downloadReport"|getElementById\('downloadReport'\)/);
  assert.match(html,/id="downloadPDFReport"/);assert.match(html,/id="downloadAllCSV"/);
  assert.match(html,/KlimaScientificReport\.open\(window\.currentQualityResult/);
- assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.8\.5#signin'/);
+ assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.8\.6#signin'/);
 });
 
 test('EPW reads are attempted even with zero browser size and distinguish invalid content',async()=>{const read=require('./epw-upload');const source=fixture();assert.equal(await read({name:'weather.epw',size:0,text:async()=>source},null),source);await assert.rejects(read({name:'empty.epw',size:0,text:async()=>''},null),/No usable EPW text/);await assert.rejects(read({name:'invalid.epw',size:10,text:async()=>'<html>'},null),/LOCATION header/);});
@@ -410,4 +410,32 @@ test('DOE-PNNL county map is separate from ASHRAE and CEC',async()=>{
  const rows=D.jurisdictionRows(l,{zone:null},{ieccZone:result,californiaZone:D.californiaRecord(l,{features:[{attributes:{BZone:'7'}}]})});
  assert.equal(rows[0].zone,null);assert.equal(rows[1].zone,'7');assert.equal(rows[2].zone,'3B');
  assert.equal((await D.lookupIECC(l,async()=>{throw Error('offline')})).status,'unavailable');
+});
+
+
+test('reported Dallas TMY3 and Bjornholt station cases resolve from published references',()=>{
+ const D=require('./design-weather'),S=require('./climate-study'),P=require('./scientific-report');
+ for(const [station,latitude,longitude,country,state,zone] of [['722583',32.85,-96.85,'USA','TX','2A'],['014890',60.05,10.683,'NOR','OS','6A']]){
+  const loc={station,latitude,longitude,country,state};
+  assert.equal(D.referenceZone(loc).zone,zone);assert.equal(D.referenceZone({...loc,latitude:latitude+5}),null);
+  const r=analyze(fixture());r.location={...r.location,...loc};
+  const b=S.build(r,true);assert.equal(b.design.zone,zone);assert.ok(b.zoneText.includes(zone));assert.ok(P.render(r,'test').includes(zone));
+  assert.ok(!b.classifications.some(x=>x.system.includes('California')));
+ }
+ assert.match(D.referenceZone({station:'722583',latitude:32.85,longitude:-96.85}).source,/County classification/);
+});
+test('2009 TMY3 EPW layout supports heating cooling and dehumidification data without confusing extremes',()=>{
+ const D=require('./design-weather'),h=Array(15).fill(''),c=Array(32).fill(''),x=Array(16).fill('');
+ h[1]=-5;h[2]=-3;c[2]=35;c[3]=22;c[16]=18;x[4]=-12;x[5]=42;x[8]=-15;x[9]=44;
+ const header=['DESIGN CONDITIONS',1,'Climate Design Data 2009 ASHRAE Handbook','','Heating',...h,'Cooling',...c,'Extremes',...x].join(',');
+ const result=D.parseHeader(header,{station:'722583'});
+ assert.equal(result.available,true);assert.equal(result.year,2009);assert.equal(result.values['heat99.6'],-5);assert.equal(result.values['cool0.4'],35);assert.equal(result.values['dehum0.4'],18);assert.equal(result.values.annualMin,-12);assert.equal(result.values.annualMax,42);assert.equal(result.values.returnMin5,-15);
+ assert.equal(D.parseHeader(header.replace('2009','2017'),{}).available,false);
+});
+test('unknown station shows only qualified typical-year thermal screening, not a verified ASHRAE zone',()=>{
+ const D=require('./design-weather');
+ for(const [hAshrae,c10,z] of [[100,6500,'0'],[100,5500,'1'],[1300,3900,'2'],[1800,2000,'3'],[2700,1000,'4'],[3500,1000,'5'],[4500,500,'6'],[6000,500,'7'],[8000,500,'8']])assert.equal(D.thermalScreen({hAshrae,c10}).zone,z);
+ assert.equal(D.thermalScreen({hAshrae:null,c10:500}),null);assert.equal(D.thermalScreen({hAshrae:5000,c10:5000}),null);
+ const rows=D.jurisdictionRows({country:'NOR'},{zone:null},{exposure:{hAshrae:4500,c10:500}});
+ assert.equal(rows[0].zone,null);assert.equal(rows[1].status,'EPW estimate');assert.equal(rows[1].zone,'6');
 });

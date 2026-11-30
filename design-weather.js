@@ -11,9 +11,12 @@ add('annualMin','Mean annual extreme minimum dry bulb','temperature','extremes',
 for(const [j,y] of [5,10,20,50].entries()){add('returnMin'+y,y+'-year minimum dry bulb','temperature','extremes',7+j*2);add('returnMax'+y,y+'-year maximum dry bulb','temperature','extremes',8+j*2);}
 function parseHeader(header,location){
  const x=String(header||'').split(',').map(v=>v.trim()),source=x[2]||'',year=Number(source.match(/\b(19|20)\d{2}\b/)?.[0]),h=x.findIndex(v=>v.toLowerCase()==='heating'),c=x.findIndex(v=>v.toLowerCase()==='cooling'),e=x.findIndex(v=>v.toLowerCase()==='extremes');
- const available=x[0]?.toUpperCase()==='DESIGN CONDITIONS'&&x[1]==='1'&&/ASHRAE/i.test(source)&&year===2025&&h>=3&&c-h===17&&e-c===33&&x.length-e===28;
+ const recognized=x[0]?.toUpperCase()==='DESIGN CONDITIONS'&&x[1]==='1'&&/ASHRAE/i.test(source)&&h>=3;
+ const modern=recognized&&year===2025&&c-h===17&&e-c===33&&x.length-e===28;
+ const legacy=recognized&&year===2009&&c-h===16&&e-c===33&&x.length-e===17;
+ const available=modern||legacy;
  const sections=available?{heating:x.slice(h+1,c),cooling:x.slice(c+1,e),extremes:x.slice(e+1)}:{};
- return {source:source||'Not available',year:F(year)?year:null,period:null,station:{name:location.city,id:location.station,latitude:location.latitude,longitude:location.longitude,elevation:location.elevation},type:'EPW embedded design header',values:Object.fromEntries(defs.map(d=>[d.id,available?num(sections[d.section][d.index]):null])),available,reason:available?'Embedded 2025 source as supplied; exact study period is not stated. Verify licensing and adopted design source.':'Unsupported or missing header layout; no positional guessing.'};
+ return {source:source||'Not available',year:F(year)?year:null,period:null,station:{name:location.city,id:location.station,latitude:location.latitude,longitude:location.longitude,elevation:location.elevation},type:'EPW embedded design header',values:Object.fromEntries(defs.map(d=>{const index=legacy&&d.section==='extremes'?(d.id.startsWith('wind')?d.index:d.index+1):d.index;return [d.id,available?num(sections[d.section][index]):null];})),available,reason:available?'Embedded '+year+' ASHRAE source as supplied; exact study period is not stated. Verify licensing and adopted design source.':'Unsupported or missing header layout; no positional guessing.'};
 }
 function match(a,b,limits={}){
  const id=x=>String(x??'').trim(),same=!!id(a.station)&&id(a.station)===id(b.id),mismatch=!!id(a.station)&&!!id(b.id)&&!same,rad=x=>x*Math.PI/180;
@@ -61,6 +64,9 @@ const latestZoneEdition='169-2025',addendumEdition='169-2021 + Addendum a (2025)
 const zoneReferences={
  '711180':['Wainwright CFB',52.831,-111.096,'7','A-5'],
  '712010':['Vancouver Harbour',49.295,-123.122,'4C','A-5'],
+ '014890':['Bjørnholt',60.05,10.683,'6A','A-6'],
+ '722580':['Dallas Love Field, Dallas County',32.838,-96.836,'2A','A-3'],
+ '722583':['Dallas Love Field TMY3 legacy identifier (Dallas County)',32.850,-96.850,'2A','A-3'],
  '945780':['Brisbane AP',-27.392,153.129,'2A','A-6'],
  '984290':['Manila Ninoy Aquino Intl',14.509,121.02,'0A','A-6'],
  '404370':['Riyadh King Khaled Intl',24.958,46.699,'1B','A-6']
@@ -91,7 +97,7 @@ function parseZoneText(text,location,licensed=false){
 }
 function referenceZone(location,options={}){
  const supplied=options.zoneReference,id=String(location.station||'').trim(),v=zoneReferences[id];let record=null;
- if(v){const [name,latitude,longitude,zone,table]=v,edition=id==='404370'?'169-2021':addendumEdition;record={id,name,latitude,longitude,zone,edition,source:'ANSI/ASHRAE Standard '+edition+', Table '+table+(id==='404370'?'':' ('+addendumSource+')')};if(!zoneMatch(location,record))record=null;}
+ if(v){const [name,latitude,longitude,zone,table]=v,edition=id==='404370'?'169-2021':addendumEdition;record={id,name,latitude,longitude,zone,edition,source:'ANSI/ASHRAE Standard '+edition+', Table '+table+(id==='404370'?'':' ('+addendumSource+')')};if(id==='722583'){record.source+='; Dallas County classification; TMY3 identifier 722583 cross-reference to listed station 722580 (NOAA Love Field / NREL TMY3 station list)';record.scope='County classification; legacy TMY3 station identifier cross-reference';}if(!zoneMatch(location,record))record=null;}
  if(zoneMatch(location,supplied)&&zoneRank(supplied.edition)>=zoneRank(record?.edition))return supplied;
  return record;
 }
@@ -152,8 +158,19 @@ function compare(r,engine,format,options={}){
   try{const response=await fetcher(ieccURL+'/query?'+q,{signal:controller.signal});if(!response.ok)throw Error('HTTP error');return ieccRecord(l,await response.json());}
   catch{return fail('County map unavailable; retry online or confirm with local authority');}finally{clearTimeout(timer);}
  }
+ // A typical-year estimate must never be represented as an authoritative station zone.
+ function thermalScreen(exposure){
+  const h=exposure?.hAshrae,c=exposure?.c10;
+  if(![h,c].every(F)||h<0||c<0)return null;
+  let z=null;
+  if(h>4000&&c<=2500)z=h>7000?'8':h>5000?'7':'6';
+  else if(c<=3500&&h<=4000)z=h>3000?'5':h>2000?'4':'3';
+  else if(h<=2000&&c>3500)z=c>6000?'0':c>5000?'1':'2';
+  return z===null?null:{system:'ASHRAE thermal-zone screening',zone:z,status:'EPW estimate',edition:'169-2013 thermal criteria (65°F and 50°F bases)',source:'https://www.nctcog.org/getContentAsset/f7cf8338-6ff5-4854-8182-fdc6532969c4/dfc3d011-8f63-43f6-9ed8-4b444333a1d0/ASHRAE-Standard-169-2013-CZ-Definition-Excerpts.pdf',reason:'HDD65°F '+Math.round(h*1.8)+'; CDD50°F '+Math.round(c*1.8)+'; typical year, not a published station classification'+(/[0-6]/.test(z)?'; moisture letter not assigned':'')};
+ }
  function jurisdictionRows(location,design,options={}){
-  const result=[{system:'ASHRAE Standard 169',zone:design.zone??null,edition:design.zoneEdition??null,source:design.zoneSource??null,status:design.zone?'station reference':'unavailable',reason:design.zone?'Station classification, not adopted project code':'No qualified station reference; import permitted edition-labelled data'}];
+  const result=[{system:'ASHRAE Standard 169',zone:design.zone??null,edition:design.zoneEdition??null,source:design.zoneSource??null,status:design.zone?'published reference':'unavailable',reason:design.zone?'Published station or county reference, not adopted project code':'No qualified published station reference'}];
+  if(!design.zone){const screen=thermalScreen(options.exposure);if(screen)result.push(screen);}
   if(isCalifornia(location)){
    const ca=options.californiaZone;
    result.push(ca?.key===coordinateKey(location)?ca:{system:'California Title 24 / CEC',source:cecSource,status:'pending',reason:'Online station-coordinate lookup not completed'});
@@ -165,5 +182,5 @@ function compare(r,engine,format,options={}){
   return result;
  }
 
-return {defs,parseHeader,parseCompanion,importStation,match,compare,parseZoneText,referenceZone,isCalifornia,coordinateKey,californiaRecord,lookupCalifornia,jurisdictionRows,isUS,ieccRecord,lookupIECC};
+return {defs,parseHeader,parseCompanion,importStation,match,compare,parseZoneText,referenceZone,isCalifornia,coordinateKey,californiaRecord,lookupCalifornia,jurisdictionRows,isUS,ieccRecord,lookupIECC,thermalScreen};
 });
