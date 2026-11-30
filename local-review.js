@@ -28,6 +28,7 @@ function consensus(results,rows){
 }
 let cache=new WeakMap(),active=null;
 function mode(){try{return localStorage.getItem(key)||'off';}catch(e){return 'off';}}
+function cancel(){if(active){active.stop();active=null;}}
 function setMode(value){if(value!=='off'&&!profiles[value])throw Error('Unknown local review profile');localStorage.setItem(key,value);if(active){active.stop();active=null;}cache=new WeakMap();}
 function run(study,result,onResult){
  const selected=mode();if(!profiles[selected]||typeof Worker==='undefined'||!navigator.gpu)return;
@@ -44,5 +45,5 @@ function run(study,result,onResult){
  worker.onmessage=e=>{const a=e.data?.results;if(!Array.isArray(a)){finish(consensus([],rows));return;}const allowed=new Set(profiles[selected].flat()),seen=new Set(),valid=[];for(const x of a){if(!allowed.has(x.model)||seen.has(x.model))continue;const review=validate(x.raw,rows);if(review){seen.add(x.model);valid.push({model:x.model,review});}}finish(consensus(valid,rows));};
  worker.onerror=()=>finish(consensus([],rows));worker.postMessage({rows,stages:profiles[selected]});}catch(e){finish(consensus([],rows));}
 }
-return {profiles,categories,packet,validate,consensus,mode,setMode,run};
+return {profiles,categories,packet,validate,consensus,mode,setMode,run,cancel};
 });
