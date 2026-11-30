@@ -76,12 +76,15 @@
     // }, 100);
     
     // Wait for Firebase SDK to load before initializing
+    let authInitAttempts = 0;
     function initializeFirebase() {
       try {
         // Check if Firebase SDK is loaded
         if (typeof firebase === 'undefined') {
           console.error('Firebase SDK not loaded');
-          setTimeout(initializeFirebase, 100);
+          if (++authInitAttempts < 20) setTimeout(initializeFirebase, 500);
+          else { showAuthOverlay(); const msg=document.getElementById('authMessage'); if(msg)msg.textContent='Authentication service could not load. Check your connection or browser content blocker, then reload.'; }
+
           return;
         }
         
@@ -120,12 +123,12 @@
             console.log('User not authenticated');
             showAuthOverlay();
           }
-        });
+        }, function(error) { showAuthOverlay(); const msg=document.getElementById('authMessage'); if(msg)msg.textContent='Authentication service error: '+error.message; });
         
         console.log('Firebase initialized successfully');
       } catch (error) {
         console.error('Firebase initialization error:', error);
-        showAuthOverlay();
+        showAuthOverlay(); const msg=document.getElementById('authMessage'); if(msg)msg.textContent='Authentication initialization failed: '+error.message;
       }
     }
     
@@ -1813,7 +1816,7 @@
             KQ
           </div>
           <div>
-            <h2 style="margin: 0; color: #2c3e50;">KlimaKoIQ <span style="font-size:.65em;color:#087a82">2.3</span></h2>
+            <h2 style="margin: 0; color: #2c3e50;">KlimaKoIQ <span style="font-size:.65em;color:#087a82">2.4.1</span></h2>
             <p style="margin:5px 0 0;color:#495057;font-size:.9rem;font-weight:500">Climate intelligence · Engineering analytics · Fast dashboard</p>
           </div>
         </div>
@@ -2484,7 +2487,7 @@
 
     // Load user preference from localStorage
     function loadUnitPreference() {
-      const savedUnits = localStorage.getItem('epw-units');
+      let savedUnits=null; try { savedUnits=localStorage.getItem('epw-units'); } catch(error) { console.warn('Unit preference unavailable',error); }
       if (savedUnits && (savedUnits === 'SI' || savedUnits === 'Imperial')) {
         currentUnits = savedUnits;
         updateUnitToggleUI();
@@ -2493,7 +2496,7 @@
 
     // Save user preference to localStorage
     function saveUnitPreference() {
-      localStorage.setItem('epw-units', currentUnits);
+      try { localStorage.setItem('epw-units', currentUnits); } catch(error) { console.warn('Unit preference unavailable',error); }
     }
 
     // Update unit toggle UI
@@ -2912,7 +2915,7 @@
       const request=++window.klimaUploadId;
       const status=document.getElementById('upload-status');
       showLoading();
-      status.textContent=`Reading ${file.name}…`;
+      status.textContent=`Reading ${file.name} (${Number.isFinite(file.size)?file.size.toLocaleString():'unknown'} bytes reported by browser)…`;
       status.className='';
       let content;
       try{content=await readEpwFile(file);}catch(error){if(request===window.klimaUploadId){status.textContent=error.message;status.className='upload-error';hideLoading();document.getElementById('fileInput').value='';}return;}
@@ -9489,7 +9492,7 @@
           authMessage.innerHTML = '<div class="auth-message success">Signed in successfully!</div>';
         }
       } catch (error) {
-        authMessage.innerHTML = `<div class="auth-message error">${error.message}</div>`;
+        authMessage.className='auth-message error'; authMessage.textContent=error.message;
       } finally {
         authSubmit.disabled = false;
         authSubmit.textContent = isSignUp ? 'Sign Up' : 'Sign In';
@@ -9504,7 +9507,7 @@
         await window.firebaseAuth.signOut();
         currentUser = null;
         showAuthOverlay();
-        window.location.replace(new URL('./index.html#signin', window.location.href).href);
+        window.location.replace(new URL('./index.html?v=2.4.1#signin', window.location.href).href);
       } catch (error) {
         console.error('Logout error:', error);
         alert('Sign-out did not complete: ' + error.message);
@@ -9520,10 +9523,10 @@
       }
     });
   </script>
-  <script src="engine.js?v=2.4"></script>
-  <script src="epw-upload.js?v=2.3"></script>
-  <script src="dashboard.js?v=2.4"></script>
-  <script src="scientific-report.js?v=2.4"></script>
+  <script src="engine.js?v=2.4.1"></script>
+  <script src="epw-upload.js?v=2.4.1"></script>
+  <script src="dashboard.js?v=2.4.1"></script>
+  <script src="scientific-report.js?v=2.4.1"></script>
   <script>document.getElementById('epw-paste-run').addEventListener('click',()=>{const content=document.getElementById('epw-paste-text').value;if(!content.trim()){document.getElementById('upload-status').textContent='Paste the complete EPW content first.';return;}showLoading();void analyzeWeatherContent(content,'Pasted EPW',++window.klimaUploadId);});</script>
 </body>
 </html>
