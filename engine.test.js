@@ -110,3 +110,27 @@ test('unit-aware shared study and Wainwright reference conversions',()=>{
  const incomplete=S.build(analyze(fixture({missing:true})),false);assert.equal(metric(incomplete,'hdd').display,'Not available');
  assert.equal(r.intelligence.comfort.mild+r.intelligence.comfort.hot+r.intelligence.comfort.cold+r.intelligence.comfort.other+r.intelligence.comfort.missing,r.annual.hours);
 });
+
+test('weather-normalized outdoor air, recovery and plant temperature opportunities',()=>{
+ const E=require('./engine'),S=require('./climate-study'),P=require('./scientific-report');
+ const r=analyze(fixture()),o=E.operationsStudy(r.exposure.samples),study=S.build(r,true);
+ assert.equal(o.n,8760);
+ assert.ok(o.annual.sensibleHeat>0);
+ assert.equal(o.annual.sensibleCool,0);
+ assert.ok(Math.abs(o.annual.recovery-o.annual.sensibleHeat*.7)<1e-6);
+ assert.equal(E.operationsStudy(r.exposure.samples,{heatRecoveryEfficiency:0}).annual.recovery,0);
+ assert.equal(o.towerFull.hours+o.towerPartial.hours+o.towerNone.hours,o.towerFull.n);
+ assert.equal(r.solarOptions.length,6);
+ assert.equal(r.solarOptions[0].total,r.annual.solarKWhM2);
+ assert.equal(r.persistence.lags.length,7);
+ const row=study.rows.find(x=>x.id==='oaHeat');
+ assert.ok(P.render(r,'test.epw').includes(row.display));
+ assert.ok(S.csv(study).includes('oaHeat'));
+ assert.equal(E.operationsStudy(analyze(fixture({missing:true})).exposure.samples).annual,null);
+ const cold=fixture().split('\n').map((line,i)=>{if(i<8)return line;const r=line.split(',');r[6]='-20';r[7]='-25';return r.join(',');}).join('\n');
+ const c=analyze(cold),co=E.operationsStudy(c.exposure.samples);
+ assert.equal(co.backupRun.max,8760);
+ assert.equal(co.towerFull.n,0);
+ assert.equal(c.persistence.freezeTransition.p,100);
+ assert.equal(c.persistence.cold.complete,0);
+});
