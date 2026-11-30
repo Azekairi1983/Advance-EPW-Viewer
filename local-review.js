@@ -81,7 +81,8 @@ function validate(raw,rows){
 function consensus(results,rows){
  const good=results.filter(x=>x&&Array.isArray(x.review)),agreed=[];
  if(good.length>=2){for(const x of good[0].review){if(good.slice(1).every(z=>z.review.some(v=>v.id===x.id&&v.risk===x.risk))){const row=rows.find(v=>v.id===x.id);if(row)agreed.push({id:x.id,equipment:row.equipment,risk:categories[x.risk],verify:row.verify,source:row.source});}}}
- return {models:good.map(x=>x.model),agreed,independent:good.length>=2,notice:good.length>=2?'Independent models identify overlapping verification priorities; agreement is not independent engineering validation.':good.length===1?'One model completed; no independent agreement claimed.':'No language-model review completed; engineering calculations remain authoritative.'};
+ const reviewed=good.length===1?good[0].review.map(x=>{const row=rows.find(v=>v.id===x.id);return row?{id:x.id,equipment:row.equipment,risk:categories[x.risk],verify:row.verify,source:row.source}:null;}).filter(Boolean):[];
+ return {models:good.map(x=>x.model),agreed,reviewed,independent:good.length>=2,notice:good.length>=2?'Independent models identify overlapping verification priorities; agreement is not independent engineering validation.':good.length===1?'One model completed; no independent agreement claimed.':'No language-model review completed; engineering calculations remain authoritative.'};
 }
 let cache=new WeakMap(),active=null;
 // The only user preference is consent to downloads, not model selection.
