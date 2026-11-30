@@ -20,7 +20,7 @@ function build(r,si=true,limits={}){
  add('cdd10','ASHRAE cooling degree-days, classification base',e.c10,'degreeDay',a.completeDays,'Daily means; base '+f(10,'temperature'),0);
  add('ghi','Annual horizontal solar resource',a.solarKWhM2,'solar',a.solarKWhM2===null?null:a.hours,'Sum hourly GHI / 1000',0);
  add('pv','Illustrative PV electricity per module area',F(a.solarKWhM2)?a.solarKWhM2*p.pvEfficiency:null,'solar',a.solarKWhM2===null?null:a.hours,'Horizontal resource × '+fmt(100*p.pvEfficiency)+'% assumed conversion; no tilt, snow or system losses',0);
- add('rain','Annual precipitation',a.precipitationMM,'rain',a.precipitationMM===null?null:a.hours,'Hourly accumulation; official precipitation dataset needed if unavailable');
+ add('rain','Annual precipitation',r.predesign.rain,'rain',r.predesign.rain===null?null:a.hours,'Complete nonzero hourly precipitation record; official precipitation dataset needed if unavailable or all-zero');
  for(const t of e.thresholds)add('cold'+t.c,'Hours below '+f(t.c,'temperature',0),t.hours,'hours',t.n,'Strict hourly threshold',0);
  add('coldrun','Longest observed continuous below-freezing run',e.longestColdRun,'hours',n,'Missing hours break runs',0);
  add('freeze','Freeze–thaw days',e.freezeThawDays,'days',e.completeDays,'Daily minimum < freezing and maximum ≥ freezing',0);
