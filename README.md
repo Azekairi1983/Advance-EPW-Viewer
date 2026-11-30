@@ -82,3 +82,17 @@ References:
 - https://www.gml.noaa.gov/grad/solcalc/solareqns.PDF
 - NREL, Best Practices Handbook for the Collection and Use of Solar Resource Data,
   4th edition, equations 2-3 through 2-6 (2024).
+
+## Full engineering workspace (2.3)
+
+The original engineering tabs and download controls remain visible and load
+automatically after a valid EPW is selected. The climate overview is integrated
+inside Climate Analysis and deeper statistics inside Advanced Metrics, with no new tab.
+Charts use the available page width. Legacy rainfall
+totals are marked unavailable if accumulation coverage is incomplete, without
+blocking the other complete core data. The all-parameter exporter reuses each
+series once rather than repeatedly rebuilding arrays. An independent statistical
+study adds empirical distributions, pairwise correlation, regression, RMSE,
+lag-one correlation, and month/hour-adjusted associations. These descriptive
+relationships do not establish causality, long-term climate trends, or IID
+confidence intervals. The application is independent of any external ERP.
