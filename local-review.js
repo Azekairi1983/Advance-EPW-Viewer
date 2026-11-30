@@ -51,7 +51,7 @@ function retrieve(rows){const ids=new Set(rows.map(x=>x.id)),score=x=>x.ids.redu
   if(!row||!recommendationIds.has(id)||!Object.prototype.hasOwnProperty.call(reasons,reason))return null;
   const regime=regimes.has(study.intent?.lead)?study.intent.lead:'Not established';
   const priority=groups.has(row.priority)?row.priority:'Unknown';
-  return {schema:1,engine:'2.9.6',regime,recommendation:id,priority,reason};
+  return {schema:1,engine:'2.9.7',regime,recommendation:id,priority,reason};
  }
  function validateFeedback(x){
   if(!x||typeof x!=='object'||Array.isArray(x)||Object.keys(x).sort().join(',')!=='engine,priority,reason,recommendation,regime,schema')return null;
