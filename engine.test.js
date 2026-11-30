@@ -278,3 +278,35 @@ test('snow anomaly quarantined across outputs; published tropical classification
  assert.equal(r.quality.snowSuspect,true);assert.equal(r.predesign.snowHours,null);assert.equal(b.climate.koppen,null);assert.ok(b.noSnow);assert.ok(!b.rows.some(x=>x.id==='snowmax'));assert.ok(!b.findings.some(x=>x.id==='snow'));assert.doesNotMatch(report,/Mean snow depth/);
  assert.equal(b.findings[0].id,'cooling');
 });
+
+test('night cooling uses one shared daily denominator and separates moisture rejection',()=>{
+ const E=require('./engine'),S=require('./climate-study'),P=require('./scientific-report'),lines=fixture().split('\n');
+ for(let i=8;i<lines.length;i++){const x=lines[i].split(','),h=+x[3];x[6]=h<=6||h>=22?19:31;x[7]=h<=6||h>=22?18:19;x[8]=h<=6||h>=22?94:49;lines[i]=x.join(',');}
+ const r=E.analyze(lines.join('\n')),b=S.build(r,true),q=b.system.nightScreen,metric=id=>b.rows.find(x=>x.id===id);
+ assert.equal(q.dryDays,365);assert.equal(q.dryHours,3285);assert.equal(q.moistDays,0);assert.equal(q.moistHours,0);
+ for(const [id,key] of [['night','dryHours'],['nightDays','dryDays'],['nightMoist','moistHours'],['nightMoistDays','moistDays']])assert.equal(metric(id).value,q[key]);
+ assert.ok(b.suppressed.find(x=>x.id==='night').reason.includes('All temperature-qualified days fail the moisture gate'));
+ const relaxed=S.build(r,true,{ventMaxDewC:20,economizerMaxEnthalpy:100});
+ assert.equal(relaxed.system.nightScreen.moistDays,365);assert.equal(relaxed.system.nightScreen.moistHours,3285);
+ assert.ok(relaxed.findings.find(x=>x.id==='night').evidence.includes('365 warm days / 3,285 h moisture-qualified'));
+ for(const si of [true,false]){const study=S.build(r,si),html=P.render(r,'test',si),csv=S.csv(study);for(const id of ['night','nightDays','nightMoist','nightMoistDays']){const m=study.rows.find(x=>x.id===id);assert.ok(html.includes(m.label));assert.ok(csv.includes(m.label));}}
+});
+test('ASHRAE coincident EPW diagnostics are not flagged as equivalent cohorts',()=>{
+ const D=require('./design-weather'),E=require('./engine'),S=require('./climate-study'),r=E.analyze(fixture()),b=S.build(r,true,{designStation:D.importStation({licensed:true,year:2025,source:'Synthetic reference',period:'1991-2020',station:{name:'Test',id:'123',latitude:32,longitude:-117,elevation:100},values:{'coolWB0.4':40,'cool0.4':40},zone:'3B',zoneEdition:'169-2021'})});
+ const x=b.design.table.find(x=>x.id==='coolWB0.4');assert.equal(x.flag,false);assert.equal(x.difference,'Not comparable');assert.equal(x.n,8760);assert.ok(x.method.includes('±0.5°C'));assert.equal(b.design.zoneEdition,'169-2021');assert.equal(b.design.table.find(x=>x.id==='cool0.4').flag,true);
+});
+test('thermodynamic wet bulb reproduces saturated air and ASHRAE 40 C DB / 20 C WB state',()=>{
+ const E=require('./engine'),wet=(t,rh,p=101325)=>E.wetBulb({dryBulbTemp:t,relativeHumidity:rh,atmosphericPressure:p});
+ assert.ok(Math.abs(wet(30,100)-30)<1e-7);assert.ok(Math.abs(wet(-10,100)+10)<1e-7);
+ // ASHRAE Fundamentals 2017 ch 1: W at 40 C DB/20 C WB, sea-level pressure.
+ const ps20=2338.8037,ps40=7383.4600,ws=.621945*ps20/(101325-ps20),w=((2501-2.326*20)*ws-1.006*20)/(2501+1.86*40-4.186*20),rh=100*101325*w/(.621945+w)/ps40;
+ assert.ok(Math.abs(wet(40,rh)-20)<.005);
+ assert.equal(wet(30,101),null);assert.ok(wet(35,30,80000)<wet(35,30,101325));
+});
+test('readable profile labels, source names and rounded condensate presentation',()=>{
+ const S=require('./climate-study'),P=require('./scientific-report'),b=S.build(analyze(fixture()),false),html=P.render(analyze(fixture()),'test',false);
+ assert.doesNotMatch(html,/annualMeanC|snow suspect true|extremeHeat exposure/);
+ assert.ok(b.profileRows.some(x=>x[1].includes('Annual mean dry bulb')));
+ assert.ok(b.coilView.monthlyDisplay.every(x=>typeof x[1]==='string'));
+ assert.ok(b.rows.find(x=>x.id==='oaHeat').unit.includes('at 1 lb/s'));
+});
