@@ -237,11 +237,54 @@
     const necb=h18>=7000?'8':h18>=6000?'7B':h18>=5000?'7A':h18>=4000?'6':h18>=3000?'5':'4';
     return {ashrae,necb};
   }
-  const DEFAULT_LIMITS={hrvFrostC:-5,heatPumpBackupC:-15,economizerMinC:5,economizerMaxC:18,economizerMaxEnthalpy:45,nightCoolingMinC:12,nightCoolingMaxC:20,nightWarmC:26,pvEfficiency:.15,indoorHeatC:21,indoorCoolC:24,indoorRH:50,heatRecoveryEfficiency:.7,towerApproachC:3,hxApproachC:2,chwsC:7,chwrC:13,evapEfficiency:.7,ventMinC:18,ventMaxC:26,ventMaxDewC:16,ventMinWind:.5,ventMaxWind:6,envelopeU:.3,windowU:1.6,insideFilmR:.13,windowSHGC:.35,roofCollectionEfficiency:.8};
+  const DEFAULT_LIMITS={hrvFrostC:-5,heatPumpBackupC:-15,economizerMinC:5,economizerMaxC:18,economizerMaxEnthalpy:45,nightCoolingMinC:12,nightCoolingMaxC:20,nightWarmC:26,pvEfficiency:.15,indoorHeatC:21,indoorCoolC:24,indoorRH:50,heatRecoveryEfficiency:.7,towerApproachC:3,hxApproachC:2,chwsC:7,chwrC:13,evapEfficiency:.7,indirectEvapEfficiency:.65,evapMaxSupplyDewC:16,evapMaxSupplyW:12,evapMinimumHours:24,indirectMinDropC:2,ventMinC:18,ventMaxC:26,ventMaxDewC:16,ventMinWind:.5,ventMaxWind:6,envelopeU:.3,windowU:1.6,insideFilmR:.13,windowSHGC:.35,roofCollectionEfficiency:.8};
+  // EnergyPlus Engineering Reference: direct adiabatic saturation (constant WB),
+  // indirect sensible exchange at unchanged primary humidity ratio. Outdoor air
+  // is the secondary inlet assumption; no return-air or wet-coil performance claimed.
+  function evaporativeOutlet(r,eff,indirect=false){
+    if(![r.t,r.wb,r.w,r.p,eff].every(finite)||r.p<=0||r.w<0||r.wb<0||r.wb>r.t+1e-7||eff<0||eff>1)return null;
+    const t=r.t-eff*Math.max(0,r.t-r.wb),wi=r.w/1000,sw=saturationPa(r.wb);
+    if(sw>=r.p)return null;
+    const ws=.621945*sw/(r.p-sw);
+    // Invert the ASHRAE liquid-water thermodynamic WB relation at leaving DB.
+    const at=db=>((2501-2.326*r.wb)*ws-1.006*(db-r.wb))/(2501+1.86*db-4.186*r.wb);
+    // Use the WB-consistent moisture increment to preserve the engine's existing inlet W.
+    const w=indirect?wi:wi+Math.max(0,at(t)-at(r.t));
+    const vapor=r.p*w/(.621945+w),sat=saturationPa(t);
+    if(!finite(w)||w<0||vapor>sat*1.005)return null;
+    // A small consistency tolerance accommodates existing inlet humidity-ratio approximation.
+    const boundedW=Math.min(w,.621945*sat/(r.p-sat)),vp=r.p*boundedW/(.621945+boundedW);
+    let lo=-100,hi=t;for(let j=0;j<40;j++){const mid=(lo+hi)/2;if(saturationPa(mid)>vp)hi=mid;else lo=mid;}
+    return {t,w:boundedW*1000,dp:vp>0?(lo+hi)/2:-100,addedW:(boundedW-wi)*1000,drop:r.t-t};
+  }
+  function evaporativeScreen(samples,p,indirect=false){
+    const efficiency=indirect?p.indirectEvapEfficiency:p.evapEfficiency;
+    if(![efficiency,p.evapMaxSupplyDewC,p.evapMaxSupplyW,p.evapMinimumHours,p.indirectMinDropC,p.indoorCoolC].every(finite)||efficiency<0||efficiency>1||p.evapMaxSupplyW<0||p.evapMinimumHours<1||p.indirectMinDropC<0)throw Error('Invalid evaporative screening limits.');
+    const result={n:0,eligible:0,temperatureOnly:0,humidityRejected:0,dewRejected:0,ratioRejected:0,passed:0,precool:0,precoolMoist:0,missing:0,freezingExcluded:0,leaving:{t:null,w:null,dp:null},addedWaterGPerKg:null};let sumT=0,sumW=0,sumDP=0,sumWater=0;
+    for(const r of samples){
+      if(![r.t,r.wb,r.w,r.p].every(finite)){result.missing++;continue;}
+      if(r.wb<0){result.n++;result.freezingExcluded++;continue;}
+      const x=evaporativeOutlet(r,efficiency,indirect);if(!x){result.missing++;continue;}
+      result.n++;
+      if(r.t<=p.indoorCoolC)continue;result.eligible++;
+      const dew=x.dp<=p.evapMaxSupplyDewC,ratio=x.w<=p.evapMaxSupplyW,moist=dew&&ratio;
+      if(indirect&&x.drop>=p.indirectMinDropC){result.precool++;if(moist)result.precoolMoist++;}
+      if(x.t>p.indoorCoolC)continue;result.temperatureOnly++;
+      if(!dew)result.dewRejected++;if(!ratio)result.ratioRejected++;
+      if(!moist){result.humidityRejected++;continue;}
+      result.passed++;sumT+=x.t;sumW+=x.w;sumDP+=x.dp;sumWater+=Math.max(0,x.addedW);
+    }
+    const complete=result.missing===0,qualified=complete?result.passed:null;
+    return {...result,hours:qualified,temperatureOnly:complete?result.temperatureOnly:null,humidityRejected:complete?result.humidityRejected:null,dewRejected:complete?result.dewRejected:null,ratioRejected:complete?result.ratioRejected:null,precool:complete?result.precool:null,precoolMoist:complete?result.precoolMoist:null,leaving:complete&&result.passed?{t:sumT/result.passed,w:sumW/result.passed,dp:sumDP/result.passed}:result.leaving,addedWaterGPerKg:complete&&result.passed?sumWater/result.passed:null,status:!complete?'Unavailable — incomplete psychrometric coverage':qualified>=p.evapMinimumHours?'Conditional opportunity':!indirect&&result.humidityRejected>0?'Not suitable: adds moisture under selected limits':indirect?'Insufficient standalone cooling; check pre-cooling separately':'Insufficient qualified cooling hours'};
+  }
+  function economizerScreen(samples,p){
+    const a=samples.filter(r=>finite(r.t)&&finite(r.h)),below=a.filter(r=>r.t<p.economizerMinC).length,above=a.filter(r=>r.t>p.economizerMaxC).length,inside=a.filter(r=>r.t>=p.economizerMinC&&r.t<=p.economizerMaxC),enthalpyRejected=inside.filter(r=>r.h>p.economizerMaxEnthalpy).length;
+    return {n:a.length,hours:a.length?inside.length-enthalpyRejected:null,below,above,enthalpyRejected,enthalpyAbove:a.filter(r=>r.h>p.economizerMaxEnthalpy).length,missing:samples.length-a.length};
+  }
   function systemExposure(samples,limits={}){
     const p={...DEFAULT_LIMITS,...limits},metric=(eligible,predicate)=>{const a=samples.filter(eligible);return {n:a.length,hours:a.length?a.filter(predicate).length:null};};
     const temp=r=>finite(r.t);
-    return {limits:p,frost:metric(temp,r=>r.t<p.hrvFrostC),backup:metric(temp,r=>r.t<p.heatPumpBackupC),economizer:metric(r=>temp(r)&&finite(r.h),r=>r.t>=p.economizerMinC&&r.t<=p.economizerMaxC&&r.h<=p.economizerMaxEnthalpy),night:metric(r=>temp(r)&&(r.hour<=6||r.hour>=22),r=>r.t>=p.nightCoolingMinC&&r.t<=p.nightCoolingMaxC),nightScreen:nightCooling(samples,p)};
+    return {limits:p,frost:metric(temp,r=>r.t<p.hrvFrostC),backup:metric(temp,r=>r.t<p.heatPumpBackupC),economizer:economizerScreen(samples,p),night:metric(r=>temp(r)&&(r.hour<=6||r.hour>=22),r=>r.t>=p.nightCoolingMinC&&r.t<=p.nightCoolingMaxC),nightScreen:nightCooling(samples,p)};
   }
   function exposureStudy(rows,dailyMeans){
     const t=values(rows,'dryBulbTemp'),n=t.length,complete=n===rows.length;
@@ -271,12 +314,12 @@
     const wb=r=>finite(r.wb),t=r=>finite(r.t),air=r=>[r.t,r.dp,r.wind].every(finite),approach=p.towerApproachC+p.hxApproachC;
     const liquidTower=r=>wb(r)&&t(r)&&r.t>=0&&r.wb>=0;
     const towerFull=metric(liquidTower,r=>r.wb+approach<=p.chwsC),towerPartial=metric(liquidTower,r=>r.wb+approach>p.chwsC&&r.wb+approach<p.chwrC),towerNone=metric(liquidTower,r=>r.wb+approach>=p.chwrC);
-    const evap=metric(r=>t(r)&&wb(r),r=>r.t>p.indoorCoolC&&r.t-p.evapEfficiency*(r.t-r.wb)<=p.indoorCoolC);
+    const evap=evaporativeScreen(samples,p),indirectEvap=evaporativeScreen(samples,p,true);
     const ventilation=samples.some(r=>r.windQuarantined)?{n:0,hours:null}:metric(air,r=>r.t>=p.ventMinC&&r.t<=p.ventMaxC&&r.dp<=p.ventMaxDewC&&r.wind>=p.ventMinWind&&r.wind<=p.ventMaxWind);
     const humid=metric(r=>[r.w,r.p].every(finite),r=>r.w>humidityRatio(p.indoorCoolC,p.indoorRH,r.p));
     const dry=metric(r=>[r.w,r.p].every(finite),r=>r.w<humidityRatio(p.indoorHeatC,p.indoorRH,r.p));
     const run=(valid,test)=>{let max=0,len=0,events=0,n=0;for(const r of samples){if(valid(r)){n++;if(test(r)){if(!len)events++;len++;max=Math.max(max,len);}else len=0;}else len=0;}return {n,events:n?events:null,max:n?max:null};};
-    return {limits:p,n:total.n,annual:complete?total:null,peaks:total.n?{heat:total.peakHeat,cool:total.peakCool,latent:total.peakLatent}:null,monthly:monthly.map((m,i)=>m.n===samples.filter(r=>r.month===i+1).length?m:{n:m.n,sensibleHeat:null,sensibleCool:null,latent:null,humidification:null,recovery:null}),towerFull,towerPartial,towerNone,evap,ventilation,humid,dry,backupRun:run(t,r=>r.t<p.heatPumpBackupC),frostRun:run(t,r=>r.t<p.hrvFrostC)};
+    return {limits:p,n:total.n,annual:complete?total:null,peaks:total.n?{heat:total.peakHeat,cool:total.peakCool,latent:total.peakLatent}:null,monthly:monthly.map((m,i)=>m.n===samples.filter(r=>r.month===i+1).length?m:{n:m.n,sensibleHeat:null,sensibleCool:null,latent:null,humidification:null,recovery:null}),towerFull,towerPartial,towerNone,evap,indirectEvap,ventilation,humid,dry,backupRun:run(t,r=>r.t<p.heatPumpBackupC),frostRun:run(t,r=>r.t<p.hrvFrostC)};
   }
   function persistenceStudy(rows){
     const get=r=>r.dryBulbTemp,groups=new Map();for(const r of rows){if(!finite(get(r)))continue;const key=r.month+'/'+r.hour;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(get(r));}
@@ -330,12 +373,12 @@
     if(dewAboveDry)warnings.push(`${dewAboveDry} hours have dew point more than 0.5°C above dry bulb; inspect source observations.`);
     if(data.every(r=>r.liquidPrecipitationDepth===0))warnings.push('All precipitation depths are recorded as zero; this may indicate unavailable precipitation observations, not a dry climate.');
     const intelligence=climateIntelligence(data),supplemental=supplementalStudy(data);for(const flag of quality.flags){const c=quality.constantFields.find(x=>x.key===flag.key);if(c&&supplemental.fields[c.key]&&/placeholder/i.test(flag.reason||flag.message||JSON.stringify(flag))){Object.assign(supplemental.fields[c.key],{suspectedPlaceholder:true,rawValue:c.value,rawN:c.n});}}for(const [k,v] of Object.entries(supplemental.fields))if(v.suspectedPlaceholder&&!quality.flags.some(q=>q.key===k))warnings.push((fieldLabel[k]||k)+': constant '+v.rawValue+' in '+v.rawN+' records; suspected placeholder. Verify provider source data.');
-    return { version: '1.8.0', location, missing, quality, designHeader, comments, warnings, annual: summarize(data), monthly: Array.from({length:12},(_,i)=>({month:i+1,...summarize(data.filter(r=>r.month===i+1))})), charts:chartData(data), intelligence, solarGeometry:solarGeometry(data,location),statistics:weatherStatistics(data),coincident:coincidentConditions(data), supplemental, persistence:persistenceStudy(data), predesign:predesignStudy(data,location), solarOptions:solarOptions(data,location), exposure:exposureStudy(data,intelligence.dailyMeans) };
+    return { version: '1.9.0', location, missing, quality, designHeader, comments, warnings, annual: summarize(data), monthly: Array.from({length:12},(_,i)=>({month:i+1,...summarize(data.filter(r=>r.month===i+1))})), charts:chartData(data), intelligence, solarGeometry:solarGeometry(data,location),statistics:weatherStatistics(data),coincident:coincidentConditions(data), supplemental, persistence:persistenceStudy(data), predesign:predesignStudy(data,location), solarOptions:solarOptions(data,location), exposure:exposureStudy(data,intelligence.dailyMeans) };
   }
   function humidityRatio(tempC, rh, pressurePa) {
     if (![tempC,rh,pressurePa].every(Number.isFinite) || pressurePa<=0 || rh<0 || rh>100) return null;
     const vapor = rh/100 * 611.2*Math.exp(17.67*tempC/(tempC+243.5));
     return vapor<pressurePa ? 621.945*vapor/(pressurePa-vapor) : null;
   }
-  return {parse, analyze, humidityRatio, quantile, windFrequency, sensitivity, envelopeScreening,solarPosition,tiltedEnergy,pairedStatistics,zones,windChill,wetBulb,systemExposure,operationsStudy,persistenceStudy,solarOptions,envelopePredesign,DEFAULT_LIMITS};
+  return {parse, analyze, humidityRatio, quantile, windFrequency, sensitivity, envelopeScreening,solarPosition,tiltedEnergy,pairedStatistics,zones,windChill,wetBulb,evaporativeOutlet,evaporativeScreen,economizerScreen,systemExposure,operationsStudy,persistenceStudy,solarOptions,envelopePredesign,DEFAULT_LIMITS};
 });
