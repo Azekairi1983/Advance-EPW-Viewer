@@ -468,7 +468,7 @@ test('advanced science preserves paired counts, deterministic uncertainty and ho
  for(let i=8;i<lines.length;i++){const x=lines[i].split(','),h=(i-8)%24;x[6]=(20+8*Math.sin(h*Math.PI/12)).toFixed(3);x[7]=(8+3*Math.sin((i-8)/100)).toFixed(3);x[8]=50;x[13]=Math.max(0,600*Math.sin((h-6)*Math.PI/12)).toFixed(2);lines[i]=x.join(',');}
  const r=analyze(lines.join('\n')),b=S.build(r,true),s=b.science;
  assert.ok(s.models.some(x=>x[0]==='Dry bulb'));assert.ok(s.models.every(x=>x.slice(6).every(Number.isFinite)));assert.ok(s.models.every(x=>x[2]>0&&x[3]>0&&x[4]>0));
- assert.ok(s.regimes.length>0);assert.equal(s.regimes.reduce((a,x)=>a+x[1],0),s.components[0][1]);assert.ok(s.uncertainty.every(x=>x[2]<=x[3]&&x[3]<=x[4]));
+ assert.ok(s.regimes.length>=2&&s.regimes.length<=4);assert.equal(s.regimes.reduce((a,x)=>a+x[1],0),s.components[0][1]);assert.ok(s.regimes.every(x=>!/^Regime \d/.test(x[0])));assert.equal(s.regimeDetails.length,s.regimes.length);assert.deepEqual(s.regimes,S.build(r,true).science.regimes);assert.ok(s.uncertainty.every(x=>x[2]<=x[3]&&x[3]<=x[4]));
  assert.deepEqual(s.uncertainty,S.build(r,true).science.uncertainty);assert.match(S.csv(b),/Advanced science/);assert.match(P.render(r,'test',true),/Model comparison, weather regimes and uncertainty/);
  assert.equal(S.build(analyze(fixture({missing:true})),true).science.uncertainty.length,0);
 });
@@ -596,3 +596,5 @@ test('automatic AI selection requires no manual model tiers and preserves conser
  assert.doesNotMatch(html,/kq-local-model-mode|Two-model desktop review|Advanced desktop review/);
  assert.match(html,/kq-ai-download-consent/);
 });
+
+test('single local model exposes only evidence-linked verification priorities',()=>{const R=require('./local-review'),rows=[{id:'cooling',equipment:'Cooling',verify:'Verify capacity'}];const x=R.consensus([{model:'one',review:[{id:'cooling',risk:'capacity'}]}],rows);assert.equal(x.independent,false);assert.equal(x.agreed.length,0);assert.equal(x.reviewed[0].verify,'Verify capacity');});
