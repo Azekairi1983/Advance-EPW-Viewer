@@ -1,6 +1,29 @@
 (function(root,factory){const reader=factory();if(typeof module==='object'&&module.exports)module.exports=reader;else root.readEpwFile=reader;})(globalThis,function(){
+  async function zipEpw(file){
+    const buffer=await file.arrayBuffer(),v=new DataView(buffer),bytes=new Uint8Array(buffer);
+    if(bytes.length>64*1024*1024)throw Error('ZIP exceeds 64 MiB. Extract the EPW and upload it directly.');
+    let end=-1;for(let i=bytes.length-22;i>=Math.max(0,bytes.length-65557);i--){if(v.getUint32(i,true)===0x06054b50&&i+22+v.getUint16(i+20,true)===bytes.length){end=i;break;}}
+    if(end<0)throw Error('Invalid ZIP directory. Extract the EPW locally and try again.');
+    if(v.getUint16(end+4,true)||v.getUint16(end+6,true))throw Error('Multi-part ZIP is unsupported.');
+    const count=v.getUint16(end+10,true);let pos=v.getUint32(end+16,true),entries=[];
+    for(let j=0;j<count;j++){if(pos+46>bytes.length||v.getUint32(pos,true)!==0x02014b50)throw Error('Invalid ZIP directory entry.');const flags=v.getUint16(pos+8,true),method=v.getUint16(pos+10,true),packed=v.getUint32(pos+20,true),size=v.getUint32(pos+24,true),n=v.getUint16(pos+28,true),extra=v.getUint16(pos+30,true),comment=v.getUint16(pos+32,true),offset=v.getUint32(pos+42,true),name=new TextDecoder().decode(bytes.slice(pos+46,pos+46+n));if(/\.epw$/i.test(name)&&!name.startsWith('__MACOSX/'))entries.push({flags,method,packed,size,offset,name});pos+=46+n+extra+comment;}
+    if(entries.length!==1)throw Error(entries.length?'ZIP contains multiple EPW files. Select one extracted file to avoid analyzing the wrong station.':'No EPW weather file found inside this ZIP.');
+    const e=entries[0],o=e.offset;if(e.flags&1||e.size>32*1024*1024||o+30>bytes.length||v.getUint32(o,true)!==0x04034b50)throw Error('Encrypted, oversized or invalid EPW archive. Extract the file first.');
+    const start=o+30+v.getUint16(o+26,true)+v.getUint16(o+28,true);if(start+e.packed>bytes.length)throw Error('Truncated ZIP entry.');
+    const packed=bytes.slice(start,start+e.packed);let raw;
+    if(e.method===0)raw=packed;
+    else if(e.method===8&&typeof DecompressionStream==='function'){
+      const reader=new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();const chunks=[];let length=0;
+      try{for(;;){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>32*1024*1024||length>e.size)throw Error('ZIP expansion exceeds expected size.');chunks.push(value);}}finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
+      raw=new Uint8Array(length);let i=0;for(const c of chunks){raw.set(c,i);i+=c.length;}
+    }else throw Error('ZIP compression not supported in this browser. Extract the EPW and upload it directly.');
+    if(raw.length!==e.size)throw Error('ZIP EPW size mismatch.');
+    const text=new TextDecoder().decode(raw).replace(/^\uFEFF/,'').trimStart();if(!/^LOCATION\s*,/i.test(text))throw Error('Archive entry is not a valid EPW weather file.');
+    return text;
+  }
   return async function readEpwFile(file,Reader=globalThis.FileReader){
     if(!file||typeof file.name!=='string')throw Error('Select an EPW file first.');
+    if(/\.zip$/i.test(file.name))return zipEpw(file);
     const failures=[];
     const validate=text=>{
       if(typeof text!=='string'||!text.trim())throw Error('No readable bytes returned.');
