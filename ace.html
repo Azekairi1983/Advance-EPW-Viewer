@@ -1849,6 +1849,10 @@
       </div>
     </div>
 
+    <section id="verified-summary" style="padding:20px;border:1px solid #cbd5e1;border-radius:12px;margin:20px 0;background:white;color:#24364b" aria-live="polite">Upload an EPW file to see quality-checked climate metrics.</section>
+    <style>
+      .verified-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:16px 0}.verified-grid article{border:1px solid #cbd5e1;padding:14px;border-radius:9px;background:#f8fafc}.verified-grid strong{display:block;font-size:1.3rem;margin-top:6px}#verified-summary table{width:100%;border-collapse:collapse}#verified-summary td,#verified-summary th{padding:8px;text-align:left;border-bottom:1px solid #e2e8f0;white-space:nowrap}.verified-only .tabs,.verified-only .tab-content{display:none!important}
+    </style>
     <div class="tabs">
       <div class="tab active" data-tab="timeseries">Time Series</div>
       <div class="tab" data-tab="histogram">Histogram</div>
@@ -2455,6 +2459,7 @@
         toImperial: (ms) => ms * 2.237, // m/s to mph
         toSI: (mph) => mph / 2.237
       },
+      solarRadiationAnnual: {toImperial: kwh => kwh * 0.316998, toSI: kbtu => kbtu / 0.316998},
       pressure: {
         toImperial: (pa) => pa * 0.0002953, // Pa to inHg
         toSI: (inhg) => inhg / 0.0002953
@@ -2921,9 +2926,19 @@
 
       showLoading();
       const reader = new FileReader();
-      reader.onload = function(e) {
+      reader.onload = async function(e) {
         try {
+          const app=document.getElementById('mainApp');
+          app.classList.add('verified-only');
+          weatherData=null;globalClimateData=null;
+          for(const id of ['parameterSelect','downloadSelectedCSV','downloadAllCSV','downloadBinCSV','downloadReport','downloadPDFReport']) document.getElementById(id).disabled=true;
+          const summary=await renderVerifiedSummary(e.target.result);
+          if(summary.annual.hours!==8760 || Object.keys(summary.missing).length || summary.annual.precipitationMM===null) {
+            document.getElementById('weatherFileInfo').textContent=`Weather File: ${file.name} — quality-checked summary only`;
+            hideLoading();return;
+          }
           parseEPWFile(e.target.result, file.name);
+          app.classList.remove('verified-only');
         } catch (error) {
           alert('Error parsing EPW file: ' + error.message);
           hideLoading();
@@ -3267,12 +3282,11 @@
       const absoluteHumidity = temperatures.map((temp, i) => {
         const rh = relativeHumidityData[i];
         // Convert back to Celsius for calculation if needed
-        const tempC = currentUnits === 'Imperial' ? convertValue(temp, 'temperature', 'Imperial') : temp;
-        return calculateAbsoluteHumidity(tempC, rh);
+        return KlimaEngine.humidityRatio(temp, rh, weatherData.data[i].atmosphericPressure);
       });
 
       const trace = {
-        x: temperatures,
+        x: temperatures.map(v=>convertValue(v,'temperature','SI')),
         y: absoluteHumidity,
         mode: 'markers',
         type: 'scatter',
@@ -3302,44 +3316,16 @@
       }
 
       const tempUnit = unitLabels[currentUnits].temperature;
-      
-      // Add ASHRAE 55 comfort zone overlay - match the Advanced tab settings
-      // EPW temperatures are always in Celsius, so use Celsius ranges
-      const comfortTempMin = 18;
-      const comfortTempMax = 28;
-      const comfortHumidityMin = 30;
-      const comfortHumidityMax = 70;
-      
-      // Calculate absolute humidity for comfort zone boundaries
-      const comfortTempMinC = currentUnits === 'SI' ? comfortTempMin : (comfortTempMin - 32) * 5/9;
-      const comfortTempMaxC = currentUnits === 'SI' ? comfortTempMax : (comfortTempMax - 32) * 5/9;
-      
-      const comfortMinHumidity = calculateAbsoluteHumidity(comfortTempMinC, comfortHumidityMin);
-      const comfortMaxHumidity = calculateAbsoluteHumidity(comfortTempMaxC, comfortHumidityMax);
-      
-      // Create comfort zone rectangle
-      const comfortZone = {
-        x: [comfortTempMin, comfortTempMax, comfortTempMax, comfortTempMin, comfortTempMin],
-        y: [comfortMinHumidity, comfortMinHumidity, comfortMaxHumidity, comfortMaxHumidity, comfortMinHumidity],
-        type: 'scatter',
-        mode: 'lines',
-        fill: 'tonexty',
-        fillcolor: 'rgba(46, 125, 50, 0.2)',
-        line: { color: 'rgba(46, 125, 50, 0.8)', width: 2, dash: 'dash' },
-        name: 'ASHRAE 55 Comfort Zone',
-        showlegend: true
-      };
-      
-      traces.push(comfortZone);
+      const displayTemps=trace.x;
 
       const layout = {
-        title: 'Psychrometric Chart with ASHRAE 55 Comfort Zone',
+        title: 'Psychrometric chart · outdoor screening range',
         xaxis: {
           title: `Dry Bulb Temperature (${tempUnit})`,
-          range: [Math.min(...temperatures) - 2, Math.max(...temperatures) + 2]
+          range: [Math.min(...displayTemps) - 2, Math.max(...displayTemps) + 2]
         },
         yaxis: {
-          title: 'Absolute Humidity (g/kg)',
+          title: 'Humidity ratio (g water/kg dry air)',
           range: [0, Math.max(...absoluteHumidity) + 2]
         },
         showlegend: true
@@ -3352,16 +3338,9 @@
     }
 
     function calculateAbsoluteHumidity(tempC, relativeHumidity) {
-      // Calculate saturation vapor pressure using Magnus formula
-      const saturationVaporPressure = 6.112 * Math.exp((17.67 * tempC) / (tempC + 243.5));
-      
-      // Calculate actual vapor pressure
-      const actualVaporPressure = (relativeHumidity / 100) * saturationVaporPressure;
-      
-      // Calculate absolute humidity (g/kg)
-      const absoluteHumidity = (621.97 * actualVaporPressure) / (1013.25 - actualVaporPressure);
-      
-      return Math.max(0, absoluteHumidity);
+      const pressures=weatherData?.data.map(r=>r.atmosphericPressure).filter(p=>Number.isFinite(p)&&p>0) || [];
+      const pressure=pressures.length?pressures.reduce((a,b)=>a+b,0)/pressures.length:101325;
+      return KlimaEngine.humidityRatio(tempC,relativeHumidity,pressure);
     }
 
     function getComfortZone() {
@@ -3373,8 +3352,8 @@
       const comfortHumidityMax = 70;
       
       // Convert humidity limits to absolute humidity at comfort temperatures
-      const tempC_min = currentUnits === 'SI' ? comfortTempMin : convertValue(comfortTempMin, 'temperature', 'Imperial');
-      const tempC_max = currentUnits === 'SI' ? comfortTempMax : convertValue(comfortTempMax, 'temperature', 'Imperial');
+      const tempC_min = comfortTempMin;
+      const tempC_max = comfortTempMax;
       
       const ahMin_min = calculateAbsoluteHumidity(tempC_min, comfortHumidityMin);
       const ahMax_min = calculateAbsoluteHumidity(tempC_min, comfortHumidityMax);
@@ -3382,13 +3361,13 @@
       const ahMax_max = calculateAbsoluteHumidity(tempC_max, comfortHumidityMax);
       
       return {
-        x: [comfortTempMin, comfortTempMax, comfortTempMax, comfortTempMin, comfortTempMin],
+        x: [comfortTempMin, comfortTempMax, comfortTempMax, comfortTempMin, comfortTempMin].map(v=>convertValue(v,'temperature','SI')),
         y: [ahMin_min, ahMin_max, ahMax_max, ahMax_min, ahMin_min],
         fill: 'toself',
         fillcolor: 'rgba(0, 255, 0, 0.1)',
         line: { color: 'green', width: 2 },
         mode: 'lines',
-        name: 'Comfort Zone',
+        name: 'Outdoor screening band (18–28°C, 30–70% RH)',
         type: 'scatter'
       };
     }
@@ -3471,7 +3450,7 @@
       
       comfortAnalysisDiv.innerHTML = `
         <h4 style="margin: 0 0 10px 0; color: var(--success); font-size: 1.1rem;">
-          🌡️ ASHRAE 55-2023 Thermal Comfort Analysis
+          Outdoor Temperature and Humidity Screening
         </h4>
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px;">
           <div>
@@ -3486,8 +3465,7 @@
           </div>
         </div>
         <div style="margin-top: 10px; font-size: 0.9rem; color: var(--gray);">
-          <strong>Note:</strong> This analysis applies indoor comfort criteria to outdoor conditions for reference. 
-          For ${weatherData.location.city}'s climate, comfort hours are expected to reflect how outdoor conditions compare to indoor comfort ranges.
+          <strong>Note:</strong> This fixed temperature and humidity range is a screening assumption, not an ASHRAE 55 compliance calculation. Radiant temperature, air speed, clothing, activity and indoor operating conditions are not modeled.
         </div>
       `;
     }
@@ -3534,10 +3512,10 @@
       const solarHours = solarRadiation.filter(rad => rad > solarThreshold).length;
 
       const solarAnnualUnit = currentUnits === 'SI' ? 'kWh/m²' : 'kBtu/ft²';
-      const annualSolarConverted = currentUnits === 'SI' ? annualSolar : annualSolar * 0.316998;
+      const annualSolarConverted = globalHorizontalRadiation.reduce((a,b)=>a+b,0)/1000;
       
       document.getElementById('annual-solar').textContent = formatValueWithUnits(annualSolarConverted, 'solarRadiationAnnual');
-      document.getElementById('peak-solar').textContent = formatValueWithUnits(peakSolar, 'solarRadiation');
+      document.getElementById('peak-solar').textContent = formatValueWithUnits(Math.max(...globalHorizontalRadiation), 'solarRadiation');
       document.getElementById('solar-hours').textContent = solarHours;
 
       // Wind statistics
@@ -3545,8 +3523,8 @@
       const maxWind = Math.max(...windSpeeds);
       const prevailingWind = calculatePrevailingWindDirection(windDirectionData);
 
-      document.getElementById('avg-wind').textContent = formatValueWithUnits(avgWind, 'windSpeed');
-      document.getElementById('max-wind').textContent = formatValueWithUnits(maxWind, 'windSpeed');
+      document.getElementById('avg-wind').textContent = formatValueWithUnits(windSpeedData.reduce((a,b)=>a+b,0)/windSpeedData.length, 'windSpeed');
+      document.getElementById('max-wind').textContent = formatValueWithUnits(Math.max(...windSpeedData), 'windSpeed');
       document.getElementById('prevailing-wind').textContent = prevailingWind;
 
       // Climate zone analysis
@@ -3558,13 +3536,14 @@
                          'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
       const bins = new Array(16).fill(0);
       
-      windDirections.forEach(dir => {
+      windDirections.forEach((dir,i) => {
+        if(weatherData?.data[i]?.windSpeed < 0.5) return;
         const binIndex = Math.round(dir / 22.5) % 16;
         bins[binIndex]++;
       });
       
       const maxIndex = bins.indexOf(Math.max(...bins));
-      return directions[maxIndex];
+      return bins[maxIndex] ? directions[maxIndex] : 'Calm';
     }
 
     // Global climate analysis data - calculated once, used everywhere
@@ -3825,26 +3804,25 @@
         }
       }
 
-      const maxMonthlyHDD = Math.max(...monthlyHDD);
-      const maxMonthlyCDD = Math.max(...monthlyCDD);
+      const degreeFactor = currentUnits === 'Imperial' ? 1.8 : 1;
+      const maxMonthlyHDD = Math.max(...monthlyHDD)*degreeFactor;
+      const maxMonthlyCDD = Math.max(...monthlyCDD)*degreeFactor;
 
       // Update display
       const tempUnit = unitLabels[currentUnits].temperature;
-      document.getElementById('annual-hdd').textContent = annualHDD.toFixed(0);
-      document.getElementById('annual-cdd').textContent = annualCDD.toFixed(0);
+      document.getElementById('annual-hdd').textContent = (annualHDD*degreeFactor).toFixed(0);
+      document.getElementById('annual-cdd').textContent = (annualCDD*degreeFactor).toFixed(0);
       document.getElementById('monthly-hdd-max').textContent = maxMonthlyHDD.toFixed(0);
       document.getElementById('monthly-cdd-max').textContent = maxMonthlyCDD.toFixed(0);
       
       // Display base temperatures in current units (FIXED: Use exact standard ASHRAE base temperatures)
-      const standardBaseTempLabel = currentUnits === 'SI' ? '18°C' : '65°F';
-      
-      document.getElementById('annual-hdd-label').textContent = `Annual HDD (base ${standardBaseTempLabel})`;
-      document.getElementById('annual-cdd-label').textContent = `Annual CDD (base ${standardBaseTempLabel})`;
+      document.getElementById('annual-hdd-label').textContent = `Annual HDD (base ${formatValueWithUnits(hddBase,'temperature')})`;
+      document.getElementById('annual-cdd-label').textContent = `Annual CDD (base ${formatValueWithUnits(cddBase,'temperature')})`;
 
       // Update charts with proper unit display
       console.log('Updating HDD/CDD charts with units:', currentUnits);
-      updateHDDChart(monthlyHDD);
-      updateCDDChart(monthlyCDD);
+      updateHDDChart(monthlyHDD.map(v=>v*degreeFactor));
+      updateCDDChart(monthlyCDD.map(v=>v*degreeFactor));
     }
 
     function updateHDDChart(monthlyHDD) {
@@ -3999,7 +3977,7 @@
       // Calculate extreme weather days using unified thresholds (35°C, 0°C) - consistent with all tabs and PDF reports
       const extremeHeatDays = dailyMaxTemps.filter(temp => temp > 35).length;
       const extremeColdDays = dailyMinTemps.filter(temp => temp < 0).length;
-      const precipitationDays = precipitationData.filter(precip => precip > 0).length / 24; // Convert hours to days
+      const precipitationDays = new Set(weatherData.data.filter(r=>r.liquidPrecipitationDepth>0).map(r=>`${r.month}-${r.day}`)).size;
 
       // Update display
       document.getElementById('comfort-hours').textContent = comfortHours;
@@ -4040,8 +4018,8 @@
       
       // EPW files already contain temperatures in Celsius, no conversion needed
       const temperatures = dryBulbData;
-      const solarRadiation = globalHorizontalRadiation.map(rad => convertValue(rad, 'solarRadiation', 'SI'));
-      const windSpeeds = windSpeedData.map(speed => convertValue(speed, 'windSpeed', 'SI'));
+      const solarRadiation = globalHorizontalRadiation;
+      const windSpeeds = windSpeedData;
       
       let hourIndex = 0;
       for (let month = 0; month < 12; month++) {
@@ -4055,12 +4033,12 @@
         
         // Calculate averages
         const avgTemp = monthTemps.reduce((a, b) => a + b, 0) / monthTemps.length;
-        const avgSolar = (monthSolar.reduce((a, b) => a + b, 0) / 1000) * hoursInMonth / 1000; // Convert to kWh/m² or kBtu/ft²
+        const avgSolar = monthSolar.reduce((a,b)=>a+b,0)/1000;
         const avgHumidity = monthHumidity.reduce((a, b) => a + b, 0) / monthHumidity.length;
         const avgWind = monthWind.reduce((a, b) => a + b, 0) / monthWind.length;
         
         // Convert solar radiation for annual units
-        const avgSolarConverted = currentUnits === 'SI' ? avgSolar : avgSolar * 0.316998;
+        const avgSolarConverted = avgSolar;
         
         const row = document.createElement('tr');
         row.innerHTML = `
@@ -4148,7 +4126,7 @@
       });
       
       // Calculate solar potential
-      const annualSolarMJ = globalHorizontalRadiation.reduce((a, b) => a + b, 0) / 1000000; // MJ/m²
+      const annualSolarMJ = globalHorizontalRadiation.reduce((a, b) => a + b, 0) * 0.0036; // Wh/m² to MJ/m²
       const peakSolarHours = globalHorizontalRadiation.filter(rad => rad > 600).length;
       
       // Calculate wind resource
@@ -4238,7 +4216,7 @@
       
       // RENEWABLE ENERGY based on resource assessment
       if (annualSolarMJ > 1500) {
-        const solarPotential = (annualSolarMJ * 0.15).toFixed(0); // Assuming 15% efficiency
+        const solarPotential = (annualSolarMJ / 3.6 * 0.15).toFixed(0); // Assuming 15% efficiency
         recommendations.push({
           category: 'Renewable Energy',
           priority: 'High',
@@ -4819,8 +4797,8 @@
       const strongWindHours = globalClimateData.windSpeedData.filter(ws => ws > 5).length;
       
       // Solar potential analysis
-      const annualSolarMJ = globalClimateData.globalHorizontalRadiation.reduce((a, b) => a + b, 0) / 1000000;
-      const solarPotential = (annualSolarMJ * 0.15).toFixed(0); // 15% efficiency
+      const annualSolarMJ = globalClimateData.globalHorizontalRadiation.reduce((a, b) => a + b, 0) * 0.0036;
+      const solarPotential = (annualSolarMJ / 3.6 * 0.15).toFixed(0); // 15% efficiency
       
       // Use consistent climate zone from global analysis
       const climateZone = globalClimateData.climateZone;
@@ -6916,12 +6894,8 @@
       
       // Define comprehensive speed bins to capture all velocity ranges
       const speedUnit = currentUnits === 'SI' ? 'm/s' : 'mph';
-      const speedBins = currentUnits === 'SI' ? 
-        [0, 1, 2, 3, 5, 7, 10, 15, 20] : 
-        [0, 2.5, 4.5, 7, 11, 16, 22, 34, 45];
-      const speedLabels = currentUnits === 'SI' ? 
-        ['0-1', '1-2', '2-3', '3-5', '5-7', '7-10', '10-15', '15-20', '>20'] :
-        ['0-2.5', '2.5-4.5', '4.5-7', '7-11', '11-16', '16-22', '22-34', '34-45', '>45'];
+      const speedBins = [0.5, 2, 4, 6, 8, 12].map(v=>currentUnits==='SI'?v:unitConversions.windSpeed.toImperial(v));
+      const speedLabels = speedBins.map((v,i)=>i===speedBins.length-1?`≥${v.toFixed(1)}`:`${v.toFixed(1)}–${speedBins[i+1].toFixed(1)}`);
       
       // Debug: Clean up - remove debug logging
       // console.log('Wind Rose Debug - First 10 wind data points:', filteredData.slice(0, 10));
@@ -6929,15 +6903,15 @@
       
       // Count data in bins
       const windRoseData = [];
-      const calmData = filteredData.filter(d => d.speed < speedBins[1]).length;
+      const calmData = filteredData.filter(d => d.speed < speedBins[0]).length;
       
       for (let dirIdx = 0; dirIdx < directions.length; dirIdx++) {
         const dirStart = (dirIdx * 22.5 - 11.25 + 360) % 360;
         const dirEnd = (dirIdx * 22.5 + 11.25) % 360;
         
-        for (let speedIdx = 1; speedIdx < speedBins.length; speedIdx++) {
-          const speedStart = speedBins[speedIdx - 1];
-          const speedEnd = speedIdx === speedBins.length - 1 ? Infinity : speedBins[speedIdx];
+        for (let speedIdx = 0; speedIdx < speedBins.length; speedIdx++) {
+          const speedStart = speedBins[speedIdx];
+          const speedEnd = speedBins[speedIdx+1] ?? Infinity;
           
           let count = 0;
           for (const point of filteredData) {
@@ -6959,7 +6933,7 @@
           windRoseData.push({
             direction: directions[dirIdx],
             directionDegrees: dirIdx * 22.5,
-            speedBin: speedLabels[speedIdx - 1],
+            speedBin: speedLabels[speedIdx],
             count: count,
             percentage: (count / filteredData.length * 100)
           });
@@ -7012,7 +6986,7 @@
           radialaxis: {
             title: 'Frequency (%)',
             ticksuffix: '%',
-            range: [0, Math.max(...windRoseData.map(d => d.percentage)) * 1.1]
+            range: [0, Math.max(1,...directions.map(direction=>windRoseData.filter(d=>d.direction===direction).reduce((sum,d)=>sum+d.percentage,0))) * 1.1]
           },
           angularaxis: {
             direction: 'clockwise',
@@ -7052,20 +7026,19 @@
       const directions = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
       
       windData.forEach(point => {
+        if(point.speed < (currentUnits==='SI'?0.5:unitConversions.windSpeed.toImperial(0.5))) return;
         const dirIndex = Math.round(point.direction / 22.5) % 16;
         const dir = directions[dirIndex];
         directionCounts[dir] = (directionCounts[dir] || 0) + 1;
       });
       
-      const prevailingDir = Object.keys(directionCounts).reduce((a, b) => 
-        directionCounts[a] > directionCounts[b] ? a : b
-      );
+      const prevailingDir = Object.keys(directionCounts).reduce((a,b)=>(directionCounts[a]||0)>directionCounts[b]?a:b,'Calm');
       
       // Calculate average speed
       const avgSpeed = windData.reduce((sum, d) => sum + d.speed, 0) / windData.length;
       
       // Calculate calm percentage
-      const calmPercentage = (calmCount / (windData.length + calmCount)) * 100;
+      const calmPercentage = (calmCount / windData.length) * 100;
       
       // Calculate strong wind hours (>8 m/s or >18 mph)
       const strongWindThreshold = currentUnits === 'SI' ? 8 : 18;
@@ -9627,5 +9600,7 @@
       }
     });
   </script>
+  <script src="engine.js"></script>
+  <script src="dashboard.js"></script>
 </body>
 </html>

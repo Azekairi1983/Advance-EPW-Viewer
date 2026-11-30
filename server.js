@@ -1,0 +1,27 @@
+// Optional same-origin backend; no uploads are written to disk.
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const { analyze } = require('./engine');
+const assets = {'/':'index.html','/index.html':'index.html','/ace.html':'ace.html','/engine.js':'engine.js','/dashboard.js':'dashboard.js'};
+const server = http.createServer(async (req,res)=>{
+  res.setHeader('X-Content-Type-Options','nosniff');
+  if (req.method==='POST' && req.url==='/api/analyze') {
+    res.setHeader('Content-Type','application/json');
+    res.setHeader('Cache-Control','no-store');
+    try {
+      const chunks=[]; let size=0;
+      for await (const chunk of req) { size+=chunk.length; if(size>8*1024*1024) {res.writeHead(413);res.end('{"error":"EPW exceeds 8 MB"}');return;} chunks.push(chunk); }
+      res.end(JSON.stringify(analyze(Buffer.concat(chunks).toString('utf8'))));
+    } catch(error) {res.writeHead(400);res.end(JSON.stringify({error:error.message}));}
+    return;
+  }
+  if (req.method==='GET' && req.url==='/api/health') {res.setHeader('Content-Type','application/json');res.end('{"status":"ok"}');return;}
+  if (req.method==='GET' && Object.hasOwn(assets,req.url)) {
+    const name=assets[req.url]; res.setHeader('Content-Type',name.endsWith('.js')?'text/javascript; charset=utf-8':'text/html; charset=utf-8');
+    fs.createReadStream(path.join(__dirname,name)).pipe(res);return;
+  }
+  res.writeHead(404);res.end('Not found');
+});
+if (require.main===module) server.listen(Number(process.env.PORT||8080),'127.0.0.1',()=>console.log('KlimaKoIQ: http://127.0.0.1:'+server.address().port));
+module.exports=server;
