@@ -134,3 +134,19 @@ test('weather-normalized outdoor air, recovery and plant temperature opportuniti
  assert.equal(c.persistence.freezeTransition.p,100);
  assert.equal(c.persistence.cold.complete,0);
 });
+
+test('predesign envelope, water and five-discipline report agreement',()=>{
+ const E=require('./engine'),S=require('./climate-study'),P=require('./scientific-report');
+ const source=fixture().split('\n').map((line,i)=>{if(i<8)return line;const v=line.split(',');v[6]='-20';v[7]='-25';return v.join(',');}).join('\n');
+ const r=analyze(source),b=S.build(r,true),ip=S.build(r,false),poor=S.build(r,true,{windowU:2.5}),metric=(s,id)=>s.rows.find(x=>x.id===id);
+ assert.ok(Math.abs(metric(b,'wallHeat').value-.3*41*8760/1000)<1e-6);
+ assert.equal(metric(b,'windowCond').value,0);
+ assert.equal(metric(poor,'windowCond').value,8760);
+ assert.equal(metric(b,'freezeIndex').value,7300);
+ assert.ok(Math.abs(metric(b,'roofYield').value-19.2)<1e-8);
+ assert.ok(Math.abs(metric(ip,'wallHeat').value-metric(b,'wallHeat').value*.316998)<1e-6);
+ assert.equal(b.disciplines.length,5);assert.equal(b.façade.length,4);
+ const pdf=P.render(r,'synthetic.epw'),csv=S.csv(b);
+ for(const d of b.disciplines){assert.ok(pdf.includes(d.title));assert.ok(csv.includes(d.title));}
+ assert.equal(metric(S.build(analyze(fixture({missing:true})),true),'wallHeat').value,null);
+});
