@@ -37,13 +37,13 @@ test('scientific report is built from validated EPW evidence for normal, leap an
  for(const options of [{},{leap:true},{missing:true}]){
    const result=analyze(fixture(options)),html=report.render(result,'<test.epw>');
    assert.match(html,/&lt;test\.epw&gt;/);
-   assert.match(html,/Engineering decision and verification matrix/);
-   assert.match(html,/Moist-air enthalpy/);
-   assert.match(html,/Natural ventilation opportunity/);
+   assert.match(html,/Design priorities/);
+   assert.match(html,/Coincident weather and control opportunities/);
+   assert.match(html,/Economizer candidate exposure/);
    assert.doesNotMatch(html,/\bNaN\b|\bundefined\b/);
    assert.equal((html.match(/<section>/g)||[]).length,(html.match(/<\/section>/g)||[]).length);
    assert.equal(result.supplemental.enthalpy.n,options.missing?8759:result.annual.hours);
-   if(options.missing){assert.equal(result.annual.hddC,null);assert.match(html,/Sensitivity withheld/);}
+   if(options.missing){assert.equal(result.annual.hddC,null);assert.match(html,/Not available/);}
  }
 });
 test('optional missing EPW weather values are withheld independently',()=>{
@@ -58,7 +58,7 @@ test('workspace retains PDF and CSV exports and waits for sign-out before relati
  assert.doesNotMatch(html,/id="downloadReport"|getElementById\('downloadReport'\)/);
  assert.match(html,/id="downloadPDFReport"/);assert.match(html,/id="downloadAllCSV"/);
  assert.match(html,/KlimaScientificReport\.open\(window\.currentQualityResult/);
- assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.5\.0#signin'/);
+ assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.6\.0#signin'/);
 });
 
 test('EPW reads are attempted even with zero browser size and distinguish invalid content',async()=>{const read=require('./epw-upload');const source=fixture();assert.equal(await read({name:'weather.epw',size:0,text:async()=>source},null),source);await assert.rejects(read({name:'empty.epw',size:0,text:async()=>''},null),/No usable EPW text/);await assert.rejects(read({name:'invalid.epw',size:10,text:async()=>'<html>'},null),/LOCATION header/);});
