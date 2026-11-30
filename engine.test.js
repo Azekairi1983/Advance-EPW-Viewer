@@ -371,3 +371,43 @@ test('2025 station evidence is edition-specific and older imported sources canno
  const addendum=latest.replace('ANSI/ASHRAE Standard 169-2025','ANSI/ASHRAE Addendum a to\nANSI/ASHRAE Standard 169-2021\nApproved November 28, 2025');
  assert.match(D.parseZoneText(addendum,loc,true).edition,/Addendum a \(2025\)/);
 });
+
+
+test('CEC classification uses geographic lookup and withholds ambiguous or invalid results',async()=>{
+ const D=require('./design-weather'),l={country:'USA',state:'CA',station:'722900',latitude:32.733,longitude:-117.19};
+ assert.equal(D.isCalifornia(l),true);
+ assert.equal(D.isCalifornia({...l,country:'CAN'}),false);
+ assert.equal(D.californiaRecord(l,{features:[{attributes:{BZone:'07'}}]}).zone,'7');
+ assert.equal(D.californiaRecord(l,{features:[{attributes:{BZone:'07'}},{attributes:{BZone:'8'}}]}).status,'unavailable');
+ assert.equal(D.californiaRecord(l,{features:[]}).status,'unavailable');
+ assert.equal(D.californiaRecord(l,{features:[{attributes:{BZone:'17'}}]}).status,'unavailable');
+ assert.equal(D.californiaRecord(l,{error:{code:500}}).status,'unavailable');
+ const result=await D.lookupCalifornia(l,async url=>{
+  const u=new URL(url);assert.equal(u.searchParams.get('geometry'),'-117.19,32.733');assert.equal(u.searchParams.get('inSR'),'4326');assert.equal(u.searchParams.get('outFields'),'BZone');
+  return {ok:true,json:async()=>({features:[{attributes:{BZone:'7'}}]})};
+ });
+ assert.equal(result.zone,'7');
+ const design={zone:null};
+ assert.equal(D.jurisdictionRows(l,design,{californiaZone:result})[1].zone,'7');
+ assert.equal(D.jurisdictionRows({...l,longitude:-118},design,{californiaZone:result})[1].status,'pending');
+ assert.equal((await D.lookupCalifornia(l,async()=>{throw Error('offline')})).status,'unavailable');
+});
+test('Vancouver Harbour official station classification does not depend on precipitation',()=>{
+ const D=require('./design-weather'),l={country:'CAN',state:'BC',station:'712010',latitude:49.295,longitude:-123.122};
+ assert.equal(D.referenceZone(l).zone,'4C');
+ assert.match(D.referenceZone(l).edition,/Addendum a/);
+ assert.equal(D.referenceZone({...l,latitude:55}),null);
+});
+
+
+test('DOE-PNNL county map is separate from ASHRAE and CEC',async()=>{
+ const D=require('./design-weather'),l={country:'USA',state:'CA',station:'722900',latitude:32.733,longitude:-117.19};
+ const response={features:[{attributes:{Climate_Zones:'3B'}}]};
+ const result=D.ieccRecord(l,response);
+ assert.equal(result.zone,'3B');assert.equal(result.status,'map reference');
+ assert.match(result.edition,/not independently confirmed/);
+ assert.equal(D.ieccRecord(l,{features:[...response.features,{attributes:{Climate_Zones:'3C'}}]}).status,'unavailable');
+ const rows=D.jurisdictionRows(l,{zone:null},{ieccZone:result,californiaZone:D.californiaRecord(l,{features:[{attributes:{BZone:'7'}}]})});
+ assert.equal(rows[0].zone,null);assert.equal(rows[1].zone,'7');assert.equal(rows[2].zone,'3B');
+ assert.equal((await D.lookupIECC(l,async()=>{throw Error('offline')})).status,'unavailable');
+});
