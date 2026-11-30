@@ -1786,7 +1786,10 @@
     .professional-workspace .logout-btn { background: #176b64; color: #fff; border: 1px solid #124b43; border-radius: 6px; padding: 10px 18px; font-size: 14px; font-weight: 700; min-height: 44px; white-space: nowrap; }
     .professional-workspace .logout-btn:hover { background: #124b43; }
     .professional-workspace .logout-btn:focus-visible { outline: 3px solid #34877d; outline-offset: 3px; }
-    #authOverlay { overflow-y: auto; padding: 16px; }
+    #authOverlay { overflow-y: auto; padding: 16px; background: #102f32; }
+    #authOverlay .auth-card { background:#fff;border:1px solid #cbdcd6;box-shadow:0 15px 55px #071d214d;border-radius:12px; }
+    #authOverlay .form-toggle button.active,#authOverlay #authSubmit{background:#176b64;color:#fff}
+    #authOverlay #authSubmit:hover{background:#124b43}
     #authOverlay .auth-card { padding: clamp(20px, 5vw, 40px); }
     @media (max-height: 620px) { #authOverlay { align-items: flex-start; } }
       .canonical-study [hidden]{display:none!important}
@@ -1881,10 +1884,10 @@
       .verified-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:16px 0}.verified-grid article{border:1px solid #cbd5e1;padding:14px;border-radius:9px;background:#f8fafc;border-top:3px solid #087a82}.verified-grid strong{display:block;font-size:1.3rem;margin-top:6px}#verified-summary table{width:100%;border-collapse:collapse}#verified-summary td,#verified-summary th{padding:8px;text-align:left;border-bottom:1px solid #e2e8f0;white-space:nowrap}#verified-summary button{background:#087a82;color:white;border:0;border-radius:7px;padding:10px 15px;cursor:pointer}#verified-summary button:disabled{opacity:.55;cursor:wait}#verified-summary select{max-width:100%}
     </style>
     <div class="tabs">
-      <div class="tab active" data-tab="timeseries">Time Series</div>
+      <div class="tab" data-tab="timeseries">Time Series</div>
       <div class="tab" data-tab="histogram">Histogram</div>
       <div class="tab" data-tab="psychro">Psychrometric</div>
-      <div class="tab" data-tab="climate">Climate Analysis</div>
+      <div class="tab active" data-tab="climate">Climate Analysis</div>
       <div class="tab" data-tab="hdd-cdd">HDD/CDD</div>
       <div class="tab" data-tab="advanced">Advanced Metrics</div>
       <div class="tab" data-tab="water">Water/Condensate</div>
@@ -1893,7 +1896,7 @@
       <div class="tab" data-tab="windrose">Wind Rose</div>
     </div>
 
-    <div id="timeseries" class="tab-content card active">
+    <div id="timeseries" class="tab-content card">
       <div class="chart-wrapper">
         <canvas id="weatherChart"></canvas>
       </div>
@@ -1925,7 +1928,7 @@
       </div>
     </div>
 
-    <div id="climate" class="tab-content card">
+    <div id="climate" class="tab-content card active">
       <div class="climate-zone-card">
         <div class="climate-zone-title" id="ashrae-zone">Climate zone screening: Loading...</div>
         <div class="climate-zone-description" id="zone-description">Loading climate zone information...</div>
@@ -2944,7 +2947,7 @@
           }
           switchTab('climate');hideLoading();
           window.legacyUnavailable=null;app.classList.remove('analysis-loading','limited-data');parseEPWFile(content,filename,summary);
-          const load=async()=>{try{status.textContent='Analysis and downloads ready · Loading chart libraries…';await loadLegacyLibraries();if(request!==window.klimaUploadId)return;status.textContent='Analysis complete · All engineering tools and downloads available'+(summary.annual.precipitationMM===null?' · precipitation totals unavailable':'');const active=document.querySelector('.tabs .tab.active')?.dataset.tab;if(active==='climate')switchTab('timeseries');else renderLegacyTab(active);}catch(error){if(request!==window.klimaUploadId)return;status.textContent='Data, recommendations and CSV are available. Chart library failed: '+error.message;status.className='upload-error';const button=document.createElement('button');button.textContent='Retry charts';button.addEventListener('click',()=>{button.remove();void load();});document.getElementById('verified-summary').append(button);}};
+          const load=async()=>{try{status.textContent='Analysis and downloads ready · Loading chart libraries…';await loadLegacyLibraries();if(request!==window.klimaUploadId)return;status.textContent='Analysis complete · All engineering tools and downloads available'+(summary.annual.precipitationMM===null?' · precipitation totals unavailable':'');const active=document.querySelector('.tabs .tab.active')?.dataset.tab;renderLegacyTab(active);}catch(error){if(request!==window.klimaUploadId)return;status.textContent='Data, recommendations and CSV are available. Chart library failed: '+error.message;status.className='upload-error';const button=document.createElement('button');button.textContent='Retry charts';button.addEventListener('click',()=>{button.remove();void load();});document.getElementById('verified-summary').append(button);}};
           void load();
         } catch (error) {
           if(request!==window.klimaUploadId)return;
