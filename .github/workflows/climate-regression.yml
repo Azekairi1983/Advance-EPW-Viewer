@@ -13,6 +13,23 @@ jobs:
         with:
           node-version: '22'
       - run: node --test engine.test.js
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Independent ASHRAE psychrometric reference validation
+        run: |
+          python -m pip install psychrolib==2.5.0
+          python - <<'PY'
+          import psychrolib as p, json, subprocess
+          p.SetUnitSystem(p.SI)
+          cases=[(t,rh,pressure) for t in [-20,-5,5,15,25,35,46] for rh in [10,35,65,95,100] for pressure in [80000,90000,101325]]
+          expected=[p.GetTWetBulbFromRelHum(t,rh/100,pressure) for t,rh,pressure in cases]
+          js='const E=require("./engine");console.log(JSON.stringify(JSON.parse(process.argv[1]).map(([t,rh,p])=>E.wetBulb({dryBulbTemp:t,relativeHumidity:rh,atmosphericPressure:p}))));'
+          actual=json.loads(subprocess.check_output(['node','-e',js,json.dumps(cases)],text=True))
+          errors=[abs(a-b) for a,b in zip(actual,expected)]
+          print(f'{len(errors)} ASHRAE/PsychroLib reference states; max difference {max(errors):.4f} C')
+          assert max(errors)<.01
+          PY
   riyadh-and-print:
     runs-on: ubuntu-latest
     steps:
