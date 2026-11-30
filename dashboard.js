@@ -7,9 +7,11 @@ function loadScriptOnce(src) {
 }
 function loadPlotly(){return typeof Plotly!=='undefined'?Promise.resolve():loadScriptOnce('https://cdn.plot.ly/plotly-2.18.0.min.js');}
 async function loadLegacyLibraries(){await Promise.all([loadPlotly(),loadScriptOnce('https://cdn.jsdelivr.net/npm/chart.js@4.4.9')]);await loadScriptOnce('https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@2.0.0');await loadScriptOnce('https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.0');}
-function analyzeOffThread(content){
-  if(typeof Worker==='undefined')return Promise.resolve().then(()=>KlimaEngine.analyze(content));
-  return new Promise((resolve,reject)=>{let worker;try{worker=new Worker('analysis-worker.js?v=2.9.7');}catch(error){reject(error);return;}worker.onmessage=event=>{worker.terminate();if(event.data.error)reject(Error(event.data.error));else resolve(event.data.result);};worker.onerror=event=>{worker.terminate();reject(Error(event.message||'Worker failed'));};worker.postMessage(content);}).catch(()=>KlimaEngine.analyze(content));
+function analyzeOffThread(content,options={}){
+ const full=options.full===true,progress=stage=>options.onStage?.(stage),fallback=async()=>{progress('weather');await new Promise(r=>setTimeout(r,0));const result=KlimaEngine.analyze(content);if(!full)return result;progress('science');await new Promise(r=>setTimeout(r,0));return {result,study:KlimaStudy.build(result,options.si,options.limits||{})};};
+ if(typeof Worker==='undefined')return fallback();
+ return new Promise((resolve,reject)=>{let worker;try{worker=new Worker('analysis-worker.js?v=2.9.7.4');}catch(error){fallback().then(resolve,reject);return;}let done=false;const finish=(fn,value)=>{if(done)return;done=true;clearTimeout(timer);worker.terminate();fn(value);};const timer=setTimeout(()=>finish(reject,Error('Analysis timed out. Try again or choose another weather file.')),180000);
+ worker.onmessage=event=>{const msg=event.data;if(msg.stage){progress(msg.stage);return;}if(msg.error){finish(reject,Error(msg.error));return;}finish(resolve,full?{result:msg.result,study:msg.study}:msg.result);};worker.onerror=()=>{finish(resolve,fallback());};try{worker.postMessage(full?{content,si:options.si,limits:options.limits}:content);}catch(error){finish(resolve,fallback());}});
 }
 async function renderVerifiedSummary(content,request=window.klimaUploadId) {
   const panel = document.getElementById('verified-summary');
@@ -18,12 +20,13 @@ async function renderVerifiedSummary(content,request=window.klimaUploadId) {
   panel.replaceChildren();
   const add = (parent,tag,value) => {const e=document.createElement(tag);e.textContent=value;parent.append(e);return e;};
   add(panel,'h2','Analyzing EPW weather file…');
-  let result=await analyzeOffThread(content), mode='Private browser analysis';
-  if(['localhost','127.0.0.1'].includes(location.hostname)) {
-    try {const response=await fetch('/api/analyze',{method:'POST',headers:{'Content-Type':'text/plain'},body:content});if(response.ok){result=await response.json();mode='Local backend analysis';}} catch {}
-  }
+  const si=typeof currentUnits==='undefined'||currentUnits==='SI',limits={};
+  const {result,study}=await analyzeOffThread(content,{full:true,si,limits,onStage:stage=>{if(request===window.klimaUploadId)window.kqLoadingStage?.(stage);}});
   if(request!==window.klimaUploadId)return result;
-  window.currentStudyResult=result;window.currentStudyLimits={};renderUnifiedStudy(result);
+  window.kqLoadingStage?.('render');
+  await new Promise(resolve=>setTimeout(resolve,0));
+  if(request!==window.klimaUploadId)return result;
+  window.currentStudyResult=result;window.currentStudyLimits=limits;renderUnifiedStudy(result,study);
   return result;
 }
 
@@ -156,9 +159,9 @@ function resolveKqRegionalZone(result,retry=false){
   renderUnifiedStudy(result);
  });
 }
-function renderUnifiedStudy(result){
+function renderUnifiedStudy(result,prepared=null){
  const panel=document.getElementById('verified-summary'),advanced=document.getElementById('verified-detail');if(!panel||!advanced)return;
- const si=typeof currentUnits==='undefined'||currentUnits==='SI',b=KlimaStudy.build(result,si,window.currentStudyLimits||{});
+ const si=typeof currentUnits==='undefined'||currentUnits==='SI',b=prepared&&prepared.si===si?prepared:KlimaStudy.build(result,si,window.currentStudyLimits||{});
  window.currentStudy=b;
  const aiSetting=document.getElementById('kq-ai-download-setting');if(aiSetting)aiSetting.hidden=!(window.KlimaReview&&window.navigator?.gpu&&window.KlimaReview.packet(b).length);
  resolveKqRegionalZone(result);
