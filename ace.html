@@ -2360,7 +2360,7 @@
           </select>
         </div>
       </div>
-      <div class="controls-group"><label for="heatmapRange">Color scale</label><select id="heatmapRange" onchange="updateHeatMaps()"><option value="robust">2nd–98th percentile</option><option value="full">Full observed range</option></select></div>
+      <div class="controls-group"><label for="heatmapView">Temperature view</label><select id="heatmapView" onchange="updateHeatMaps()"><option value="hourly">Annual hourly calendar</option><option value="monthly">Monthly × hour mean (SVG)</option></select><label for="heatmapRange">Color scale</label><select id="heatmapRange" onchange="updateHeatMaps()"><option value="robust">2nd–98th percentile</option><option value="full">Full observed range</option></select></div>
       <p id="heatmapEvidence" class="analysis-note"></p>
       <div id="heatmap-container">
         <div id="heatmap-chart" style="width:100%;height:600px;"></div>
