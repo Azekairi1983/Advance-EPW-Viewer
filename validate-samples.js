@@ -3,6 +3,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const assert=require('node:assert/strict');
 const {analyze}=require('./engine');
+const S=require('./climate-study'),P=require('./scientific-report');
 const folder=process.argv[2];
 if(!folder)throw Error('Usage: node validate-samples.js <directory of EPWs>');
 const files=fs.readdirSync(folder).filter(name=>name.toLowerCase().endsWith('.epw'));
@@ -22,6 +23,17 @@ for(const name of files){
   if(solarCount===count)assert.ok(Math.abs(r.annual.solarKWhM2-solarSum/1000)<1e-9);else assert.equal(r.annual.solarKWhM2,null);
   assert.equal(r.monthly.reduce((n,m)=>n+m.hours,0),count);
   for(const wind of r.charts.wind){assert.equal(wind.counts.flat().reduce((a,b)=>a+b,0)+wind.calm,wind.valid);if(wind.valid)assert.ok(Math.abs(wind.percentages.flat().reduce((a,b)=>a+b,0)+wind.calmPercent-100)<1e-8);}
-  console.log(`${name}: ${count} hours, temperature and solar reconciled; wind distributions reconcile`);
+  const b=S.build(r,true),html=P.render(r,name),csv=S.csv(b);
+  for(const f of b.findings){assert.ok(html.includes(f.title)&&csv.includes(f.title),f.id+' report mismatch');}
+  assert.equal((html.match(/<section(?:\s[^>]*)?>/g)||[]).length,(html.match(/<\/section>/g)||[]).length);
+  if(r.quality.windMonths.length){assert.equal(r.annual.meanWindMS,null);assert.ok(!b.findings.some(f=>f.id==='wind'));}
+  if(r.quality.snowSuspect)assert.ok(!b.findings.some(f=>f.id==='snow'));
+  if(b.climate.dominant==='cooling')assert.equal(b.findings[0].id,'cooling');
+  if(r.annual.temperatureSamples===count&&b.climate.loads.total!==null&&!r.quality.windMonths.length&&!r.quality.snowSuspect)assert.ok(!b.findings.some(f=>f.id==='quality'));
+  // Named stations are used only to select independent regression expectations.
+  if(/Vancouver\.Harbour.*2011-2025/i.test(name)){assert.deepEqual(r.quality.windMonths.map(m=>m.month),[1,3,6,10,11,12]);assert.ok(r.quality.snowSuspect);}
+  if(/Wainwright/i.test(name))assert.equal(b.climate.dominant,'heating');
+  if(/Riyadh/i.test(name)){assert.equal(b.climate.dominant,'cooling');assert.equal(b.findings[0].id,'cooling');}
+  console.log(JSON.stringify({file:name,hours:count,profile:b.climate.traits.map(x=>x.trait),dominant:b.climate.dominant,loads:b.climate.loads,windAudit:r.quality.windMonths,findings:b.findings.slice(0,5).map(({id,title,score,trigger})=>({id,title,score,trigger})),suppressed:b.suppressed,passed:true},null,2));
 }
 console.log(`${files.length} EPW files validated.`);
