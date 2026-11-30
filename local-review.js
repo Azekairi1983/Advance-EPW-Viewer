@@ -84,11 +84,19 @@ function consensus(results,rows){
  return {models:good.map(x=>x.model),agreed,independent:good.length>=2,notice:good.length>=2?'Independent models identify overlapping verification priorities; agreement is not independent engineering validation.':good.length===1?'One model completed; no independent agreement claimed.':'No language-model review completed; engineering calculations remain authoritative.'};
 }
 let cache=new WeakMap(),active=null;
-function mode(){try{return localStorage.getItem(key)||'off';}catch(e){return 'off';}}
+// The only user preference is consent to downloads, not model selection.
+function mode(){try{return localStorage.getItem(key)==='auto'?'auto':'off';}catch(e){return 'off';}}
+function autoProfile(device={}){
+ const memory=Number(device.deviceMemory),mobile=device.userAgentData?.mobile===true||/Android|iPhone|iPad|Mobile/i.test(String(device.userAgent||''));
+ // deviceMemory is a coarse system-memory hint, not GPU VRAM; unknown devices start conservatively.
+ if(mobile)return memory>=8?'standard':'lightweight';
+ if(Number.isFinite(memory)&&memory>0&&memory<4)return 'lightweight';
+ return memory>=8?'advanced':'standard';
+}
 function cancel(){if(active){active.stop();active=null;}}
-function setMode(value){if(value!=='off'&&!profiles[value])throw Error('Unknown local review profile');localStorage.setItem(key,value);if(active){active.stop();active=null;}cache=new WeakMap();}
+function setMode(value){if(value!=='off'&&value!=='auto')throw Error('Unknown download consent setting');localStorage.setItem(key,value);if(active){active.stop();active=null;}cache=new WeakMap();}
 function run(study,result,onResult){
- const selected=mode();if(!profiles[selected])return;if(typeof Worker==='undefined'||!navigator.gpu){onResult({...consensus([],[]),status:'unsupported-browser'});return;}
+ if(mode()!=='auto')return;const selected=autoProfile(navigator);if(typeof Worker==='undefined'||!navigator.gpu){onResult({...consensus([],[]),status:'unsupported-browser'});return;}
  const rows=packet(study);if(!rows.length){onResult({...consensus([],[]),status:'no-evidence'});return;}
  // Do not start on a metered/data-saver connection; never download without saved explicit device consent.
  if(navigator.connection?.saveData||['slow-2g','2g','3g'].includes(navigator.connection?.effectiveType)){onResult({...consensus([],rows),status:'connection-limited'});return;}
@@ -102,5 +110,5 @@ function run(study,result,onResult){
  worker.onmessage=e=>{const a=e.data?.results;if(!Array.isArray(a)){finish(consensus([],rows));return;}const allowed=new Set(profiles[selected].flat()),seen=new Set(),valid=[];for(const x of a){if(!allowed.has(x.model)||seen.has(x.model))continue;const review=validate(x.raw,rows);if(review){seen.add(x.model);valid.push({model:x.model,review});}}finish({...consensus(valid,rows),status:valid.length?'completed':String(e.data.status||'no-valid-model'),attempts:Array.isArray(e.data.attempts)?e.data.attempts.filter(x=>allowed.has(x.model)).map(x=>({model:x.model,status:String(x.status).slice(0,32)})):[]});};
  worker.onerror=()=>finish({...consensus([],rows),status:'worker-error'});worker.postMessage({rows,methods,stages:profiles[selected]});}catch(e){finish(consensus([],rows));}
 }
-return {profiles,categories,knowledge,retrieve,packet,validate,consensus,mode,setMode,run,cancel,reasons,feedback,validateFeedback,aggregateFeedback};
+return {profiles,autoProfile,categories,knowledge,retrieve,packet,validate,consensus,mode,setMode,run,cancel,reasons,feedback,validateFeedback,aggregateFeedback};
 });
