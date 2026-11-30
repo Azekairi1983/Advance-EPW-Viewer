@@ -24,7 +24,7 @@ jobs:
           for (const key of required) if (!process.env[key]?.trim()) throw Error('Missing repository secret: '+key);
           const {PINGRAM_API_KEY, PINGRAM_FROM_ADDRESS, PINGRAM_TEST_EMAIL, PINGRAM_MAILING_ADDRESS}=process.env;
           if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(PINGRAM_TEST_EMAIL)) throw Error('Exactly one test recipient is required');
-          if (!/^[^\s@,;]+@klimakoiq\.com$/i.test(PINGRAM_FROM_ADDRESS)) throw Error('Use a verified klimakoiq.com sender');
+          if (PINGRAM_FROM_ADDRESS.trim().toLowerCase() !== 'noreply@pingram.email') throw Error('Use the tested Pingram sender noreply@pingram.email');
           let html=await fs.readFile('newsletters/2.8.6/index.html','utf8');
           if (!html.includes('{{ pingram.unsubscribe }}') || !html.includes('{{sender_mailing_address}}')) throw Error('Missing unsubscribe or mailing address placeholder');
           const escapeHtml = v => v.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -38,7 +38,7 @@ jobs:
           const r=await fetch('https://api.pingram.io/broadcasts',{
             method:'POST',
             headers:{Authorization:'Bearer '+PINGRAM_API_KEY,'Content-Type':'application/json'},
-            body:JSON.stringify({name:'KlimaKoIQ 2.8.6 — REVIEW ONLY',channel:'email',type:'klimakoiq_product_updates',audience:{emails:[PINGRAM_TEST_EMAIL]},fromName:'KlimaKoIQ',fromAddress:PINGRAM_FROM_ADDRESS,subject:'See Climate Differently — Introducing KlimaKoIQ 2.8.6',html}),
+            body:JSON.stringify({name:'KlimaKoIQ 2.8.6 — REVIEW ONLY',channel:'email',type:'klimakoiq_product_updates',audience:{emails:[PINGRAM_TEST_EMAIL]},fromName:'KlimaKoIQ – Adaptive Climate Intelligence',fromAddress:PINGRAM_FROM_ADDRESS,subject:'See Climate Differently — Introducing KlimaKoIQ 2.8.6',html}),
             signal:AbortSignal.timeout(30000)
           });
           if (!r.ok) throw Error('Pingram draft request failed (HTTP '+r.status+'). Verify key permissions, sender and account region.');
