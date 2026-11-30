@@ -1926,7 +1926,7 @@
     <div id="psychro" class="tab-content card">
       <div id="chart" style="width:100%;height:600px;"></div>
       <div class="controls">
-        <button id="toggleComfortZone" class="secondary">Toggle Comfort Zone</button>
+        <button id="toggleComfortZone" class="secondary">Toggle Outdoor Screening Band</button>
         <button id="toggleHumidityLines" class="secondary">Toggle Humidity Lines</button>
       </div>
     </div>
@@ -2019,7 +2019,7 @@
           <h4>Heating Degree Days (HDD)</h4>
           <div class="controls-group">
             <label for="hddBase">Base Temperature:</label>
-            <input type="number" id="hddBase" value="18.3" step="0.1">
+            <input type="number" id="hddBase" value="18.3333333333" step="any">
             <span id="hdd-base-unit">°C</span>
           </div>
           <div class="stats-grid">
@@ -2041,7 +2041,7 @@
           <h4>Cooling Degree Days (CDD)</h4>
           <div class="controls-group">
             <label for="cddBase">Base Temperature:</label>
-            <input type="number" id="cddBase" value="18.3" step="0.1">
+            <input type="number" id="cddBase" value="18.3333333333" step="any">
             <span id="cdd-base-unit">°C</span>
           </div>
           <div class="stats-grid">
@@ -2157,12 +2157,7 @@
       <p>Calculate condensate water production from HVAC cooling coils based on airflow and weather conditions.</p>
       
       <div style="margin-bottom: 15px; padding: 10px; background: #f8f9fa; border-radius: 6px; border-left: 4px solid #17a2b8;">
-        <strong>Pure Psychrometric Calculation:</strong><br>
-        Condensate production calculated directly from outdoor air conditions, supply air temperature, and coil performance parameters. Operation mode controls when the system runs:
-        <br>• Set exact hourly schedule with on/off control for each hour
-        <br>• All On (24/7) = continuous lab operation (like your Excel)
-        <br>• Business Hours = typical 7 AM to 7 PM operation
-        <br>• Custom schedules for specialized operations
+        <strong>Outdoor-air coil screening</strong><br>Hourly station pressure, humidity ratio and dry-air density determine potential moisture removal. Choose airflow, supply temperature, effectiveness, bypass and operating schedule. The leaving-air reference assumes 90% RH; actual mixed-air and coil data are needed for selection.
       </div>
       
       <div class="two-column">
@@ -2180,8 +2175,8 @@
           
           <div class="controls-group">
             <label for="supply-temp">Supply Air Temperature:</label>
-            <input type="number" id="supply-temp" value="55" step="0.1">
-            <span id="supply-temp-unit">°F</span>
+            <input type="number" id="supply-temp" value="12.7777777778" step="0.1">
+            <span id="supply-temp-unit">°C</span>
           </div>
           
           <div class="controls-group">
@@ -2591,17 +2586,17 @@
       
       if (currentUnits === 'Imperial') {
         // Convert from Celsius to Fahrenheit
-        if (hddBaseInput.value == '18.3') hddBaseInput.value = '65';
+        if (Math.abs(Number(hddBaseInput.value)-65/1.8+32/1.8)<1e-7) hddBaseInput.value = '65';
         else hddBaseInput.value = (parseFloat(hddBaseInput.value) * 9/5 + 32).toFixed(1);
         
-        if (cddBaseInput.value == '18.3') cddBaseInput.value = '65';
+        if (Math.abs(Number(cddBaseInput.value)-65/1.8+32/1.8)<1e-7) cddBaseInput.value = '65';
         else cddBaseInput.value = (parseFloat(cddBaseInput.value) * 9/5 + 32).toFixed(1);
       } else {
         // Convert from Fahrenheit to Celsius
-        if (hddBaseInput.value == '65') hddBaseInput.value = '18.3';
+        if (hddBaseInput.value == '65') hddBaseInput.value = '18.3333333333';
         else hddBaseInput.value = ((parseFloat(hddBaseInput.value) - 32) * 5/9).toFixed(1);
         
-        if (cddBaseInput.value == '65') cddBaseInput.value = '18.3';
+        if (cddBaseInput.value == '65') cddBaseInput.value = '18.3333333333';
         else cddBaseInput.value = ((parseFloat(cddBaseInput.value) - 32) * 5/9).toFixed(1);
       }
       
@@ -2908,8 +2903,7 @@
 
     let kqSampleAttempted=false;
     const KQ_SAMPLE_NAME='CAN_BC_Vancouver.Harbour.CS.712010_TMYx.2011-2025.epw';
-    function cacheVancouver(){}
-    async function loadVancouverSample(){
+        async function loadVancouverSample(){
       if(!currentUser)return;
       const request=++window.klimaUploadId,status=document.getElementById('upload-status'),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
       const current=()=>request===window.klimaUploadId&&!!currentUser;
@@ -2949,7 +2943,7 @@
         try {
           if(request!==window.klimaUploadId)return;
           const app=document.getElementById('mainApp');
-          app.classList.add('analysis-loading','limited-data');document.querySelectorAll('.kq-fallback').forEach(e=>e.remove());document.querySelectorAll('.kq-fallback-active').forEach(e=>e.classList.remove('kq-fallback-active'));
+          app.classList.add('analysis-loading','limited-data');document.querySelectorAll('.kq-fallback,.kq-tab-intelligence').forEach(e=>e.remove());document.querySelectorAll('.kq-fallback-active').forEach(e=>e.classList.remove('kq-fallback-active'));
           weatherData=null;globalClimateData=null;
           window.currentQualityResult=null;window.currentStudyResult=null;window.currentStudy=null;
           window.currentEpwSource=content;window.legacyUnavailable='Preparing engineering tools…';
@@ -2958,7 +2952,7 @@
           if(request!==window.klimaUploadId)return;
           window.currentQualityResult=summary;
           window.currentEpwFilename=filename;
-          cacheVancouver(content,filename,summary);
+    
           app.classList.add("canonical-study");
           status.textContent=`Analysis complete · ${summary.annual.hours.toLocaleString()} hourly records`;status.className='upload-success';
           document.getElementById('weatherFileInfo').textContent=`Weather File: ${filename} — quality-checked dashboard`;
@@ -3105,6 +3099,7 @@
         else loadPlotly().then(()=>{if(window.currentQualityResult===summary&&document.querySelector('.tabs .tab.active')?.dataset.tab===tabName){document.getElementById(tabName)?.classList.remove('kq-fallback-active');document.getElementById(tabName)?.querySelector('.kq-fallback')?.remove();renderCanonicalTab(tabName,summary,currentUnits==='SI');}}).catch(error=>{document.getElementById('upload-status').textContent='Interactive chart library unavailable; vector chart fallback is available.';if(window.currentQualityResult===summary)renderQualityFallback(tabName,summary,currentUnits==='SI');});
         return;
       }
+      if(window.currentQualityResult&&['timeseries','histogram','psychro','hdd-cdd','water'].includes(tabName)&&typeof Chart!=='undefined'&&typeof Plotly!=='undefined'){document.getElementById(tabName)?.classList.remove('kq-fallback-active');document.getElementById(tabName)?.querySelector('.kq-fallback')?.remove();switch(tabName){case 'timeseries':updateTimeSeriesChart();break;case 'histogram':updateHistogram();break;case 'psychro':updatePsychrometricChart();break;case 'hdd-cdd':updateHDDCDD();break;case 'water':updateCondensateAnalysis();break;}return;}
       if(window.currentQualityResult&&!weatherData&&typeof renderQualityFallback==='function'&&renderQualityFallback(tabName,window.currentQualityResult,currentUnits==='SI'))return;
       if(!weatherData)return;
       if(tabName==='climate'){if(!window.currentStudyResult)updateClimateAnalysis();return;}
@@ -3122,7 +3117,7 @@
     }
 
     function updateTimeSeriesChart() {
-      if(window.currentQualityResult)renderTabIntelligence('timeseries',window.currentQualityResult,currentUnits==='SI');
+      if(window.currentQualityResult){renderSelectedSeries(window.currentQualityResult,currentUnits==='SI');return;}
       const ctx = document.getElementById('weatherChart').getContext('2d');
       
       if (weatherChart) {
@@ -3226,7 +3221,7 @@
     }
 
     function updateHistogram() {
-      if(window.currentQualityResult)renderTabIntelligence('histogram',window.currentQualityResult,currentUnits==='SI');
+      if(window.currentQualityResult){renderSelectedSeries(window.currentQualityResult,currentUnits==='SI',true);return;}
       if(window.currentQualityResult&&typeof renderDistributionMode==='function'&&renderDistributionMode(window.currentQualityResult,currentUnits==='SI'))return;
       const ctx = document.getElementById('histogramChart').getContext('2d');
       
@@ -5080,19 +5075,13 @@
     // Chart control functions
     function resetZoom() {
       if (weatherChart) {
-        weatherChart.resetZoom();
+        if(typeof weatherChart.resetZoom==='function')weatherChart.resetZoom();else updateTimeSeriesChart();
       }
     }
 
-    function toggleDaily() {
-      // Implementation would aggregate daily data
-      alert('Daily aggregation feature to be implemented');
-    }
+    function toggleDaily() { window.kqSeriesMode=window.kqSeriesMode==='daily'?'hourly':'daily';if(window.currentQualityResult)updateTimeSeriesChart(); }
 
-    function toggleMonthly() {
-      // Implementation would aggregate monthly data
-      alert('Monthly aggregation feature to be implemented');
-    }
+    function toggleMonthly() { window.kqSeriesMode=window.kqSeriesMode==='monthly'?'hourly':'monthly';if(window.currentQualityResult)updateTimeSeriesChart(); }
 
     function toggleComfortZone() {
       showComfortZone = !showComfortZone;
@@ -5128,6 +5117,7 @@
 
     // Download functions
     function downloadSelectedCSV() {
+      if(window.currentQualityResult){const {key,rows}=kqSelectedRows(window.currentQualityResult),si=currentUnits==='SI',kind=KlimaStudy.fieldKinds[key]||'count';const csv=['Date,Hour ending,'+currentParameter+' ('+KlimaStudy.transform(kind,si)[2]+')',...rows.map(r=>[r.month+'/'+r.day,r.hour,KlimaStudy.cv(r[key],kind,si)??''].join(','))].join('\n');downloadCSVFile(csv,currentParameter+'_'+currentUnits+'.csv');return;}
       if (!weatherData) return;
       
       const data = getParameterData(currentParameter);
@@ -5192,6 +5182,7 @@
     }
 
     function downloadBinCSV() {
+      if(window.currentQualityResult){const {key,rows}=kqSelectedRows(window.currentQualityResult),si=currentUnits==='SI',kind=KlimaStudy.fieldKinds[key]||'count',a=rows.map(r=>KlimaStudy.cv(r[key],kind,si)).filter(Number.isFinite);if(!a.length){alert('No qualified values.');return;}const lo=Math.min(...a),hi=Math.max(...a),n=lo===hi?1:Number(document.getElementById('binCount').value)||20,step=(hi-lo)/n,bins=Array(n).fill(0);for(const v of a)bins[step?Math.min(n-1,Math.floor((v-lo)/step)):0]++;downloadCSVFile(['Lower ('+KlimaStudy.transform(kind,si)[2]+'),Upper,Hours',...bins.map((v,i)=>[lo+i*step,lo+(i+1)*step,v].join(','))].join('\n'),currentParameter+'_bins_'+currentUnits+'.csv');return;}
       if (!weatherData) return;
       
       const paramInfo = epwParameters[currentParameter];
@@ -7130,7 +7121,7 @@
     let condensateChart = null;
 
     function updateCondensateAnalysis() {
-      if(window.currentQualityResult)renderTabIntelligence('water',window.currentQualityResult,currentUnits==='SI');
+      if(window.currentQualityResult){renderCoilStudy(window.currentQualityResult,currentUnits==='SI');return;}
       if (!weatherData) {
         console.log('No weather data available for condensate analysis');
         return;
