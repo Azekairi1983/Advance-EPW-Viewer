@@ -269,7 +269,8 @@
     const complete=total.n===N;
     // Candidate conditions are exclusive for full versus partial waterside cooling.
     const wb=r=>finite(r.wb),t=r=>finite(r.t),air=r=>[r.t,r.dp,r.wind].every(finite),approach=p.towerApproachC+p.hxApproachC;
-    const towerFull=metric(wb,r=>r.wb+approach<=p.chwsC),towerPartial=metric(wb,r=>r.wb+approach>p.chwsC&&r.wb+approach<p.chwrC),towerNone=metric(wb,r=>r.wb+approach>=p.chwrC);
+    const liquidTower=r=>wb(r)&&t(r)&&r.t>=0&&r.wb>=0;
+    const towerFull=metric(liquidTower,r=>r.wb+approach<=p.chwsC),towerPartial=metric(liquidTower,r=>r.wb+approach>p.chwsC&&r.wb+approach<p.chwrC),towerNone=metric(liquidTower,r=>r.wb+approach>=p.chwrC);
     const evap=metric(r=>t(r)&&wb(r),r=>r.t>p.indoorCoolC&&r.t-p.evapEfficiency*(r.t-r.wb)<=p.indoorCoolC);
     const ventilation=samples.some(r=>r.windQuarantined)?{n:0,hours:null}:metric(air,r=>r.t>=p.ventMinC&&r.t<=p.ventMaxC&&r.dp<=p.ventMaxDewC&&r.wind>=p.ventMinWind&&r.wind<=p.ventMaxWind);
     const humid=metric(r=>[r.w,r.p].every(finite),r=>r.w>humidityRatio(p.indoorCoolC,p.indoorRH,r.p));
