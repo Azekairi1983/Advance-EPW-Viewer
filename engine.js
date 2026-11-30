@@ -33,8 +33,27 @@
       for(const [key,[column,min,max]] of Object.entries(supplementaryFields)){const value=row[column].trim()===''?NaN:Number(row[column]);record[key]=Number.isFinite(value)&&value>=min&&value<=max?value:null;}
       data.push(record);
     }
+    const quality={windMonths:[],windAudit:[],snowSuspect:false,flags:[],constantFields:[],screening:{windMinimumCoverage:.95,windZeroShare:.995,snowPositiveHours:720,snowToFreezeRatio:10}};
+    const flag=(key,reason)=>{quality.flags.push({key,reason});};
+    const quarantine=(r,key)=>{if(r[key]!==null){missing[key]=(missing[key]||0)+1;r[key]=null;}};
+    for(const r of data){if(Number.isFinite(r.dewPointTemp)&&Number.isFinite(r.dryBulbTemp)&&r.dewPointTemp>r.dryBulbTemp+.5){quarantine(r,'dewPointTemp');quarantine(r,'relativeHumidity');flag('dewPointTemp','Dew point above dry bulb by >0.5°C; paired moisture excluded.');}}
+    for(const key of [...Object.keys(fields),...Object.keys(supplementaryFields)]){const v=data.map(r=>r[key]).filter(Number.isFinite);if(v.length&&v.every(x=>x===v[0]))quality.constantFields.push({key,value:v[0],n:v.length});}
+    for(const [key,code] of [['visibility',777.7],['daysSinceSnow',88]]){const c=quality.constantFields.find(v=>v.key===key&&v.value===code&&v.n===data.length);if(c){flag(key,'Suspected constant placeholder '+code);for(const r of data)quarantine(r,key);}}
+    quality.flags=quality.flags.filter((v,i,a)=>a.findIndex(x=>x.key===v.key&&x.reason===v.reason)===i);
+    for(let m=1;m<=12;m++){
+      const group=data.filter(r=>r.month===m),valid=group.filter(r=>Number.isFinite(r.windSpeed)),zero=valid.filter(r=>r.windSpeed===0).length;
+      const raw=rows.filter(r=>+r[1]===m).map(r=>r[21].trim()),blank=raw.filter(v=>v==='').length,sentinel=raw.filter(v=>v!==''&&Number(v)===999).length,invalid=group.length-valid.length-blank-sentinel;
+      const withheld=valid.length>=quality.screening.windMinimumCoverage*group.length&&zero/valid.length>=quality.screening.windZeroShare;
+      const audit={month:m,hours:group.length,valid:valid.length,zero,nonzero:valid.length-zero,blank,sentinel,invalid,withheld};quality.windAudit.push(audit);
+      if(withheld){
+        quality.windMonths.push(audit);
+        for(const r of group){r.windQuarantined=true;for(const k of ['windSpeed','windDirection']){if(r[k]!==null)missing[k]=(missing[k]||0)+1;r[k]=null;}}
+      }
+    }
+    const snow=data.filter(r=>Number.isFinite(r.snowDepth)),positive=snow.filter(r=>r.snowDepth>0).length,freezing=data.filter(r=>Number.isFinite(r.dryBulbTemp)&&r.dryBulbTemp<0).length,completeT=data.every(r=>Number.isFinite(r.dryBulbTemp));
+    if(completeT&&positive>=quality.screening.snowPositiveHours&&positive>quality.screening.snowToFreezeRatio*Math.max(1,freezing)){quality.snowSuspect=true;quality.snowRaw={positive,freezing,valid:snow.length};for(const r of data)quarantine(r,'snowDepth');}
     const coordinate=i=>header[i].trim()&&Number.isFinite(Number(header[i]))?Number(header[i]):null;
-    return { location: { city: header[1], state: header[2], country: header[3], latitude:coordinate(6),longitude:coordinate(7),timezone:coordinate(8), elevation:coordinate(9), source:header[4], station:header[5] }, data, missing };
+    return { location: { city: header[1], state: header[2], country: header[3], latitude:coordinate(6),longitude:coordinate(7),timezone:coordinate(8), elevation:coordinate(9), source:header[4], station:header[5] }, data, missing,quality, designHeader:lines[1]||'', comments:lines.slice(5,7) };
   }
   const sum = values => values.reduce((a,b) => a+b,0);
   const values = (rows,key) => rows.map(r=>r[key]).filter(Number.isFinite);
@@ -58,6 +77,7 @@
     const slope=xy/xx,intercept=my-slope*mx,r=Math.max(-1,Math.min(1,xy/Math.sqrt(xx*yy)));return {n,r,slope,intercept,rSquared:r*r,rmse:Math.sqrt(mean(valid.map(([x,y])=>(y-(slope*x+intercept))**2)))};
   }
   function weatherStatistics(rows){
+    if(rows.some(r=>r.windQuarantined))rows=rows.map(r=>({...r,windSpeed:null,windDirection:null}));
     const keys=['dryBulbTemp','dewPointTemp','relativeHumidity','globalHorizontalRadiation','windSpeed'];const distributions={};const anomaly={};
     for(const key of keys){const sorted=values(rows,key).sort((a,b)=>a-b);const avg=mean(sorted),std=sorted.length?Math.sqrt(mean(sorted.map(v=>(v-avg)**2))):null;const groups=new Map();for(const row of rows){const group=`${row.month}/${row.hour}`;if(!groups.has(group))groups.set(group,[]);if(Number.isFinite(row[key]))groups.get(group).push(row[key]);}const averages=new Map([...groups].map(([k,v])=>[k,mean(v)]));anomaly[key]=rows.map(row=>Number.isFinite(row[key])?row[key]-averages.get(`${row.month}/${row.hour}`):null);const q=p=>quantile(sorted,p);distributions[key]={n:sorted.length,mean:avg,std,p01:q(.01),p25:q(.25),median:q(.5),p75:q(.75),p99:q(.99),iqr:sorted.length?q(.75)-q(.25):null,lag1:pairedStatistics(rows.slice(1).map((r,i)=>[rows[i][key],r[key]])).r};}
     const relationships=[];for(let i=0;i<keys.length;i++)for(let j=i+1;j<keys.length;j++){const x=keys[i],y=keys[j],raw=pairedStatistics(rows.map(r=>[r[x],r[y]])),adjusted=pairedStatistics(rows.map((_,k)=>[anomaly[x][k],anomaly[y][k]]));relationships.push({x,y,...raw,adjustedR:adjusted.r,adjustedN:adjusted.n});}
@@ -66,6 +86,7 @@
   function windFrequency(rows) {
     const bounds=[.5,2,4,6,8,12], counts=Array.from({length:bounds.length},()=>Array(16).fill(0));
     let calm=0,missing=0;
+    if(rows.some(r=>r.windQuarantined))return {bounds,counts,percentages:counts.map(row=>row.map(()=>null)),valid:0,missing:rows.length,calm:0,calmPercent:null,withheld:true};
     for(const row of rows) {
       const {windSpeed:s,windDirection:d}=row;
       if(!Number.isFinite(s)){missing++;continue;}
@@ -75,7 +96,7 @@
       counts[b][Math.round(d/22.5)%16]++;
     }
     const valid=rows.length-missing;
-    const percentages=counts.map(bin=>bin.map(n=>valid?100*n/valid:0));
+    const percentages=counts.map(bin=>bin.map(n=>valid?100*n/valid:null));
     return {bounds,counts,percentages,valid,missing,calm,calmPercent:valid?100*calm/valid:null};
   }
   function climateIntelligence(rows){
@@ -100,7 +121,7 @@
   function coincidentConditions(rows){
     const complete=values(rows,'dryBulbTemp').length===rows.length;if(!complete)return null;
     const sorted=values(rows,'dryBulbTemp').sort((a,b)=>a-b);
-    return [['Heating 99.6%',.004,false],['Heating 99%',.01,false],['Cooling 2%',.98,true],['Cooling 1%',.99,true],['Cooling 0.4%',.996,true]].map(([label,p,upper])=>{const threshold=quantile(sorted,p),selected=rows.filter(r=>upper?r.dryBulbTemp>=threshold:r.dryBulbTemp<=threshold);const metric=key=>{const v=values(selected,key);return {value:mean(v),n:v.length};};const ratios=selected.map(r=>humidityRatio(r.dryBulbTemp,r.relativeHumidity,r.atmosphericPressure)).filter(Number.isFinite);return {label,threshold,samples:selected.length,meanDryBulb:metric('dryBulbTemp'),meanDewPoint:metric('dewPointTemp'),meanRH:metric('relativeHumidity'),meanWind:metric('windSpeed'),meanGHI:metric('globalHorizontalRadiation'),meanHumidityRatio:{value:mean(ratios),n:ratios.length},meanWetBulb:sampleMetric(selected.map(wetBulb)),windCohort:windFrequency(selected)};});
+    return [['Heating 99.6%',.004,false],['Heating 99%',.01,false],['Cooling 2%',.98,true],['Cooling 1%',.99,true],['Cooling 0.4%',.996,true]].map(([label,p,upper])=>{const threshold=quantile(sorted,p),selected=rows.filter(r=>upper?r.dryBulbTemp>=threshold:r.dryBulbTemp<=threshold);const metric=key=>{const v=key==='windSpeed'&&selected.some(r=>r.windQuarantined)?[]:values(selected,key);return {value:mean(v),n:v.length};};const ratios=selected.map(r=>humidityRatio(r.dryBulbTemp,r.relativeHumidity,r.atmosphericPressure)).filter(Number.isFinite);return {label,threshold,samples:selected.length,meanDryBulb:metric('dryBulbTemp'),meanDewPoint:metric('dewPointTemp'),meanRH:metric('relativeHumidity'),meanWind:metric('windSpeed'),meanGHI:metric('globalHorizontalRadiation'),meanHumidityRatio:{value:mean(ratios),n:ratios.length},meanWetBulb:sampleMetric(selected.map(wetBulb)),windCohort:windFrequency(selected)};});
   }
   function sensitivity(dailyMeans,delta=0,base=18.3333333333){if(!Number.isFinite(delta)||!Number.isFinite(base)||dailyMeans.some(v=>!Number.isFinite(v)))return null;return {hdd:sum(dailyMeans.map(v=>Math.max(0,base-v-delta))),cdd:sum(dailyMeans.map(v=>Math.max(0,v+delta-base)))};}
   function envelopeScreening(temperatureDuration,u,heatingBase=18,coolingBase=24){if(![u,heatingBase,coolingBase].every(Number.isFinite)||u<0||heatingBase>coolingBase||temperatureDuration.some(v=>!Number.isFinite(v)))return null;return {heatingKWhM2:u*sum(temperatureDuration.map(t=>Math.max(0,heatingBase-t)))/1000,coolingKWhM2:u*sum(temperatureDuration.map(t=>Math.max(0,t-coolingBase)))/1000};}
@@ -156,7 +177,7 @@
     const rain = rows.every(r=>r.liquidPrecipitationDepth!==null && (r.liquidPrecipitationDepth===0 || r.liquidPrecipitationQuantity===1));
     return { hours: rows.length, temperatureSamples: t.length, completeDays: daily.length,
       meanTemperatureC: mean(t), minimumTemperatureC: t.length ? Math.min(...t) : null, maximumTemperatureC: t.length ? Math.max(...t) : null,
-      meanHumidityPercent: mean(values(rows,'relativeHumidity')), meanWindMS: mean(values(rows,'windSpeed')),
+      meanHumidityPercent: mean(values(rows,'relativeHumidity')), meanWindMS: rows.some(r=>r.windQuarantined)?null:mean(values(rows,'windSpeed')),
       solarKWhM2: solar===null ? null : solar/1000,
       hddC: daily.length===days.size ? sum(dailyMeans.map(t=>Math.max(0,base-t))) : null,
       cddC: daily.length===days.size ? sum(dailyMeans.map(t=>Math.max(0,t-base))) : null,
@@ -170,10 +191,10 @@
     const fields=Object.fromEntries(keys.map(key=>{const sorted=values(rows,key).sort((a,b)=>a-b);return [key,{n:sorted.length,mean:mean(sorted),p05:quantile(sorted,.05),median:quantile(sorted,.5),p95:quantile(sorted,.95),max:quantile(sorted,1)}];}));
     for(const [key,code] of [['visibility',777.7],['daysSinceSnow',88]]){const f=fields[key];if(f.n===rows.length&&Math.abs(f.mean-code)<1e-6&&f.p05===f.p95){f.suspectedPlaceholder=true;f.rawN=f.n;f.rawValue=code;f.n=0;for(const k of ['mean','p05','median','p95','max'])f[k]=null;}}
     const dew=rows.filter(r=>Number.isFinite(r.dryBulbTemp)&&Number.isFinite(r.dewPointTemp)&&r.dewPointTemp<=r.dryBulbTemp+.5);
-    const mild=rows.filter(r=>Number.isFinite(r.dryBulbTemp)&&Number.isFinite(r.relativeHumidity)&&Number.isFinite(r.windSpeed));
+    const mild=rows.some(r=>r.windQuarantined)?[]:rows.filter(r=>Number.isFinite(r.dryBulbTemp)&&Number.isFinite(r.relativeHumidity)&&Number.isFinite(r.windSpeed));
     const pairs=rows.filter(r=>Number.isFinite(r.dryBulbTemp)&&Number.isFinite(r.relativeHumidity)&&Number.isFinite(r.atmosphericPressure));
     const enthalpy=pairs.map(r=>{const w=humidityRatio(r.dryBulbTemp,r.relativeHumidity,r.atmosphericPressure);return w===null?null:1.006*r.dryBulbTemp+w/1000*(2501+1.86*r.dryBulbTemp);}).filter(Number.isFinite).sort((a,b)=>a-b);
-    return {fields,dewPointSpread:{n:dew.length,within2C:dew.filter(r=>r.dryBulbTemp-r.dewPointTemp<=2).length},ventilationScreen:{n:mild.length,hours:mild.filter(r=>r.dryBulbTemp>=18&&r.dryBulbTemp<=26&&r.relativeHumidity>=30&&r.relativeHumidity<=70&&r.windSpeed>=.5&&r.windSpeed<=6).length},enthalpy:{n:enthalpy.length,p05:quantile(enthalpy,.05),median:quantile(enthalpy,.5),p95:quantile(enthalpy,.95)}};
+    return {fields,dewPointSpread:{n:dew.length,within2C:dew.filter(r=>r.dryBulbTemp-r.dewPointTemp<=2).length},ventilationScreen:{n:mild.length,hours:mild.length?mild.filter(r=>r.dryBulbTemp>=18&&r.dryBulbTemp<=26&&r.relativeHumidity>=30&&r.relativeHumidity<=70&&r.windSpeed>=.5&&r.windSpeed<=6).length:null},enthalpy:{n:enthalpy.length,p05:quantile(enthalpy,.05),median:quantile(enthalpy,.5),p95:quantile(enthalpy,.95)}};
   }
   const finite=Number.isFinite;
   function sampleMetric(v){const a=v.filter(finite);return {value:mean(a),n:a.length};}
@@ -206,11 +227,11 @@
     const daily=Array.from({length:rows.length/24},(_,i)=>rows.slice(i*24,i*24+24).map(r=>r.dryBulbTemp)).filter(d=>d.every(finite)),swing=daily.map(d=>Math.max(...d)-Math.min(...d));
     const h18=sensitivity(dailyMeans,0,18)?.hdd??null,hAshrae=sensitivity(dailyMeans,0)?.hdd??null,c10=sensitivity(dailyMeans,0,10)?.cdd??null,shift=sensitivity(dailyMeans,2),shift18=sensitivity(dailyMeans,2,18);
     const coldThreshold=complete?quantile([...t].sort((a,b)=>a-b),.01):null,cold=finite(coldThreshold)?rows.filter(r=>r.dryBulbTemp<=coldThreshold):[],wind=windFrequency(cold);
-    const samples=rows.map(r=>{const w=humidityRatio(r.dryBulbTemp,r.relativeHumidity,r.atmosphericPressure);return {t:r.dryBulbTemp,h:finite(w)?1.006*r.dryBulbTemp+w/1000*(2501+1.86*r.dryBulbTemp):null,hour:r.hour,month:r.month,day:r.day,w,p:r.atmosphericPressure,dp:r.dewPointTemp,wb:wetBulb(r),wind:r.windSpeed,dir:r.windDirection,ghi:r.globalHorizontalRadiation};});
+    const samples=rows.map(r=>{const w=humidityRatio(r.dryBulbTemp,r.relativeHumidity,r.atmosphericPressure);return {t:r.dryBulbTemp,h:finite(w)?1.006*r.dryBulbTemp+w/1000*(2501+1.86*r.dryBulbTemp):null,hour:r.hour,month:r.month,day:r.day,w,p:r.atmosphericPressure,dp:r.dewPointTemp,wb:wetBulb(r),wind:r.windSpeed,dir:r.windDirection,windQuarantined:!!r.windQuarantined,snow:r.snowDepth,ghi:r.globalHorizontalRadiation};});
     const monthHour=Array.from({length:24},(_,hour)=>Array.from({length:12},(_,month)=>sampleMetric(values(rows.filter(r=>r.month===month+1&&r.hour===hour+1),'dryBulbTemp'))));
     const snow=Array.from({length:12},(_,i)=>{const a=values(rows.filter(r=>r.month===i+1),'snowDepth');return {n:a.length,mean:mean(a),max:a.length?Math.max(...a):null,snowHours:a.length?a.filter(v=>v>0).length:null};});
     const solar=completeSum(rows,'globalHorizontalRadiation');
-    return {n,complete,thresholds:[0,-15,-25,-30].map(c=>({c,hours:n?t.filter(v=>v<c).length:null,n})),longestColdRun:n?longest:null,freezeThawDays:daily.length?daily.filter(d=>Math.min(...d)<0&&Math.max(...d)>=0).length:null,completeDays:daily.length,crossings,adjacent,meanDailySwing:mean(swing),h18,hAshrae,c10,zones:zones(h18,c10,hAshrae),shift,shiftZones:zones(shift18?.hdd??null,sensitivity(dailyMeans,2,10)?.cdd??null,shift?.hdd??null),coldThreshold,coldWind:{n:cold.length,speed:sampleMetric(values(cold,'windSpeed')),frequency:wind,chill:sampleMetric(cold.map(r=>windChill(r.dryBulbTemp,r.windSpeed)))},snow,monthHour,samples,solarResource:solar===null?null:solar/1000,solarRegression:pairedStatistics(rows.map(r=>[r.globalHorizontalRadiation,r.dryBulbTemp]))};
+    return {n,complete,thresholds:[0,-15,-25,-30].map(c=>({c,hours:n?t.filter(v=>v<c).length:null,n})),longestColdRun:n?longest:null,freezeThawDays:daily.length?daily.filter(d=>Math.min(...d)<0&&Math.max(...d)>=0).length:null,completeDays:daily.length,crossings,adjacent,meanDailySwing:mean(swing),h18,hAshrae,c10,zones:zones(h18,c10,hAshrae),shift,shiftZones:zones(shift18?.hdd??null,sensitivity(dailyMeans,2,10)?.cdd??null,shift?.hdd??null),coldThreshold,coldWind:{n:cold.length,speed:sampleMetric(cold.some(r=>r.windQuarantined)?[]:values(cold,'windSpeed')),frequency:wind,chill:sampleMetric(cold.some(r=>r.windQuarantined)?[]:cold.map(r=>windChill(r.dryBulbTemp,r.windSpeed)))},snow,monthHour,samples,solarResource:solar===null?null:solar/1000,solarRegression:pairedStatistics(rows.map(r=>[r.globalHorizontalRadiation,r.dryBulbTemp]))};
   }
   // Normalized outdoor-air analysis: fixed 1 kg/s dry-air flow, no building load assumed.
   function operationsStudy(samples,limits={}){
@@ -227,7 +248,7 @@
     const wb=r=>finite(r.wb),t=r=>finite(r.t),air=r=>[r.t,r.dp,r.wind].every(finite),approach=p.towerApproachC+p.hxApproachC;
     const towerFull=metric(wb,r=>r.wb+approach<=p.chwsC),towerPartial=metric(wb,r=>r.wb+approach>p.chwsC&&r.wb+approach<p.chwrC),towerNone=metric(wb,r=>r.wb+approach>=p.chwrC);
     const evap=metric(r=>t(r)&&wb(r),r=>r.t>p.indoorCoolC&&r.t-p.evapEfficiency*(r.t-r.wb)<=p.indoorCoolC);
-    const ventilation=metric(air,r=>r.t>=p.ventMinC&&r.t<=p.ventMaxC&&r.dp<=p.ventMaxDewC&&r.wind>=p.ventMinWind&&r.wind<=p.ventMaxWind);
+    const ventilation=samples.some(r=>r.windQuarantined)?{n:0,hours:null}:metric(air,r=>r.t>=p.ventMinC&&r.t<=p.ventMaxC&&r.dp<=p.ventMaxDewC&&r.wind>=p.ventMinWind&&r.wind<=p.ventMaxWind);
     const humid=metric(r=>[r.w,r.p].every(finite),r=>r.w>humidityRatio(p.indoorCoolC,p.indoorRH,r.p));
     const dry=metric(r=>[r.w,r.p].every(finite),r=>r.w<humidityRatio(p.indoorHeatC,p.indoorRH,r.p));
     const run=(valid,test)=>{let max=0,len=0,events=0,n=0;for(const r of samples){if(valid(r)){n++;if(test(r)){if(!len)events++;len++;max=Math.max(max,len);}else len=0;}else len=0;}return {n,events:n?events:null,max:n?max:null};};
@@ -258,7 +279,7 @@
     const occupied=rows.filter(r=>r.hour>=9&&r.hour<=18),lux=occupied.filter(r=>finite(r.globalIlluminance)),snow=rows.filter(r=>finite(r.snowDepth));
     const nightDays=daily.filter(d=>d.every(r=>finite(r.dryBulbTemp)));
     const nightCandidates=nightDays.filter(d=>Math.max(...d.map(r=>r.dryBulbTemp))>26&&d.some(r=>(r.hour<=6||r.hour>=22)&&r.dryBulbTemp>=12&&r.dryBulbTemp<=20)).length;
-    const rainPairs=rainValid?rows.filter(r=>r.liquidPrecipitationDepth>0&&finite(r.windSpeed)&&finite(r.windDirection)):[];
+    const rainPairs=rainValid&&!rows.some(r=>r.windQuarantined)?rows.filter(r=>r.liquidPrecipitationDepth>0&&finite(r.windSpeed)&&finite(r.windDirection)):[];
     const dir=Array(16).fill(0);for(const r of rainPairs)dir[Math.round(r.windDirection/22.5)%16]+=r.liquidPrecipitationDepth*r.windSpeed;
     
     const designSamples=rows.map(r=>({t:r.dryBulbTemp,dp:r.dewPointTemp,p:r.atmosphericPressure,w:humidityRatio(r.dryBulbTemp,r.relativeHumidity,r.atmosphericPressure),month:r.month,hour:r.hour}));
@@ -277,13 +298,15 @@
     return {wall:surface(p.envelopeU),window:surface(p.windowU),n,condensate:moistN===a.length?condensate:null,moistN,roofYield:finite(data.rain)?data.rain*p.roofCollectionEfficiency:null};
   }
   function analyze(content) {
-    const {location,data,missing} = parse(content);
-    const warnings=[];
+    const {location,data,missing,quality,designHeader,comments} = parse(content);
+    const warnings=quality.flags.map(q=>q.key+': '+q.reason);
+    for(const q of quality.windMonths)warnings.push('Wind month '+q.month+': '+q.zero+' of '+q.valid+' raw valid speeds are exactly zero; '+q.nonzero+' nonzero. Suspected source anomaly (≥99.5% exact zero, ≥95% coverage); wind results for affected periods withheld pending station verification.');
+    if(quality.snowSuspect)warnings.push('Snow depth withheld: '+quality.snowRaw.positive+' positive-depth hours versus '+quality.snowRaw.freezing+' freezing-air hours. Screening anomaly, not proof of invalid snow; verify station snow observations.');
     const dewAboveDry=data.filter(r=>r.dewPointTemp!==null&&r.dryBulbTemp!==null&&r.dewPointTemp>r.dryBulbTemp+.5).length;
     if(dewAboveDry)warnings.push(`${dewAboveDry} hours have dew point more than 0.5°C above dry bulb; inspect source observations.`);
     if(data.every(r=>r.liquidPrecipitationDepth===0))warnings.push('All precipitation depths are recorded as zero; this may indicate unavailable precipitation observations, not a dry climate.');
-    const intelligence=climateIntelligence(data),supplemental=supplementalStudy(data);for(const [k,v] of Object.entries(supplemental.fields))if(v.suspectedPlaceholder)warnings.push(k+': constant '+v.rawValue+' in '+v.rawN+' records; suspected placeholder. Verify provider source data.');
-    return { version: '1.6.0', location, missing, warnings, annual: summarize(data), monthly: Array.from({length:12},(_,i)=>({month:i+1,...summarize(data.filter(r=>r.month===i+1))})), charts:chartData(data), intelligence, solarGeometry:solarGeometry(data,location),statistics:weatherStatistics(data),coincident:coincidentConditions(data), supplemental, persistence:persistenceStudy(data), predesign:predesignStudy(data,location), solarOptions:solarOptions(data,location), exposure:exposureStudy(data,intelligence.dailyMeans) };
+    const intelligence=climateIntelligence(data),supplemental=supplementalStudy(data);for(const flag of quality.flags){const c=quality.constantFields.find(x=>x.key===flag.key);if(c&&supplemental.fields[c.key]&&/placeholder/i.test(flag.reason||flag.message||JSON.stringify(flag))){Object.assign(supplemental.fields[c.key],{suspectedPlaceholder:true,rawValue:c.value,rawN:c.n});}}for(const [k,v] of Object.entries(supplemental.fields))if(v.suspectedPlaceholder)warnings.push(k+': constant '+v.rawValue+' in '+v.rawN+' records; suspected placeholder. Verify provider source data.');
+    return { version: '1.7.0', location, missing, quality, designHeader, comments, warnings, annual: summarize(data), monthly: Array.from({length:12},(_,i)=>({month:i+1,...summarize(data.filter(r=>r.month===i+1))})), charts:chartData(data), intelligence, solarGeometry:solarGeometry(data,location),statistics:weatherStatistics(data),coincident:coincidentConditions(data), supplemental, persistence:persistenceStudy(data), predesign:predesignStudy(data,location), solarOptions:solarOptions(data,location), exposure:exposureStudy(data,intelligence.dailyMeans) };
   }
   function humidityRatio(tempC, rh, pressurePa) {
     if (![tempC,rh,pressurePa].every(Number.isFinite) || pressurePa<=0 || rh<0 || rh>100) return null;
