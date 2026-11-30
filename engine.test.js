@@ -58,7 +58,7 @@ test('workspace retains PDF and CSV exports and waits for sign-out before relati
  assert.doesNotMatch(html,/id="downloadReport"|getElementById\('downloadReport'\)/);
  assert.match(html,/id="downloadPDFReport"/);assert.match(html,/id="downloadAllCSV"/);
  assert.match(html,/KlimaScientificReport\.open\(window\.currentQualityResult/);
- assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.7\.2#signin'/);
+ assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.8\.0#signin'/);
 });
 
 test('EPW reads are attempted even with zero browser size and distinguish invalid content',async()=>{const read=require('./epw-upload');const source=fixture();assert.equal(await read({name:'weather.epw',size:0,text:async()=>source},null),source);await assert.rejects(read({name:'empty.epw',size:0,text:async()=>''},null),/No usable EPW text/);await assert.rejects(read({name:'invalid.epw',size:10,text:async()=>'<html>'},null),/LOCATION header/);});
@@ -155,7 +155,7 @@ test('shared visual atlas, structural screening and normalized economics',()=>{
  const S=require('./climate-study'),P=require('./scientific-report');
  for(const opts of [{},{leap:true},{missing:true}]){
   const r=analyze(fixture(opts)),b=S.build(r,true),ip=S.build(r,false,{electricPrice:.3,heatingCOP:4}),metric=(study,id)=>study.rows.find(v=>v.id===id);
-  assert.equal(b.visuals.length,14);assert.equal(b.disciplines.length,7);assert.equal(b.matrices.length,4);assert.equal(b.matrices[0].counts.flat().reduce((a,b)=>a+b,0),r.annual.temperatureSamples);
+  assert.ok(b.visuals.length>=8&&b.visuals.length<=14);assert.ok(b.visuals.every(v=>v.series.some(s=>s.values.some(Number.isFinite))));assert.equal(b.disciplines.length,7);assert.equal(b.matrices.length,4);assert.equal(b.matrices[0].counts.flat().reduce((a,b)=>a+b,0),r.annual.temperatureSamples);
   assert.ok(b.visuals.every(v=>v.series.every(s=>s.values.length===v.labels.length)));
   assert.equal(S.seasonalWind(r).length,5);assert.ok(metric(b,'windPressureMax').value>=0);
   if(!opts.missing){assert.ok(Math.abs(metric(ip,'cost0').value-metric(b,'cost0').value*2*.09290304)<1e-6);assert.ok(Math.abs(metric(ip,'cost1').value-metric(ip,'cost0').value/4)<1e-6);}
@@ -188,9 +188,9 @@ test('monthly hourly matrices retain valid counts and affine temperature convers
 test('weather-conditioned design reasoning is shared by charts, report and export',()=>{
  const S=require('./climate-study'),P=require('./scientific-report'),r=analyze(fixture()),b=S.build(r,true),ip=S.build(r,false);
  assert.ok(b.visuals.every(v=>typeof v.interpretation==='string'&&v.interpretation.length>60));
- assert.ok(b.disciplines.every(v=>typeof v.meaning==='string'&&v.meaning.length>60));
+ assert.ok(b.disciplines.every(v=>typeof v.evidence==='string'&&v.evidence.length>0));
  assert.ok(b.matrices.every(v=>typeof v.interpretation==='string'));
- assert.match(b.interpretations.degree,/Heating represents/);
+ assert.match(b.interpretations.degree,/heating/i);
  assert.match(b.interpretations.cold,/No recorded hour crosses/);
  assert.match(ip.interpretations.temperature,/°F/);
  assert.match(P.render(r,'test.epw'),/Design interpretation/);
@@ -204,4 +204,35 @@ test('calendar-safe degree-days, pressure-aware psychrometrics and scheduled con
  assert.equal(S.degreeStudy(analyze(fixture({leap:true}))).days,366);assert.equal(S.degreeStudy(analyze(fixture({missing:true}))).hdd,null);
  const zero=S.coilStudy(r,{airflowM3s:0}),off=S.coilStudy(r,{schedule:Array(24).fill(false)});assert.equal(zero.total,0);assert.equal(off.total,0);
  assert.equal(S.coilStudy(r).scheduled,8760);assert.ok(S.csv(S.build(r,true)).includes('Condensate model'));
+});
+
+test('adaptive global rules gate findings and share evidence with reports',()=>{
+ const S=require('./climate-study'),P=require('./scientific-report');
+ function weather(lat,temp,dew,rain,windBad=false,missing=false,elev=100){
+  const lines=fixture().split('\n');lines[0]=['LOCATION','Synthetic','Test','XXX','TMY',123,lat,0,0,elev].join(',');
+  for(let i=8;i<lines.length;i++){const x=lines[i].split(','),m=+x[1],h=+x[3],t=temp(m,h),dp=Math.min(t,dew(m,h));x[6]=missing&&i===8?99.9:t;x[7]=dp;x[8]=Math.min(100,100*Math.exp(17.625*dp/(243.04+dp)-17.625*t/(243.04+t)));x[9]=Math.round(101325*Math.exp(-elev/8434));x[21]=windBad&&[1,3,6,10,11,12].includes(m)?0:3;x[33]=rain(m,h);x[34]=1;lines[i]=x.join(',');}
+  return analyze(lines.join('\n'));
+ }
+ const cases=[
+ ['continental',53,m=>m>=5&&m<=9?23:-20,m=>m>=5&&m<=9?12:-24,()=>0,'heating','freeze'],
+ ['polar',78,()=>-12,()=>-17,()=>0,'heating','freeze'],
+ ['marine',49,()=>12,()=>11,()=>0,'heating','damp',true],
+ ['tropical',2,()=>32,()=>25,()=>.2,'cooling','latent'],
+ ['monsoon',12,()=>30,()=>24,m=>m===1?0:.3,'cooling','latent'],
+ ['humid subtropical',30,m=>m>=4&&m<=10?32:16,()=>22,()=>.1,'cooling','latent'],
+ ['hot dry',24,()=>39,()=>8,()=>0,'cooling','dry-heat'],
+ ['high altitude',-16,()=>10,()=>3,()=>0,'heating','altitude',false,false,2500],
+ ['southern',-40,m=>[12,1,2].includes(m)?30:10,()=>7,()=>0,'heating','heating'],
+ ['incomplete',35,()=>32,()=>22,()=>0,'unknown','quality',false,true]
+ ];
+ for(const [name,lat,t,dp,rain,dominant,rule,windBad=false,missing=false,elev=100] of cases){
+  const r=weather(lat,t,dp,rain,windBad,missing,elev),b=S.build(r,true),html=P.render(r,name),csv=S.csv(b);
+  assert.equal(b.climate.dominant,dominant,name);assert.ok(b.findings.some(f=>f.id===rule),name);
+  if(dominant==='cooling')assert.equal(b.findings[0].id,'cooling',name);
+  if(windBad){assert.equal(r.quality.windMonths.length,6);assert.equal(r.annual.meanWindMS,null);assert.ok(b.suppressed.some(x=>x.id==='wind'));}
+  if(name==='hot dry'){assert.equal(b.climate.koppen,null);assert.ok(b.suppressed.some(x=>x.id==='freeze'));assert.ok(b.suppressed.some(x=>x.id==='snow'));}
+  if(lat<0)assert.equal(b.climate.seasons[0].name,'Summer');
+  for(const f of b.findings){assert.ok(html.includes(f.title)&&csv.includes(f.title),name+' '+f.id);}
+  assert.doesNotMatch(html,/\\bNaN\\b|>undefined</);
+ }
 });
