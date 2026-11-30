@@ -11,6 +11,7 @@
   <!-- Firebase SDK -->
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
   
   <!-- Chart libraries are loaded on demand, not before authentication. -->
   
@@ -1855,6 +1856,7 @@
           <span id="userWelcome"></span>
           <button type="button" id="signOutButton" onclick="handleLogout()" class="logout-btn">Sign out / Log out</button>
         </div>
+        <details id="newsletter-preferences" hidden style="margin:10px 0;font-size:.9rem"><summary>Newsletter preferences</summary><p>Optional product updates and engineering newsletters from KlimaKoIQ. You can unsubscribe here or in any newsletter. Your email will be used with Pingram to deliver the updates you request.</p><p role="status" aria-live="polite">Loading preferences…</p><button type="button" data-subscribe disabled>Subscribe</button> <button type="button" data-unsubscribe disabled>Unsubscribe</button> <button type="button" data-verify hidden>Verify my email</button></details>
         <h3 id="weatherFileInfo">Weather File: Not Loaded</h3>
       </div>
       <div class="unit-toggle-container">
@@ -6032,7 +6034,8 @@
               <button onclick="window.print()" style="background: #2c5aa0; color: white; border: none; padding: 10px 20px; font-size: 16px; cursor: pointer; border-radius: 4px;">Print to PDF</button>
               <button onclick="window.close()" style="background: #666; color: white; border: none; padding: 10px 20px; font-size: 16px; cursor: pointer; border-radius: 4px; margin-left: 10px;">Close</button>
             </div>
-          </body>
+            <script src="newsletter-preferences.js?v=1"></script>
+</body>
           </html>
         `);
         
