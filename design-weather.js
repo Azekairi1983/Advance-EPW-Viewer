@@ -11,9 +11,12 @@ add('annualMin','Mean annual extreme minimum dry bulb','temperature','extremes',
 for(const [j,y] of [5,10,20,50].entries()){add('returnMin'+y,y+'-year minimum dry bulb','temperature','extremes',7+j*2);add('returnMax'+y,y+'-year maximum dry bulb','temperature','extremes',8+j*2);}
 function parseHeader(header,location){
  const x=String(header||'').split(',').map(v=>v.trim()),source=x[2]||'',year=Number(source.match(/\b(19|20)\d{2}\b/)?.[0]),h=x.findIndex(v=>v.toLowerCase()==='heating'),c=x.findIndex(v=>v.toLowerCase()==='cooling'),e=x.findIndex(v=>v.toLowerCase()==='extremes');
- const available=x[0]?.toUpperCase()==='DESIGN CONDITIONS'&&x[1]==='1'&&/ASHRAE/i.test(source)&&year===2025&&h>=3&&c-h===17&&e-c===33&&x.length-e===28;
+ const recognized=x[0]?.toUpperCase()==='DESIGN CONDITIONS'&&x[1]==='1'&&/ASHRAE/i.test(source)&&h>=3;
+ const modern=recognized&&year===2025&&c-h===17&&e-c===33&&x.length-e===28;
+ const legacy=recognized&&year===2009&&c-h===16&&e-c===33&&x.length-e===17;
+ const available=modern||legacy;
  const sections=available?{heating:x.slice(h+1,c),cooling:x.slice(c+1,e),extremes:x.slice(e+1)}:{};
- return {source:source||'Not available',year:F(year)?year:null,period:null,station:{name:location.city,id:location.station,latitude:location.latitude,longitude:location.longitude,elevation:location.elevation},type:'EPW embedded design header',values:Object.fromEntries(defs.map(d=>[d.id,available?num(sections[d.section][d.index]):null])),available,reason:available?'Embedded 2025 source as supplied; exact study period is not stated. Verify licensing and adopted design source.':'Unsupported or missing header layout; no positional guessing.'};
+ return {source:source||'Not available',year:F(year)?year:null,period:null,station:{name:location.city,id:location.station,latitude:location.latitude,longitude:location.longitude,elevation:location.elevation},type:'EPW embedded design header',values:Object.fromEntries(defs.map(d=>{const index=legacy&&d.section==='extremes'?(d.id.startsWith('wind')?d.index:d.index+1):d.index;return [d.id,available?num(sections[d.section][index]):null];})),available,reason:available?'Embedded '+year+' ASHRAE source as supplied; exact study period is not stated. Verify licensing and adopted design source.':'Unsupported or missing header layout; no positional guessing.'};
 }
 function match(a,b,limits={}){
  const id=x=>String(x??'').trim(),same=!!id(a.station)&&id(a.station)===id(b.id),mismatch=!!id(a.station)&&!!id(b.id)&&!same,rad=x=>x*Math.PI/180;
@@ -61,6 +64,9 @@ const latestZoneEdition='169-2025',addendumEdition='169-2021 + Addendum a (2025)
 const zoneReferences={
  '711180':['Wainwright CFB',52.831,-111.096,'7','A-5'],
  '712010':['Vancouver Harbour',49.295,-123.122,'4C','A-5'],
+ '014890':['Bjørnholt',60.05,10.683,'6A','A-6'],
+ '722580':['Dallas Love Field, Dallas County',32.838,-96.836,'2A','A-3'],
+ '722583':['Dallas Love Field TMY3 legacy identifier (Dallas County)',32.850,-96.850,'2A','A-3'],
  '945780':['Brisbane AP',-27.392,153.129,'2A','A-6'],
  '984290':['Manila Ninoy Aquino Intl',14.509,121.02,'0A','A-6'],
  '404370':['Riyadh King Khaled Intl',24.958,46.699,'1B','A-6']
@@ -91,7 +97,7 @@ function parseZoneText(text,location,licensed=false){
 }
 function referenceZone(location,options={}){
  const supplied=options.zoneReference,id=String(location.station||'').trim(),v=zoneReferences[id];let record=null;
- if(v){const [name,latitude,longitude,zone,table]=v,edition=id==='404370'?'169-2021':addendumEdition;record={id,name,latitude,longitude,zone,edition,source:'ANSI/ASHRAE Standard '+edition+', Table '+table+(id==='404370'?'':' ('+addendumSource+')')};if(!zoneMatch(location,record))record=null;}
+ if(v){const [name,latitude,longitude,zone,table]=v,edition=id==='404370'?'169-2021':addendumEdition;record={id,name,latitude,longitude,zone,edition,source:'ANSI/ASHRAE Standard '+edition+', Table '+table+(id==='404370'?'':' ('+addendumSource+')')};if(id==='722583'){record.source+='; Dallas County classification; TMY3 identifier 722583 cross-reference to listed station 722580 (NOAA Love Field / NREL TMY3 station list)';record.scope='County classification; legacy TMY3 station identifier cross-reference';}if(!zoneMatch(location,record))record=null;}
  if(zoneMatch(location,supplied)&&zoneRank(supplied.edition)>=zoneRank(record?.edition))return supplied;
  return record;
 }
