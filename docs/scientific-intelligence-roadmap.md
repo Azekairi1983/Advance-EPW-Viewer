@@ -31,3 +31,52 @@ Use original implementations of scientific methods, not textbook text, illustrat
 - Voluntary JSON research export only; no automatic shared learning or Firebase writes. Shared model training requires deployed and tested consent, access control, quotas, dataset licensing and independent validation.
 - Expanded conditional equipment options in dashboard, PDF and CSV. Actual load, equipment curves, geometry, tariffs and project input remain required for sizing and life-cycle optimization.
 - Remaining: complete chapter-by-chapter literature review; genuine multiyear climate projection integration, advanced SARIMA and probabilistic calibration, comprehensive all-field multivariate analysis, equipment performance curve import and optimization, cross-user learning infrastructure. No copyrighted source text included.
+
+## Reference ingestion register — 40 identified source items, November 30, 2026
+The following register identifies the 20 newly supplied documents and 20 earlier library matches. It is a review queue and traceability record, NOT evidence of complete textbook training. Duplicate upload copies are not separate books. The precise title/edition of filename-only entries must be confirmed. No book text, tables, figures or proprietary sequences are included in the public repository. Original algorithms use general engineering principles. Standards and design guides require adopted-edition and project applicability checks. Sources with only title or table-of-contents review remain pending.
+
+| Source | Application / review scope | Status |
+|---|---|---|
+| Hensen & Lamberts, Building Performance Simulation for Design and Operation (2011) | Ch. 3 weather provenance, typical vs design/actual year; load and indoor/environment simulation | Relevant weather excerpts reviewed; rest pending |
+| Vallero & Brasier, Sustainable Design (2008) | Multi-objective sustainability and environmental boundaries | Identified; detailed review pending |
+| Porteous & MacGregor, Solar Architecture in Cool Climates (2005) | Solar orientation, thermal mass, overheating | Targeted search/contents; further review pending |
+| de Brito & Gomes, Building Thermal Envelope (2020) | Glazing, envelope heat and moisture; article-specific attribution | Identified; detailed review pending |
+| ASHRAE Smart Grid Application Guide (2020) | Grid interaction, storage and demand response; actual tariffs and loads required | Identified; detailed review pending |
+| ASHRAE Guideline 36-2021 | §3.1.4, §3.1.6.3, §5.16.12, §5.18.4/11: reset, economizer and freeze safeguards | Relevant excerpts reviewed; conditional reset checks implemented, not a G36 compliant sequence generator |
+| Finkelstein, Avoiding 101 Serious HVAC System Design Mistakes (2009) | Equipment and control failure checks | Targeted search; detailed review pending |
+| Pita, Air Conditioning Principles and Systems, 4th ed. (2002) | Loads, equipment, psychrometrics | Identified; supplied text is short/incomplete relative to full book |
+| Honeywell Engineering Manual of Automatic Control (1997) | Control loops, sequences and sensor validation | Identified; detailed review pending |
+| Grimm & Rosaler, HVAC Systems and Components Handbook, 2nd ed. (1998) | Component application and performance | Identified; detailed review pending |
+| Khazaii, Advanced Decision Making for HVAC Engineers (2016) | Multi-criteria decisions and sensitivity | Targeted search; detailed review pending |
+| VA HVAC Design Manual (2017, revised 2023) | Healthcare-specific design criteria and redundancy, not universal mandates | Identified; detailed review pending |
+| Angel, HVAC Design Sourcebook (2012) | System application and plant design | Targeted search; detailed review pending |
+| NSW/AIRAH HVAC Optimisation Guide (2015) | Opportunity 8: CHW, HHW, condenser water reset, fan/pump interactions | Relevant excerpts reviewed; conditional cooling/heating reset and heat rejection implemented |
+| Hensley (ed.), Cooling Tower Fundamentals, 2nd ed. (2009) | I-E, I-H, V-K: range, approach, wet bulb, freeze protection, free cooling | Relevant heat rejection/approach excerpts reviewed; coincident DB/WB checks implemented |
+| BSEEP Active Design (2013) | Tropical active systems and efficiency | Identified; detailed review pending |
+| BSEEP Passive Design (2013) | Solar gain, shading, orientation and tropical enclosure | Targeted search; detailed review pending |
+| Medved et al., Sustainable Technologies for Nearly Zero Energy Buildings (2019) | Renewable and passive systems, energy balance | Identified; detailed review pending |
+| Nikolaou et al., Managing Indoor Environments and Energy in Buildings with Integrated Intelligent Systems (2015) | Intelligent controls, indoor conditions and energy | Identified; detailed review pending |
+| Beausoleil-Morrison, Fundamentals of Building Performance Simulation | Ch. 8: weather boundary conditions and typical/actual weather limitations | Relevant excerpts reviewed; constrain weather-only findings |
+| Principles of Heating, Ventilating, and Air Conditioning (ASHRAE, 2013) | Ch. 11–19; heat rejection, equipment family, psychrometric application | Relevant condenser excerpts and contents reviewed; rest pending |
+| Fundamentals of Building Operation, Maintenance and Management | Maintenance and operation | Library match; detailed review pending |
+| Exploring Physical Geography, 2nd ed. | Physical climatology | Library match; detailed review pending |
+| ASHRAE D-90450 Commercial Guide (filename) | Commercial building design | Library match; detailed review pending |
+| Climate Change (451212965 filename) | Climate projections, appropriate historical records | Library match; detailed review pending |
+| Energy-comsumtion-Ashare (420513431 filename) | Energy calculation assumptions | Library match; detailed review pending |
+| Impact of Climate Change on Water Resources | Water constraints, external data requirements | Library match; detailed review pending |
+| Pilkey & Pilkey, Global Climate Change: A Primer (2011) | Climate context and limits | Library match; detailed review pending |
+| Pruscha, Statistical Analysis of Climate Series (2013) | Serial dependence, chronology, benchmarks | Prior relevant excerpts reviewed; local tests implemented |
+| Woodward et al., Time Series for Data Science | Forecasting, model validation | Library match; detailed review pending |
+| Bayesian Statistical Methods (481953540 filename) | Prior/posterior and uncertainty calibration | Library match; detailed review pending |
+| Time Series Analysis Book (617233930 filename) | Forecasting, autocorrelation and seasonal models | Library match; detailed review pending |
+| Forecast Time Series notes (351232818 filename) | Benchmarking and forecast evaluation | Library match; detailed review pending |
+| Applied Stochastic Modelling, 2nd ed. | Event persistence and stochastic models | Library match; detailed review pending |
+| Fundamentals of Design and Control of Central Chilled-Water Plants (364932262 filename) | Plant integration, chilled-water and condenser reset | Targeted search; detailed review pending |
+| ASHRAE Fundamentals of Water Systems (397188772 filename) | Hydronics, pump and system curves | Library match; detailed review pending |
+| ASHRAE Design Guide for Natural Ventilation (2021) | Moisture interlocks, night purge, ambient conditions vs indoor surfaces | Relevant excerpts reviewed; radiant/moisture and night-purge conditions implemented |
+| Analysis and Design of Heating, Ventilating and Air Conditioning Systems (464503235 filename) | System selection, component design | Library match; detailed review pending |
+| principles (387343122 filename) | Title and applicability not yet confirmed | Library match; detailed review pending |
+| All of Statistics | Probability, statistical inference and model evaluation | Library match; detailed review pending |
+
+### Integrated equipment and controls release
+One ranked equipment-screen function is authoritative for dashboard/PDF/CSV. Combined cooling fraction = (sensible cooling + latent removal)/(sensible heating + sensible cooling + latent removal). Heating fraction is complementary. Thresholds are editable screening assumptions, not book-prescribed criteria. Reject recommendations requiring incomplete data. Cold-climate capacity requires material heating dominance and low-ambient hours; in cooling-led climates ordinary seasonal heating is secondary. Direct evaporative cooling requires complete paired psychrometrics and qualifying supply moisture/temperature. Indirect pre-cooling is distinguished from standalone supply. Heat rejection screening uses the median coincident dry/wet-bulb depression and separate warm-hour P95 DB/WB, not a fabricated design coincidence. Reset recommendations count qualified cooling/moisture hours using the pressure-aware indoor reference humidity ratio; outdoor weather alone cannot authorize a setpoint. Radiant cooling needs measured indoor dew point and actual surface temperature. Heating reset uses P95 temperature lift, not a prescribed supply-water schedule. Night purge requires qualified warm-day/night-hour evidence. These are conditional candidate strategies, not equipment sizing, manufacturer performance, certified savings or complete standards sequences. Standalone AI, local-learning storage, research contribution and extra-file upload controls were removed from the normal workspace per user feedback.
