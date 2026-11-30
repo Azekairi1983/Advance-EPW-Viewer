@@ -1855,10 +1855,11 @@
         </div>
         <div class="user-info">
           <span id="userWelcome"></span>
-          <label id="kq-ai-download-setting" style="font-size:.8rem"><input type="checkbox" id="kq-ai-download-consent"> Allow optional on-device AI downloads</label><button type="button" id="kq-delete-feedback">Delete submitted engineering feedback</button><small id="kq-feedback-status" role="status"></small><button type="button" id="signOutButton" onclick="handleLogout()" class="logout-btn">Sign out / Log out</button>
+          <button type="button" id="signOutButton" onclick="handleLogout()" class="logout-btn">Sign out / Log out</button>
         </div>
         <aside id="newsletter-invitation" hidden aria-label="Optional newsletter invitation" style="margin:12px 0;padding:14px;border:1px solid #aacdc8;border-left:4px solid #087e78;border-radius:8px;background:#f3f9f8;color:#183b3a;font-size:.9rem;line-height:1.5"><strong>KlimaKoIQ Engineering Brief</strong><p style="margin:5px 0 10px">Receive illustrated climate case studies, engineering insights and product releases. Optional, free, and you can unsubscribe anytime.</p><div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" data-review style="background:#087e78;color:#fff;border:0;border-radius:5px;padding:8px 12px">Review subscription</button><button type="button" data-dismiss style="border:1px solid #aacdc8;background:transparent;color:#183b3a;border-radius:5px;padding:8px 12px">Not now</button></div></aside>
         <details id="newsletter-preferences" hidden style="margin:10px 0;font-size:.9rem"><summary>Newsletter preferences</summary><p>Optional product updates and engineering newsletters from KlimaKoIQ. You can unsubscribe here or in any newsletter. Your email will be used with Pingram to deliver the updates you request.</p><p role="status" aria-live="polite">Loading preferences…</p><button type="button" data-subscribe disabled>Subscribe</button> <button type="button" data-unsubscribe disabled>Unsubscribe</button> <button type="button" data-verify hidden>Verify my email</button></details>
+        <details id="kq-feedback-privacy" hidden style="margin:8px 0;font-size:.85rem"><summary>Engineering feedback privacy</summary><p>Manage the optional feedback case you submitted. This does not affect your weather analysis.</p><button type="button" id="kq-delete-feedback">Delete submitted feedback</button><small id="kq-feedback-status" role="status" aria-live="polite"></small></details>
         <h3 id="weatherFileInfo">Weather File: Not Loaded</h3>
       </div>
       <div class="unit-toggle-container">
@@ -1875,6 +1876,7 @@
       <input type="file" id="fileInput" accept=".epw,.zip,text/plain,application/zip" aria-label="Choose EPW or ZIP weather archive"><br>
       
       <p id="upload-status" role="status" aria-live="polite"></p>
+      <details id="kq-ai-download-setting" hidden style="margin:8px 0;font-size:.9rem"><summary>Optional local AI review</summary><p>Engineering calculations are always available. Local AI can review design priorities on supported devices; initial model downloads may be several gigabytes.</p><label><input type="checkbox" id="kq-ai-download-consent"> Enable on-device AI review</label></details>
       <details class="epw-paste"><summary>Having trouble opening a file? Paste EPW text instead.</summary><label for="epw-paste-text" style="display:block!important">EPW content</label><textarea id="epw-paste-text" rows="4" placeholder="Paste the complete EPW file contents"></textarea><button type="button" id="epw-paste-run">Analyze pasted weather data</button></details>
       <label><strong>Select Weather Parameter:</strong></label><br>
       <select id="parameterSelect" disabled></select><br>
@@ -9552,15 +9554,15 @@
   <script src="engine.js?v=2.9.7"></script>
   <script src="epw-upload.js?v=2.9.7"></script>
   <script src="local-review.js?v=7"></script>
-  <script src="engineering-feedback.js?v=1"></script>
-  <script src="dashboard.js?v=2.9.7.1"></script>
+  <script src="engineering-feedback.js?v=2"></script>
+  <script src="dashboard.js?v=2.9.7.2"></script>
   <script src="adaptive-climate.js?v=2.9.7"></script>
   <script src="design-weather.js?v=2.9.7"></script>
   <script src="climate-study.js?v=2.9.7.1"></script>
   <script src="scientific-report.js?v=2.9.7.1"></script>
   <script>document.getElementById('epw-paste-run').addEventListener('click',()=>{const content=document.getElementById('epw-paste-text').value;if(!content.trim()){document.getElementById('upload-status').textContent='Paste the complete EPW content first.';return;}showLoading();void analyzeWeatherContent(content,'Pasted EPW',++window.klimaUploadId);});</script>
   <script>(function(){const el=document.getElementById('kq-ai-download-consent');if(!el||!window.KlimaReview)return;el.checked=KlimaReview.mode()==='auto';if(!navigator.gpu){document.getElementById('kq-ai-download-setting').hidden=true;return;}el.onchange=()=>{const previous=KlimaReview.mode()==='auto';if(el.checked&&!confirm('Allow KlimaKoIQ to select and download compatible local AI models automatically? Downloads may total several gigabytes and use local GPU memory. No paid AI calls. The complete scientific analysis works without these downloads.')){el.checked=previous;return;}try{KlimaReview.setMode(el.checked?'auto':'off');if(window.currentStudyResult)renderUnifiedStudy(window.currentStudyResult);}catch(e){el.checked=previous;}};document.getElementById('signOutButton')?.addEventListener('click',()=>KlimaReview.cancel());})();</script>
-  <script>(function(){const el=document.getElementById('kq-delete-feedback'),status=document.getElementById('kq-feedback-status');if(!el)return;el.addEventListener('click',async()=>{if(!confirm('Delete your currently stored engineering feedback case? Previously reviewed aggregate findings cannot be undone.'))return;el.disabled=true;try{await KlimaFeedback.remove();status.textContent='Stored feedback deleted.';}catch(e){status.textContent='Unable to delete feedback; sign in again or contact the maintainer.';}finally{el.disabled=false;}});})();</script>
+  <script>(function(){const el=document.getElementById('kq-delete-feedback'),status=document.getElementById('kq-feedback-status'),panel=document.getElementById('kq-feedback-privacy');if(!el||!panel)return;let seq=0;const refresh=async()=>{const n=++seq;panel.hidden=true;panel.open=false;status.textContent='';const user=window.firebaseAuth?.currentUser;if(!user)return;try{const exists=await KlimaFeedback.exists();if(n!==seq||window.firebaseAuth?.currentUser?.uid!==user.uid)return;panel.hidden=!exists;}catch(e){if(n!==seq||window.firebaseAuth?.currentUser?.uid!==user.uid)return;panel.hidden=false;status.textContent='Feedback status unavailable. You can still request deletion of your own stored case.';}};window.kqRefreshFeedbackPrivacy=refresh;const attach=()=>{if(window.firebaseAuth?.onAuthStateChanged)window.firebaseAuth.onAuthStateChanged(refresh);else refresh();};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',attach);else attach();el.addEventListener('click',async()=>{if(!confirm('Delete your currently stored engineering feedback case? Previously reviewed aggregate findings cannot be undone.'))return;const uid=window.firebaseAuth?.currentUser?.uid;el.disabled=true;try{await KlimaFeedback.remove();if(window.firebaseAuth?.currentUser?.uid===uid){++seq;panel.hidden=true;panel.open=false;status.textContent='';}}catch(e){if(window.firebaseAuth?.currentUser?.uid===uid)status.textContent='Unable to delete feedback; sign in again or contact the maintainer.';}finally{el.disabled=false;}});})();</script>
   <script src="newsletter-preferences.js?v=2"></script>
 </body>
 </html>

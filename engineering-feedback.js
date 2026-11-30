@@ -11,5 +11,6 @@ async function submit(study,id,reason,consent){
  await s.ref.set({...row,consentVersion,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
 }
 async function remove(){const s=service(false);if(!s)throw Error('Sign-in required.');await s.user.getIdToken(true);if(s.auth.currentUser?.uid!==s.user.uid)throw Error('Account changed.');await s.ref.delete();}
-return {submit,remove,consentVersion};
+async function exists(){const s=service(false);if(!s)throw Error('Sign-in required.');const snap=await s.ref.get({source:'server'});if(s.auth.currentUser?.uid!==s.user.uid)throw Error('Account changed.');return snap.exists===true;}
+return {submit,remove,exists,consentVersion};
 });
