@@ -236,3 +236,18 @@ test('adaptive global rules gate findings and share evidence with reports',()=>{
   assert.doesNotMatch(html,/\\bNaN\\b|>undefined</);
  }
 });
+
+test('design weather sources are independent, matched and explicitly confirmed',()=>{
+ const D=require('./design-weather'),E=require('./engine'),S=require('./climate-study');
+ const base=fixture().split('\n');const h=Array(16).fill(''),c=Array(32).fill(''),x=Array(27).fill('');h[1]=-5;h[2]=-3;c[2]=35;c[3]=22;
+ base[1]=['DESIGN CONDITIONS',1,'ASHRAE Handbook 2025','Heating',...h,'Cooling',...c,'Extremes',...x].join(',');
+ const r=analyze(base.join('\n')),embedded=S.build(r,true);
+ assert.equal(embedded.design.active,true);assert.equal(embedded.design.year,2025);assert.equal(embedded.design.table.find(x=>x.id==='heat99.6').rawAshrae,-5);
+ const supplied=D.importStation({licensed:true,year:2025,source:'Synthetic licensed-data test',period:'1991-2020',station:{name:'Test',id:'123',latitude:32,longitude:-117,elevation:100},values:{'heat99.6':-8}});
+ const q=S.build(r,false,{designStation:supplied});
+ assert.equal(q.design.active,true);assert.equal(q.design.table.find(x=>x.id==='cool0.4').rawAshrae,null);assert.equal(q.design.table.find(x=>x.id==='heat99.6').rawAshrae,-8);
+ const weak=D.importStation({licensed:true,year:2025,source:'Synthetic',period:'1991-2020',station:{name:'Other',id:'999',latitude:40,longitude:-117,elevation:100},confirmed:true,values:{'heat99.6':-8}});
+ assert.equal(weak.confirmed,false);assert.equal(S.build(r,true,{designStation:weak}).design.active,false);
+ assert.equal(S.build(r,true,{designStation:{...weak,confirmed:true}}).design.active,true);
+ assert.equal(D.parseHeader('',r.location).available,false);
+});
