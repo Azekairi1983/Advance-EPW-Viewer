@@ -398,3 +398,16 @@ test('Vancouver Harbour official station classification does not depend on preci
  assert.match(D.referenceZone(l).edition,/Addendum a/);
  assert.equal(D.referenceZone({...l,latitude:55}),null);
 });
+
+
+test('DOE-PNNL county map is separate from ASHRAE and CEC',async()=>{
+ const D=require('./design-weather'),l={country:'USA',state:'CA',station:'722900',latitude:32.733,longitude:-117.19};
+ const response={features:[{attributes:{Climate_Zones:'3B'}}]};
+ const result=D.ieccRecord(l,response);
+ assert.equal(result.zone,'3B');assert.equal(result.status,'map reference');
+ assert.match(result.edition,/not independently confirmed/);
+ assert.equal(D.ieccRecord(l,{features:[...response.features,{attributes:{Climate_Zones:'3C'}}]}).status,'unavailable');
+ const rows=D.jurisdictionRows(l,{zone:null},{ieccZone:result,californiaZone:D.californiaRecord(l,{features:[{attributes:{BZone:'7'}}]})});
+ assert.equal(rows[0].zone,null);assert.equal(rows[1].zone,'7');assert.equal(rows[2].zone,'3B');
+ assert.equal((await D.lookupIECC(l,async()=>{throw Error('offline')})).status,'unavailable');
+});
