@@ -439,3 +439,14 @@ test('unknown station shows only qualified typical-year thermal screening, not a
  const rows=D.jurisdictionRows({country:'NOR'},{zone:null},{exposure:{hAshrae:4500,c10:500}});
  assert.equal(rows[0].zone,null);assert.equal(rows[1].status,'EPW estimate');assert.equal(rows[1].zone,'6');
 });
+
+test('local learning uses chronological matched holdout, unit-safe errors and temperature sensitivities',()=>{
+ const S=require('./climate-study'),P=require('./scientific-report'),lines=fixture().split('\n');
+ for(let i=8;i<lines.length;i++){const x=lines[i].split(',');x[6]=(20+5*Math.sin((i-8)*Math.PI/12)).toFixed(2);lines[i]=x.join(',');}
+ const r=analyze(lines.join('\n')),b=S.build(r,true),ip=S.build(r,false),m=b.localAI.models[0];
+ assert.equal(m.valid,8760);assert.equal(m.train,6131);assert.equal(m.test,2628);
+ assert.ok(m.rmse.every(Number.isFinite));assert.ok(Math.abs(ip.localAI.models[0].rmse[0]-1.8*m.rmse[0])<1e-8);
+ const s=b.localAI.scenarios;assert.ok(s[0].heat>=s.at(-1).heat);assert.ok(s[0].cool<=s.at(-1).cool);
+ assert.ok(b.visuals.some(x=>x.id==='temperature-scenarios'));assert.match(S.csv(b),/Local model backtest/);assert.match(P.render(r,'test',true),/Equipment options and predictive backtest/);
+ const missing=S.build(analyze(fixture({missing:true})),true);assert.ok(missing.localAI.scenarios.every(x=>x.heat===null&&x.cool===null));
+});
