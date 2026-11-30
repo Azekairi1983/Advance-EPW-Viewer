@@ -46,6 +46,15 @@ for(const name of files){
   assert.equal(html.includes('<strong>Annual wind rose</strong>'),!!r.charts.wind[0].valid&&!r.quality.windMonths.length);
   if(/Riyadh|Brisbane|Manila/i.test(name))assert.ok(!html.includes('Cool air can have high RH'));
   if(!b.climate.koppen)assert.ok(b.climate.kReason.includes('Precipitation data is needed to classify arid or monsoon types'));
+  const d=b.evapAudit,ie=b.indirectAudit,ec=b.eco,chart=b.visuals.find(v=>v.id==='controls');
+  assert.equal(ec.below+ec.above+ec.enthalpyRejected+ec.hours,ec.n);
+  assert.equal(b.rows.find(v=>v.id==='evap').value,d.hours);assert.equal(chart.series[0].values[chart.labels.indexOf('Direct evap (qualified)')],d.hours);
+  assert.equal(b.rows.find(v=>v.id==='indirectEvap').value,ie.hours);assert.equal(chart.series[0].values[chart.labels.indexOf('Indirect evap (qualified)')],ie.hours);
+  if(d.hours!==null)assert.equal(d.temperatureOnly,d.hours+d.humidityRejected);
+  if(/Manila/i.test(name)){assert.equal(d.hours,0);assert.equal(d.temperatureOnly,646);assert.equal(d.humidityRejected,646);assert.equal(ie.hours,0);assert.equal(ec.above,8760);assert.equal(ec.enthalpyAbove,8760);}
+  if(/Brisbane/i.test(name)){assert.equal(d.hours,107);assert.equal(ie.hours,411);assert.equal(ec.hours,2261);}
+  if(/Riyadh/i.test(name)){assert.ok(d.hours>0);assert.ok(ie.hours>0);}
+  console.log(JSON.stringify({station:name,direct:d,indirect:ie,economizer:ec}));
   console.log(JSON.stringify({night,windPeak:b.windPeak,fan:b.fan,condensate:b.coilView.metrics,recovery:b.rows.filter(x=>['oaRecovery','oaLatentRecovery','oaTotalRecovery'].includes(x.id)),envelope:b.interpretations.envelope,coincident:b.design.table.filter(x=>x.label.includes('coincident')).map(x=>({label:x.label,ashrae:x.ashrae,epw:x.epw,n:x.n,difference:x.difference})),file:name,hours:count,profile:b.climate.traits.map(x=>x.trait),dominant:b.climate.dominant,loads:b.climate.loads,windAudit:r.quality.windMonths,findings:b.findings.slice(0,5).map(({id,title,score,trigger})=>({id,title,score,trigger})),suppressed:b.suppressed,passed:true},null,2));
 }
 console.log(`${files.length} EPW files validated.`);

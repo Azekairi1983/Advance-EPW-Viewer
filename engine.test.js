@@ -58,7 +58,7 @@ test('workspace retains PDF and CSV exports and waits for sign-out before relati
  assert.doesNotMatch(html,/id="downloadReport"|getElementById\('downloadReport'\)/);
  assert.match(html,/id="downloadPDFReport"/);assert.match(html,/id="downloadAllCSV"/);
  assert.match(html,/KlimaScientificReport\.open\(window\.currentQualityResult/);
- assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.8\.2#signin'/);
+ assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.8\.3#signin'/);
 });
 
 test('EPW reads are attempted even with zero browser size and distinguish invalid content',async()=>{const read=require('./epw-upload');const source=fixture();assert.equal(await read({name:'weather.epw',size:0,text:async()=>source},null),source);await assert.rejects(read({name:'empty.epw',size:0,text:async()=>''},null),/No usable EPW text/);await assert.rejects(read({name:'invalid.epw',size:10,text:async()=>'<html>'},null),/LOCATION header/);});
@@ -328,4 +328,21 @@ test('report-only polish: valid annual rose, all-country hazards, plumbing, no-w
  const bad=analyze(v.join('\n'));assert.ok(bad.quality.windMonths.length);assert.doesNotMatch(P.render(bad,'test',false),/<strong>Annual wind rose<\/strong>/);
  const warm=fixture().split('\n');for(let i=8;i<warm.length;i++){const x=warm[i].split(',');x[6]=25;x[7]=12;x[8]=44;warm[i]=x.join(',');}
  const wb=S.build(analyze(warm.join('\n')),false);assert.doesNotMatch(wb.interpretations.humidity,/Cool air can have high RH/);
+});
+
+test('evaporative outlet respects moisture conservation, direct water addition, and missing coverage',()=>{
+ const E=require('./engine'),p={...E.DEFAULT_LIMITS},sample=(t,rh,pressure=101325)=>({t,p:pressure,w:E.humidityRatio(t,rh,pressure),wb:E.wetBulb({dryBulbTemp:t,relativeHumidity:rh,atmosphericPressure:pressure})});
+ const dry=sample(35,15),wet=sample(26,75),d=E.evaporativeOutlet(dry,.7),i=E.evaporativeOutlet(dry,.65,true);
+ assert.ok(d.t<dry.t&&d.w>dry.w&&d.dp<d.t);assert.equal(i.w,dry.w);assert.ok(i.t<dry.t);
+ const direct=E.evaporativeScreen(Array(48).fill(dry),p),humid=E.evaporativeScreen(Array(48).fill(wet),p);
+ assert.equal(direct.hours,48);assert.equal(humid.hours,0);assert.equal(humid.temperatureOnly,48);assert.equal(humid.humidityRejected,48);assert.match(humid.status,/Not suitable: adds moisture/);
+ const indirect=E.evaporativeScreen(Array(48).fill(wet),p,true);assert.equal(indirect.hours,0);assert.equal(indirect.precool,48);assert.equal(indirect.precoolMoist,0);
+ assert.equal(E.evaporativeScreen([dry,{...dry,w:null}],p).hours,null);
+ const ec=E.economizerScreen([{t:0,h:20},{t:30,h:65},{t:15,h:50},{t:15,h:30},{t:null,h:30}],p);assert.equal(ec.hours,1);assert.equal(ec.below+ec.above+ec.enthalpyRejected+ec.hours,ec.n);assert.equal(ec.missing,1);
+});
+test('evaporative metrics and chart use the same qualified counts',()=>{
+ const S=require('./climate-study'),P=require('./scientific-report'),r=analyze(fixture()),b=S.build(r,true),c=b.visuals.find(x=>x.id==='controls'),m=id=>b.rows.find(x=>x.id===id);
+ for(const [id,key,label] of [['evap','evapAudit','Direct evap (qualified)'],['indirectEvap','indirectAudit','Indirect evap (qualified)']]){assert.equal(m(id).value,b[key].hours);assert.equal(c.series[0].values[c.labels.indexOf(label)],b[key].hours);}
+ assert.equal(m('indirectPrecool').value,b.indirectAudit.precool);assert.equal(c.series[0].values[c.labels.indexOf('Indirect pre-cooling')],b.indirectAudit.precool);
+ assert.ok(P.render(r,'test').includes(b.evapAudit.status));assert.ok(S.csv(b).includes(b.evapAudit.status));
 });
