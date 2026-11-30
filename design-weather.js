@@ -113,7 +113,8 @@ function compare(r,engine,format,options={}){
  const cecURL='https://services3.arcgis.com/bWPjFyq029ChCGur/arcgis/rest/services/BuildingClimateZones_CEC_2015/FeatureServer/0';
  const cecSource='https://data.ca.gov/@california-energy-commission/california-building-climate-zones';
  const normal=v=>String(v??'').trim().toUpperCase();
- function isCalifornia(l){return ['USA','US','UNITED STATES','UNITED STATES OF AMERICA'].includes(normal(l.country))&&['CA','CALIFORNIA'].includes(normal(l.state));}
+ function isUS(l){return ['USA','US','UNITED STATES','UNITED STATES OF AMERICA'].includes(normal(l.country));}
+ function isCalifornia(l){return isUS(l)&&['CA','CALIFORNIA'].includes(normal(l.state));}
  function coordinateKey(l){return [normal(l.country),normal(l.state),String(l.station??''),l.latitude,l.longitude].join('|');}
  function californiaRecord(l,payload){
   const base={key:coordinateKey(l),system:'California Title 24 / CEC',source:cecSource,scope:'Weather-station location; project address and adopted code edition require confirmation'};
@@ -132,14 +133,37 @@ function compare(r,engine,format,options={}){
   try{const response=await fetcher(cecURL+'/query?'+q,{signal:controller.signal});if(!response.ok)throw Error('HTTP error');return californiaRecord(l,await response.json());}
   catch{return fail('CEC geographic lookup unavailable; retry online or confirm with CEC');}finally{clearTimeout(timer);}
  }
+ const ieccURL='https://services2.arcgis.com/LYMgRMwHfrWWEg3s/ArcGIS/rest/services/IECC_Climate_Zones_Detailed/FeatureServer/0';
+ const ieccSource=ieccURL;
+ const ieccBase=l=>({key:coordinateKey(l),system:'US IECC / DOE-PNNL map',source:ieccSource,edition:'Map edition not independently confirmed',scope:'Station coordinates; verify county, adopted IECC edition and local amendments'});
+ function ieccRecord(l,payload){
+  const base=ieccBase(l),raw=payload?.features;
+  if(!Array.isArray(raw)||payload.error||payload.exceededTransferLimit)return {...base,status:'unavailable',reason:'Incomplete or invalid county map response'};
+  const zones=[...new Set(raw.map(f=>normal(f?.attributes?.Climate_Zones).replace(/\\s+/g,'')))];
+  if(zones.length!==1||!/^(?:[0-6][ABC]|[78])$/.test(zones[0]))return {...base,status:'unavailable',reason:'No unique recognized IECC zone; verify county map manually'};
+  return {...base,status:'map reference',zone:zones[0],method:'DOE-PNNL attributed county polygon intersection; not an ASHRAE 169 assignment'};
+ }
+ async function lookupIECC(l,fetcher=globalThis.fetch){
+  if(!isUS(l))return null;
+  const fail=reason=>({...ieccBase(l),status:'unavailable',reason});
+  if(![l.latitude,l.longitude].every(F)||Math.abs(l.latitude)>90||Math.abs(l.longitude)>180)return fail('Invalid station coordinates');
+  const q=new URLSearchParams({f:'json',where:'1=1',geometry:l.longitude+','+l.latitude,geometryType:'esriGeometryPoint',inSR:'4326',spatialRel:'esriSpatialRelIntersects',outFields:'Climate_Zones',returnGeometry:'false'});
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+  try{const response=await fetcher(ieccURL+'/query?'+q,{signal:controller.signal});if(!response.ok)throw Error('HTTP error');return ieccRecord(l,await response.json());}
+  catch{return fail('County map unavailable; retry online or confirm with local authority');}finally{clearTimeout(timer);}
+ }
  function jurisdictionRows(location,design,options={}){
   const result=[{system:'ASHRAE Standard 169',zone:design.zone??null,edition:design.zoneEdition??null,source:design.zoneSource??null,status:design.zone?'station reference':'unavailable',reason:design.zone?'Station classification, not adopted project code':'No qualified station reference; import permitted edition-labelled data'}];
   if(isCalifornia(location)){
    const ca=options.californiaZone;
    result.push(ca?.key===coordinateKey(location)?ca:{system:'California Title 24 / CEC',source:cecSource,status:'pending',reason:'Online station-coordinate lookup not completed'});
   }
+  if(isUS(location)){
+   const us=options.ieccZone;
+   result.push(us?.key===coordinateKey(location)?us:{...ieccBase(location),status:'pending',reason:'Online county polygon lookup not completed'});
+  }
   return result;
  }
 
-return {defs,parseHeader,parseCompanion,importStation,match,compare,parseZoneText,referenceZone,isCalifornia,coordinateKey,californiaRecord,lookupCalifornia,jurisdictionRows};
+return {defs,parseHeader,parseCompanion,importStation,match,compare,parseZoneText,referenceZone,isCalifornia,coordinateKey,californiaRecord,lookupCalifornia,jurisdictionRows,isUS,ieccRecord,lookupIECC};
 });
