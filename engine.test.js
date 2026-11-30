@@ -58,7 +58,7 @@ test('workspace retains PDF and CSV exports and waits for sign-out before relati
  assert.doesNotMatch(html,/id="downloadReport"|getElementById\('downloadReport'\)/);
  assert.match(html,/id="downloadPDFReport"/);assert.match(html,/id="downloadAllCSV"/);
  assert.match(html,/KlimaScientificReport\.open\(window\.currentQualityResult/);
- assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.7\.1#signin'/);
+ assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.7\.2#signin'/);
 });
 
 test('EPW reads are attempted even with zero browser size and distinguish invalid content',async()=>{const read=require('./epw-upload');const source=fixture();assert.equal(await read({name:'weather.epw',size:0,text:async()=>source},null),source);await assert.rejects(read({name:'empty.epw',size:0,text:async()=>''},null),/No usable EPW text/);await assert.rejects(read({name:'invalid.epw',size:10,text:async()=>'<html>'},null),/LOCATION header/);});
@@ -195,4 +195,13 @@ test('weather-conditioned design reasoning is shared by charts, report and expor
  assert.match(ip.interpretations.temperature,/°F/);
  assert.match(P.render(r,'test.epw'),/Design interpretation/);
  assert.match(S.csv(b),/Analytical topic/);
+});
+
+test('calendar-safe degree-days, pressure-aware psychrometrics and scheduled condensate',()=>{
+ const S=require('./climate-study'),r=analyze(fixture()),q=S.degreeStudy(r),si=S.psychroSpec(r,true),ip=S.psychroSpec(r,false);
+ assert.ok(Math.abs(q.hdd-r.annual.hddC)<1e-7);assert.ok(Math.abs(q.cdd-r.annual.cddC)<1e-7);assert.equal(q.days,365);assert.equal(si.n,8760);assert.equal(si.curves.length,10);
+ assert.ok(Math.abs(ip.y[0]-7*si.y[0])<1e-8);assert.ok(Math.abs(ip.x[0]-(1.8*si.x[0]+32))<1e-8);
+ assert.equal(S.degreeStudy(analyze(fixture({leap:true}))).days,366);assert.equal(S.degreeStudy(analyze(fixture({missing:true}))).hdd,null);
+ const zero=S.coilStudy(r,{airflowM3s:0}),off=S.coilStudy(r,{schedule:Array(24).fill(false)});assert.equal(zero.total,0);assert.equal(off.total,0);
+ assert.equal(S.coilStudy(r).scheduled,8760);assert.ok(S.csv(S.build(r,true)).includes('Condensate model'));
 });
