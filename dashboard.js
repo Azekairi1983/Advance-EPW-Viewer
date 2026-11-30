@@ -146,13 +146,13 @@ function renderDistributionMode(result,si){
 
 const kqZoneRequests=new WeakMap();
 function resolveKqRegionalZone(result,retry=false){
- if(!KlimaStudy.isCalifornia(result.location))return;
+ if(!KlimaStudy.isUS(result.location))return;
  if(kqZoneRequests.has(result)&&!retry)return;
- const request=KlimaStudy.lookupCalifornia(result.location);
+ const request=Promise.all([KlimaStudy.lookupCalifornia(result.location),KlimaStudy.lookupIECC(result.location)]);
  kqZoneRequests.set(result,request);
- request.then(record=>{
+ request.then(([record,ieccZone])=>{
   if(kqZoneRequests.get(result)!==request||window.currentStudyResult!==result)return;
-  window.currentStudyLimits={...window.currentStudyLimits,californiaZone:record};
+  window.currentStudyLimits={...window.currentStudyLimits,californiaZone:record,ieccZone};
   renderUnifiedStudy(result);
  });
 }
@@ -169,8 +169,8 @@ function renderUnifiedStudy(result){
  const hero=add(panel,'div');hero.className='kq-hero';const over=add(hero,'small','CLIMATE INTELLIGENCE / SITE BRIEF');over.className='kq-eyebrow';add(hero,'h2',b.location||'Climate design assessment');
  add(hero,'p',result.annual.hours.toLocaleString()+' hourly records · weather-station classification, not project-site approval');
  table(hero,['Climate classification','Zone','Status','Edition / evidence'],b.classifications.map(x=>[x.system,x.zone??'Not available',x.status,[x.edition,x.method,x.reason,x.scope,x.source].filter(Boolean).join(' · ')]));
- if(b.classifications.some(x=>x.system==='California Title 24 / CEC'&&x.status==='unavailable')){
-  const retry=add(hero,'button','Retry California climate-zone lookup');retry.type='button';retry.onclick=()=>{retry.disabled=true;retry.textContent='Checking CEC…';resolveKqRegionalZone(result,true);};
+ if(b.classifications.some(x=>['California Title 24 / CEC','US IECC / DOE-PNNL map'].includes(x.system)&&x.status==='unavailable')){
+  const retry=add(hero,'button','Retry regional climate-zone lookup');retry.type='button';retry.onclick=()=>{retry.disabled=true;retry.textContent='Checking regional maps…';resolveKqRegionalZone(result,true);};
  }add(hero,'p',b.climate.thermal+' · '+b.climate.dominant+' conditioning · '+(b.climate.koppen||'Köppen class unavailable'));
  const grid=add(panel,'div');grid.className='verified-grid';
  for(const id of ['mean','hdd','cdd','ghi','cold0','backup']){const m=metric(id);if(!m)continue;const card=add(grid,'article');add(card,'small',m.label);add(card,'strong',m.display);}
