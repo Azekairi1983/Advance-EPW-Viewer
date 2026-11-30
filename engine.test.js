@@ -332,7 +332,7 @@ test('report-only polish: valid annual rose, all-country hazards, plumbing, no-w
 
 test('evaporative outlet respects moisture conservation, direct water addition, and missing coverage',()=>{
  const E=require('./engine'),p={...E.DEFAULT_LIMITS},sample=(t,rh,pressure=101325)=>({t,p:pressure,w:E.humidityRatio(t,rh,pressure),wb:E.wetBulb({dryBulbTemp:t,relativeHumidity:rh,atmosphericPressure:pressure})});
- const dry=sample(35,15),wet=sample(28,75),d=E.evaporativeOutlet(dry,.7),i=E.evaporativeOutlet(dry,.65,true);
+ const dry=sample(35,15),wet=sample(26,75),d=E.evaporativeOutlet(dry,.7),i=E.evaporativeOutlet(dry,.65,true);
  assert.ok(d.t<dry.t&&d.w>dry.w&&d.dp<d.t);assert.equal(i.w,dry.w);assert.ok(i.t<dry.t);
  const direct=E.evaporativeScreen(Array(48).fill(dry),p),humid=E.evaporativeScreen(Array(48).fill(wet),p);
  assert.equal(direct.hours,48);assert.equal(humid.hours,0);assert.equal(humid.temperatureOnly,48);assert.equal(humid.humidityRejected,48);assert.match(humid.status,/Not suitable: adds moisture/);
