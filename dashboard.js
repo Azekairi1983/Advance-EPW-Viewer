@@ -144,17 +144,34 @@ function renderDistributionMode(result,si){
  Plotly.react(plot,traces,layout,kqConfig);return true;
 }
 
+const kqZoneRequests=new WeakMap();
+function resolveKqRegionalZone(result,retry=false){
+ if(!KlimaStudy.isCalifornia(result.location))return;
+ if(kqZoneRequests.has(result)&&!retry)return;
+ const request=KlimaStudy.lookupCalifornia(result.location);
+ kqZoneRequests.set(result,request);
+ request.then(record=>{
+  if(kqZoneRequests.get(result)!==request||window.currentStudyResult!==result)return;
+  window.currentStudyLimits={...window.currentStudyLimits,californiaZone:record};
+  renderUnifiedStudy(result);
+ });
+}
 function renderUnifiedStudy(result){
  const panel=document.getElementById('verified-summary'),advanced=document.getElementById('verified-detail');if(!panel||!advanced)return;
  const si=typeof currentUnits==='undefined'||currentUnits==='SI',b=KlimaStudy.build(result,si,window.currentStudyLimits||{});
  window.currentStudy=b;
+ resolveKqRegionalZone(result);
  const add=(parent,tag,value)=>{const el=document.createElement(tag);if(value!==undefined)el.textContent=value;parent.append(el);return el;};
  const table=(parent,headers,rows)=>{const wrap=add(parent,'div');wrap.style.overflowX='auto';const t=add(wrap,'table'),head=t.insertRow();headers.forEach(v=>add(head,'th',v));rows.forEach(r=>{const row=t.insertRow();r.forEach(v=>{const cell=add(row,'td',String(v??'Not available'));if(typeof v==='number'||/^[−+\-]?\d[\d,.]*(?:\s+[^\s]+){0,3}$/.test(String(v)))cell.style.whiteSpace='nowrap';});});};
  const metric=id=>b.rows.find(m=>m.id===id);
  const selectRows=ids=>b.rows.filter(m=>ids.includes(m.id)).map(m=>[m.label,m.display,m.n,m.method]);
  panel.replaceChildren();advanced.replaceChildren();
  const hero=add(panel,'div');hero.className='kq-hero';const over=add(hero,'small','CLIMATE INTELLIGENCE / SITE BRIEF');over.className='kq-eyebrow';add(hero,'h2',b.location||'Climate design assessment');
- add(hero,'p',b.zoneText+' · '+result.annual.hours.toLocaleString()+' hourly records');add(hero,'p',b.climate.thermal+' · '+b.climate.dominant+' conditioning · '+(b.climate.koppen||'Köppen class unavailable'));
+ add(hero,'p',result.annual.hours.toLocaleString()+' hourly records · weather-station classification, not project-site approval');
+ table(hero,['Climate classification','Zone','Status','Edition / evidence'],b.classifications.map(x=>[x.system,x.zone??'Not available',x.status,[x.edition,x.method,x.reason,x.scope,x.source].filter(Boolean).join(' · ')]));
+ if(b.classifications.some(x=>x.system==='California Title 24 / CEC'&&x.status==='unavailable')){
+  const retry=add(hero,'button','Retry California climate-zone lookup');retry.type='button';retry.onclick=()=>{retry.disabled=true;retry.textContent='Checking CEC…';resolveKqRegionalZone(result,true);};
+ }add(hero,'p',b.climate.thermal+' · '+b.climate.dominant+' conditioning · '+(b.climate.koppen||'Köppen class unavailable'));
  const grid=add(panel,'div');grid.className='verified-grid';
  for(const id of ['mean','hdd','cdd','ghi','cold0','backup']){const m=metric(id);if(!m)continue;const card=add(grid,'article');add(card,'small',m.label);add(card,'strong',m.display);}
  const figureGrid=(parent,specs)=>{const grid=add(parent,'div');grid.className='kq-chart-grid';for(const spec of specs){const html=KlimaStudy.visualFigure(spec);if(!html)continue;const card=add(grid,'div');card.innerHTML=html;}};
