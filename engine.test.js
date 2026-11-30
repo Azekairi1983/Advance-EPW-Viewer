@@ -537,3 +537,15 @@ test('design applications reconcile weather opportunities with coincident refere
  const heat=q.rows.find(x=>x[0]==='Sensible heat recovery');assert.equal(heat[4],100);const scenarios=q.scenarioResults;assert.ok(scenarios[1].h<=scenarios[0].h);assert.ok(scenarios[2].c<=scenarios[0].c);assert.ok(scenarios[3].l>=scenarios[0].l);assert.ok(scenarios[4].l<=scenarios[0].l);assert.match(heat[5],/kWh$/);assert.match(S.designApplications(r,ops,false,S.airflowView(1000)).rows[0][5],/kBtu$/);
  const bad={exposure:{samples:r.exposure.samples.map((x,i)=>i===0?{...x,w:null}:x)}};assert.ok(S.designApplications(bad,E.operationsStudy(bad.exposure.samples),true,S.airflowView(1000)).rows.every(x=>x[1]===null&&x[4]===null));
 });
+
+test('reference ingestion and feedback cases do not expose weather or identity and cannot update rules',()=>{
+ const R=require('./local-review'),study={intent:{lead:'Cooling-led'},location:'Private location',localAI:{recommendations:[{id:'cooling',priority:'Primary',evidence:'private EPW values'}]}};
+ assert.ok(R.knowledge.length>=23);
+ const notes=R.retrieve([{id:'tower'}]);assert.ok(notes.some(x=>x.id==='tower-model'&&x.url.startsWith('https://')));assert.ok(notes.some(x=>x.id==='code-maintenance'));
+ const caseFile=R.feedback(study,'cooling','priority');assert.equal(caseFile.regime,'Cooling-led');
+ assert.deepEqual(Object.keys(caseFile).sort(),['engine','priority','reason','recommendation','regime','schema']);
+ assert.ok(!JSON.stringify(caseFile).includes('Private'));assert.ok(!JSON.stringify(caseFile).includes('EPW'));
+ assert.equal(R.feedback(study,'unknown','priority'),null);assert.equal(R.validateFeedback({...caseFile,email:'private@example.com'}),null);
+ const out=R.aggregateFeedback([caseFile,caseFile,{...caseFile,reason:'untrusted'},null]);assert.equal(out.accepted,2);assert.equal(out.rejected,2);assert.equal(out.groups[0].reports,2);assert.match(out.groups[0].status,/Unverified/);
+ assert.equal(R.feedback(study,'cooling','priority').priority,'Primary');
+});
