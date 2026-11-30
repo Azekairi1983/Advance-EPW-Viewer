@@ -1,10 +1,12 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <style>html.kq-booting body{overflow:hidden!important}html.kq-booting #authOverlay,html.kq-booting #mainApp{visibility:hidden!important}#kq-startup{position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:#102f32;color:#e6f4f1;font-family:system-ui,sans-serif;text-align:center;padding:24px}#kq-startup[hidden]{display:none!important}#kq-startup .mark{display:grid;place-items:center;width:76px;height:76px;margin:0 auto 22px;border:1px solid #84bbb1;border-radius:18px;background:#1e5351;font-size:27px;font-weight:750;letter-spacing:-1px}#kq-startup h1{font-size:31px;letter-spacing:-1px;margin:0 0 8px;color:#fff}#kq-startup p{font-size:14px;color:#b5d5d0;margin:8px 0 22px}#kq-startup .track{width:210px;height:3px;background:#315d5b;overflow:hidden;margin:auto;border-radius:3px}#kq-startup .track:after{content:"";display:block;width:42%;height:100%;background:#9ddbd0;animation:kqLoad 1.3s ease-in-out infinite}@keyframes kqLoad{0%{transform:translateX(-100%)}100%{transform:translateX(340%)}}@media(prefers-reduced-motion:reduce){#kq-startup .track:after{animation:none}}</style>
+  <script>document.documentElement.classList.add("kq-booting");</script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>KlimaKoIQ | Engineering workspace</title>
-  <link rel="stylesheet" href="professional.css?v=2.3">
+  <link rel="stylesheet" href="professional.css?v=2.5.0">
   
   <!-- Firebase SDK -->
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
@@ -26,9 +28,17 @@
 
     // Initialize Firebase
     let currentUser = null;
+    let kqAuthResolved = false, kqWorkspaceReady = false;
+    function finishKqStartup() {
+      if (!kqAuthResolved || !kqWorkspaceReady) return;
+      document.documentElement.classList.remove('kq-booting');
+      const splash=document.getElementById('kq-startup');if(splash)splash.hidden=true;
+    }
+    window.addEventListener('DOMContentLoaded',()=>{kqWorkspaceReady=true;finishKqStartup();setTimeout(()=>{if(!kqAuthResolved){showAuthOverlay();const msg=document.getElementById('authMessage');if(msg)msg.textContent='Unable to verify your session. Check your internet connection and try signing in.';}},15000);});
     
     // Define authentication functions first
     function showMainApp() {
+      kqAuthResolved=true;
       const authOverlay = document.getElementById('authOverlay');
       const mainApp = document.getElementById('mainApp');
       
@@ -48,9 +58,11 @@
           userWelcome.textContent = `Welcome, ${currentUser.email}!`;
         }
       }
+      finishKqStartup();
     }
 
     function showAuthOverlay() {
+      kqAuthResolved=true;
       const authOverlay = document.getElementById('authOverlay');
       const mainApp = document.getElementById('mainApp');
       
@@ -67,6 +79,7 @@
         mainApp.style.visibility = 'hidden';
         console.log('Main app hidden');
       }
+      finishKqStartup();
     }
     
     // Skip forcing auth overlay since users come from login page
@@ -1779,6 +1792,7 @@
   </style>
 </head>
 <body>
+  <div id="kq-startup" role="status" aria-live="polite"><div><div class="mark">KQ</div><h1>KlimaKoIQ</h1><p id="kq-startup-status">Preparing your engineering workspace…</p><div class="track" aria-hidden="true"></div></div></div>
   <!-- Firebase Authentication Overlay -->
   <div id="authOverlay">
     <div class="auth-container">
@@ -1823,7 +1837,7 @@
             KQ
           </div>
           <div>
-            <h2 style="margin: 0; color: #2c3e50;">KlimaKoIQ <span style="font-size:.65em;color:#087a82">2.4.2</span></h2>
+            <h2 style="margin: 0; color: #2c3e50;">KlimaKoIQ <span style="font-size:.65em;color:#087a82">2.5.0</span></h2>
             <p style="margin:5px 0 0;color:#495057;font-size:.9rem;font-weight:500">Climate intelligence · Engineering analytics · Fast dashboard</p>
           </div>
         </div>
@@ -9514,7 +9528,7 @@
         await window.firebaseAuth.signOut();
         currentUser = null;
         showAuthOverlay();
-        window.location.replace(new URL('./index.html?v=2.4.2#signin', window.location.href).href);
+        window.location.replace(new URL('./index.html?v=2.5.0#signin', window.location.href).href);
       } catch (error) {
         console.error('Logout error:', error);
         alert('Sign-out did not complete: ' + error.message);
@@ -9530,10 +9544,10 @@
       }
     });
   </script>
-  <script src="engine.js?v=2.4.1"></script>
-  <script src="epw-upload.js?v=2.4.1"></script>
-  <script src="dashboard.js?v=2.4.1"></script>
-  <script src="scientific-report.js?v=2.4.1"></script>
+  <script src="engine.js?v=2.5.0"></script>
+  <script src="epw-upload.js?v=2.5.0"></script>
+  <script src="dashboard.js?v=2.5.0"></script>
+  <script src="scientific-report.js?v=2.5.0"></script>
   <script>document.getElementById('epw-paste-run').addEventListener('click',()=>{const content=document.getElementById('epw-paste-text').value;if(!content.trim()){document.getElementById('upload-status').textContent='Paste the complete EPW content first.';return;}showLoading();void analyzeWeatherContent(content,'Pasted EPW',++window.klimaUploadId);});</script>
 </body>
 </html>
