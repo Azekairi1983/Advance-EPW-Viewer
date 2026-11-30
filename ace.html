@@ -2434,6 +2434,7 @@
     let hddChart = null;
     let cddChart = null;
     let psychroChart = null;
+    let kqInputUnits = 'SI';
     let currentUnits = 'Imperial'; // 'SI' or 'Imperial' - Default to Imperial for typical US HVAC practice
     let showComfortZone = true;
     let showHumidityLines = true;
@@ -2580,26 +2581,15 @@
       document.getElementById('hdd-base-unit').textContent = labels.temperature;
       document.getElementById('cdd-base-unit').textContent = labels.temperature;
       
-      // Convert HDD/CDD base temperature values when switching units
-      const hddBaseInput = document.getElementById('hddBase');
-      const cddBaseInput = document.getElementById('cddBase');
-      
-      if (currentUnits === 'Imperial') {
-        // Convert from Celsius to Fahrenheit
-        if (Math.abs(Number(hddBaseInput.value)-65/1.8+32/1.8)<1e-7) hddBaseInput.value = '65';
-        else hddBaseInput.value = (parseFloat(hddBaseInput.value) * 9/5 + 32).toFixed(1);
-        
-        if (Math.abs(Number(cddBaseInput.value)-65/1.8+32/1.8)<1e-7) cddBaseInput.value = '65';
-        else cddBaseInput.value = (parseFloat(cddBaseInput.value) * 9/5 + 32).toFixed(1);
-      } else {
-        // Convert from Fahrenheit to Celsius
-        if (hddBaseInput.value == '65') hddBaseInput.value = '18.3333333333';
-        else hddBaseInput.value = ((parseFloat(hddBaseInput.value) - 32) * 5/9).toFixed(1);
-        
-        if (cddBaseInput.value == '65') cddBaseInput.value = '18.3333333333';
-        else cddBaseInput.value = ((parseFloat(cddBaseInput.value) - 32) * 5/9).toFixed(1);
+      // The initial HTML inputs are SI; convert once per actual unit transition.
+      if(kqInputUnits!==currentUnits){
+        for(const id of ['hddBase','cddBase','supply-temp']){
+          const input=document.getElementById(id);if(!input||input.value==='')continue;
+          const v=Number(input.value);if(Number.isFinite(v))input.value=String(Number((currentUnits==='Imperial'?v*1.8+32:(v-32)/1.8).toFixed(10)));
+        }
+        kqInputUnits=currentUnits;
       }
-      
+
       // Monthly summary table headers
       document.getElementById('monthly-avg-temp-header').textContent = `Avg Temp (${labels.temperature})`;
       
@@ -2658,25 +2648,7 @@
         return;
       }
       
-      const oldUnits = currentUnits;
       currentUnits = targetUnits;
-      
-      // Convert supply temperature input
-      const supplyTempInput = document.getElementById('supply-temp');
-      if (supplyTempInput) {
-        const currentTemp = parseFloat(supplyTempInput.value);
-        if (!isNaN(currentTemp)) {
-          let convertedTemp;
-          if (targetUnits === 'SI' && oldUnits === 'Imperial') {
-            convertedTemp = (currentTemp - 32) * 5/9; // F to C
-          } else if (targetUnits === 'Imperial' && oldUnits === 'SI') {
-            convertedTemp = currentTemp * 9/5 + 32; // C to F
-          }
-          if (convertedTemp !== undefined) {
-            supplyTempInput.value = convertedTemp.toFixed(1);
-          }
-        }
-      }
       
       // Update system
       saveUnitPreference();
@@ -2956,14 +2928,13 @@
           app.classList.add("canonical-study");
           status.textContent=`Analysis complete · ${summary.annual.hours.toLocaleString()} hourly records`;status.className='upload-success';
           document.getElementById('weatherFileInfo').textContent=`Weather File: ${filename} — quality-checked dashboard`;
-          document.getElementById('downloadAllCSV').disabled=false;
-          document.getElementById('downloadPDFReport').disabled=false;
+          for(const id of ['parameterSelect','downloadSelectedCSV','downloadBinCSV','downloadAllCSV','downloadPDFReport'])document.getElementById(id).disabled=false;
           if(summary.annual.hours!==8760 || Object.keys(summary.missing).some(key=>!['liquidPrecipitationDepth','liquidPrecipitationQuantity'].includes(key))) {
             document.getElementById('weatherFileInfo').textContent=`Weather File: ${filename} — quality-checked analysis · fallback views`;
-            window.legacyUnavailable='This EPW has incomplete core values or leap-year records. Climate Analysis, Advanced Metrics, Heat Maps, Wind Rose and Daylighting Analysis use quality-checked data; other analysis tabs display quality-aware fallback views when legacy interactive controls cannot safely run.';
+            window.legacyUnavailable='This weather file has missing core observations or a leap-year calendar. Calculations retain valid observations and disclose missing coverage.';
             const note=document.createElement('p');note.textContent=window.legacyUnavailable;document.getElementById('verified-summary').append(note);
             app.classList.remove('analysis-loading');switchTab('climate');
-            hideLoading();return;
+            hideLoading();void loadLegacyLibraries().then(()=>{if(request===window.klimaUploadId)renderLegacyTab(document.querySelector('.tabs .tab.active')?.dataset.tab);}).catch(()=>{});return;
           }
           switchTab('climate');hideLoading();
           window.legacyUnavailable=null;app.classList.remove('analysis-loading','limited-data');document.querySelectorAll('.kq-fallback').forEach(e=>e.remove());document.querySelectorAll('.kq-fallback-active').forEach(e=>e.classList.remove('kq-fallback-active'));parseEPWFile(content,filename,summary);
