@@ -58,7 +58,7 @@ test('workspace retains PDF and CSV exports and waits for sign-out before relati
  assert.doesNotMatch(html,/id="downloadReport"|getElementById\('downloadReport'\)/);
  assert.match(html,/id="downloadPDFReport"/);assert.match(html,/id="downloadAllCSV"/);
  assert.match(html,/KlimaScientificReport\.open\(window\.currentQualityResult/);
- assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.8\.3#signin'/);
+ assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.8\.5#signin'/);
 });
 
 test('EPW reads are attempted even with zero browser size and distinguish invalid content',async()=>{const read=require('./epw-upload');const source=fixture();assert.equal(await read({name:'weather.epw',size:0,text:async()=>source},null),source);await assert.rejects(read({name:'empty.epw',size:0,text:async()=>''},null),/No usable EPW text/);await assert.rejects(read({name:'invalid.epw',size:10,text:async()=>'<html>'},null),/LOCATION header/);});
@@ -345,4 +345,29 @@ test('evaporative metrics and chart use the same qualified counts',()=>{
  for(const [id,key,label] of [['evap','evapAudit','Direct evap (qualified)'],['indirectEvap','indirectAudit','Indirect evap (qualified)']]){assert.equal(m(id).value,b[key].hours);assert.equal(c.series[0].values[c.labels.indexOf(label)],b[key].hours);}
  assert.equal(m('indirectPrecool').value,b.indirectAudit.precool);assert.equal(c.series[0].values[c.labels.indexOf('Indirect pre-cooling')],b.indirectAudit.precool);
  assert.ok(P.render(r,'test').includes(b.evapAudit.status));assert.ok(S.csv(b).includes(b.evapAudit.status));
+});
+
+test('Standard 169 exact WMO climate-zone provenance and private local lookup',()=>{
+ const D=require('./design-weather'),S=require('./climate-study');
+ for(const [station,latitude,longitude,zone] of [['711180',52.831,-111.096,'7'],['712010',49.295,-123.122,'4C'],['945780',-27.392,153.129,'2A'],['984290',14.509,121.02,'0A'],['404370',24.958,46.699,'1B']]){
+ const loc={station,latitude,longitude};assert.equal(D.referenceZone(loc).zone,zone);assert.equal(D.referenceZone({...loc,latitude:latitude+5}),null);
+ }
+ const loc={station:'123456',latitude:20,longitude:30};
+ const txt='ANSI/ASHRAE Standard 169-2021\nTable A-6 International Stations and Climate Zones\nEXAMPLE 123456 20 30 2A   OTHER 654321 40 −50 5C';
+ assert.equal(D.parseZoneText(txt,loc,true).zone,'2A');assert.equal(D.parseZoneText(txt,{station:'654321',latitude:40,longitude:-50},true).zone,'5C');
+ assert.throws(()=>D.parseZoneText(txt,loc,false),/permitted/);assert.throws(()=>D.parseZoneText(txt,{...loc,latitude:0},true),/No unique/);
+ assert.throws(()=>D.parseZoneText(txt+'\nEXAMPLE 123456 20 30 3A',loc,true),/Conflicting/);
+ assert.throws(()=>D.parseZoneText(txt.replace('A-6 International','A-3 United States'),loc,true),/No unique/);
+ const r=analyze(fixture());r.location={...r.location,...loc};const b=S.build(r,true,{zoneReference:D.parseZoneText(txt,loc,true)});assert.equal(b.design.zone,'2A');assert.match(b.zoneText,/169-2021/);assert.ok(S.csv(b).includes('Table A-6'));
+});
+
+test('2025 station evidence is edition-specific and older imported sources cannot silently downgrade it',()=>{
+ const D=require('./design-weather'),loc={station:'984290',latitude:14.509,longitude:121.02},legacy={id:'984290',latitude:14.509,longitude:121.02,zone:'1A',edition:'169-2021',source:'Legacy test'};
+ assert.equal(D.referenceZone(loc,{zoneReference:legacy}).zone,'0A');
+ assert.match(D.referenceZone(loc).edition,/Addendum a \(2025\)/);
+ assert.equal(D.referenceZone({station:'404370',latitude:24.958,longitude:46.699}).edition,'169-2021');
+ const latest='ANSI/ASHRAE Standard 169-2025\nTable A-6 International Stations and Climate Zones\nEXAMPLE 984290 14.509 121.02 0A';
+ const parsed=D.parseZoneText(latest,loc,true);assert.equal(parsed.edition,'169-2025');assert.equal(D.referenceZone(loc,{zoneReference:parsed}).edition,'169-2025');
+ const addendum=latest.replace('ANSI/ASHRAE Standard 169-2025','ANSI/ASHRAE Addendum a to\nANSI/ASHRAE Standard 169-2021\nApproved November 28, 2025');
+ assert.match(D.parseZoneText(addendum,loc,true).edition,/Addendum a \(2025\)/);
 });

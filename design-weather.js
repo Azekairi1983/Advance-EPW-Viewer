@@ -54,6 +54,47 @@ function parseCompanion(text,filename,licensed=false,confirmed=false){
  if(!Object.values(values).some(F))throw Error('No supported explicitly labeled design values found.');
  return {source,year,period:null,station,type:'User-supplied companion file',available:true,values,confirmed,zone:zone?.[1]||null,zoneEdition:zone?.[2]||null,reason:'Companion data as supplied; design period not stated. No data redistribution.'};
 }
+// Individual station facts: 2025 replacement tables in Addendum a to 169-2021 (approved 2025-11-28).
+// Riyadh retains the 2021 base reference until the replacement row is independently verified.
+const latestZoneEdition='169-2025',addendumEdition='169-2021 + Addendum a (2025)',zoneRank=e=>e===addendumEdition?2025:Number(String(e||'').match(/^169-(\d{4})$/)?.[1]||0),addendumSource='https://www.ashrae.org/File%20Library/Technical%20Resources/Standards%20and%20Guidelines/Standards%20Addenda/169_2021_a_20251231.pdf';
+// Do not bundle the licensed standard or its full station database.
+const zoneReferences={
+ '711180':['Wainwright CFB',52.831,-111.096,'7','A-5'],
+ '712010':['Vancouver Harbour',49.295,-123.122,'4C','A-5'],
+ '945780':['Brisbane AP',-27.392,153.129,'2A','A-6'],
+ '984290':['Manila Ninoy Aquino Intl',14.509,121.02,'0A','A-6'],
+ '404370':['Riyadh King Khaled Intl',24.958,46.699,'1B','A-6']
+};
+const zoneCode=z=>/^(?:[0-6][ABC]|[78])$/.test(String(z||''));
+function zoneMatch(location,record){
+ if(!record||String(location.station).trim()!==String(record.id).trim()||!zoneCode(record.zone)||!record.edition)return false;
+ const m=match(location,{id:record.id,latitude:record.latitude,longitude:record.longitude,elevation:null});
+ return F(m.distanceKm)&&m.distanceKm<=25;
+}
+function parseZoneText(text,location,licensed=false){
+ if(!licensed)throw Error('Confirm permitted local use of the supplied standard.');
+ const content=String(text||'').replace(/[−–]/g,'-'),header=content.slice(0,10000);
+ const edition=/ANSI\/ASHRAE\s+Standard\s+169-2025\b/i.test(header)?latestZoneEdition:/Addendum\s+a\s+to[\s\S]{0,100}ANSI\/ASHRAE\s+Standard\s+169-2021\b/i.test(header)&&/November\s+28,\s+2025/i.test(header)?addendumEdition:/ANSI\/ASHRAE\s+Standard\s+169-2021\b/i.test(header)?'169-2021':null;
+ if(!edition)throw Error('Supply a labelled Standard 169-2025, 169-2021 with 2025 Addendum a, or legacy 169-2021 text export.');
+ const id=String(location.station||'').trim();if(!/^\d{6}$/.test(id))throw Error('A six-digit WMO station identifier is required.');
+ let section=null,found=[];
+ const pattern=new RegExp('\\b'+id+'\\s+(-?\\d+(?:\\.\\d+)?)\\s+(-?\\d+(?:\\.\\d+)?)\\s+([0-6][ABC]|[78])(?=\\s|$)','g');
+ for(const line of content.split(/\r?\n/)){
+  const h=line.match(/Table A-([3456])\s+(?:United States|Canadian|International|U\.S\.)/i);if(h)section=h[1];
+  if(/INFORMATIVE APPENDIX B/i.test(line))section=null;
+  if(!['5','6'].includes(section))continue;
+  for(const m of line.matchAll(pattern)){const row={id,latitude:+m[1],longitude:+m[2],zone:m[3],edition,source:'User-supplied ASHRAE '+edition+', Table A-'+section};if(zoneMatch(location,row))found.push(row);}
+ }
+ const unique=[...new Map(found.map(x=>[JSON.stringify(x),x])).values()];
+ if(unique.length!==1)throw Error(unique.length?'Conflicting matching station records; verify manually.':'No unique coordinate-verified A-5/A-6 station found. For US county-based or unlisted sites, import a verified station JSON or .stat with edition.');
+ return unique[0];
+}
+function referenceZone(location,options={}){
+ const supplied=options.zoneReference,id=String(location.station||'').trim(),v=zoneReferences[id];let record=null;
+ if(v){const [name,latitude,longitude,zone,table]=v,edition=id==='404370'?'169-2021':addendumEdition;record={id,name,latitude,longitude,zone,edition,source:'ANSI/ASHRAE Standard '+edition+', Table '+table+(id==='404370'?'':' ('+addendumSource+')')};if(!zoneMatch(location,record))record=null;}
+ if(zoneMatch(location,supplied)&&zoneRank(supplied.edition)>=zoneRank(record?.edition))return supplied;
+ return record;
+}
 function compare(r,engine,format,options={}){
  const embedded=parseHeader(r.designHeader,r.location),imported=options.designStation,selected=imported||embedded,m=match(r.location,selected.station,options),active=selected.available&&(!m.weak||selected.confirmed===true),rows=r.exposure.samples,field=d=>d.id.startsWith('humid')||d.id.startsWith('dehum')?'dp':d.id.startsWith('evap')?'wb':d.id.startsWith('wind')?'wind':'t';
  const raw={};
@@ -64,7 +105,8 @@ function compare(r,engine,format,options={}){
  const cohortInfo={};
  for(const d of defs){if(!d.coincident)continue;const parent=defs.find(x=>x.id===d.coincident),v=raw[parent.id],k=field(parent),target=d.id.startsWith('coolWB')?'wb':'t';if(!F(v)){raw[d.id]=null;continue;}const cohort=rows.filter(x=>F(x[k])&&Math.abs(x[k]-v)<=.5),a=cohort.map(x=>x[target]).filter(F);raw[d.id]=a.length&&a.length===cohort.length?a.reduce((s,x)=>s+x,0)/a.length:null;cohortInfo[d.id]={n:a.length,method:'EPW diagnostic: within ±0.5°C of file percentile; not a verified ASHRAE coincident cohort'};}
  const table=defs.map(d=>{const av=active?selected.values[d.id]??null:null,ev=raw[d.id]??null,delta=F(av)&&F(ev)&&!d.coincident?av-ev:null,flag=d.kind==='temperature'&&F(delta)&&Math.abs(delta)>=(options.designDeltaC??3);return {id:d.id,label:d.label,ashrae:format(av,d.kind),epw:format(ev,d.kind),difference:d.coincident?'Not comparable':format(delta,d.kind==='temperature'?'delta':d.kind),flag,rawAshrae:av,rawEPW:ev,method:cohortInfo[d.id]?.method||(d.coincident?'EPW diagnostic unavailable':'File percentile; different period from design source'),n:cohortInfo[d.id]?.n??null};});
- return {source:selected.source,year:selected.year,period:selected.period||'Not stated',station:selected.station,match:m,active,reason:!active&&selected.available?'Weak match; confirmation required.':selected.reason||'User-supplied source, not independently certified.',table,zone:active?selected.zone??null:null,zoneEdition:active?selected.zoneEdition??null:null,notice:'EPW percentiles are not multiyear design statistics. Coincident EPW diagnostics use a ±0.5°C band around the file percentile, not a verified edition-specific ASHRAE method; their differences are not flagged. Differences in comparable percentiles may reflect station, period or typical-year construction. Return-period quantities cannot be estimated from one EPW.'};
+ const ref=referenceZone(r.location,options),suppliedZone=active&&m.sameWMO&&zoneCode(selected.zone)&&/^169-\d{4}$/.test(selected.zoneEdition||'')&&!m.weak;const z=suppliedZone&&zoneRank(selected.zoneEdition)>=zoneRank(ref?.edition)?{zone:selected.zone,edition:selected.zoneEdition,source:selected.source}:ref;
+ return {source:selected.source,year:selected.year,period:selected.period||'Not stated',station:selected.station,match:m,active,reason:!active&&selected.available?'Weak match; confirmation required.':selected.reason||'User-supplied source, not independently certified.',table,zone:z?.zone??null,zoneEdition:z?.edition??null,zoneSource:z?.source??null,zoneTargetEdition:latestZoneEdition,zoneCurrent:zoneRank(z?.edition)>=2025,notice:'EPW percentiles are not multiyear design statistics. Coincident EPW diagnostics use a ±0.5°C band around the file percentile, not a verified edition-specific ASHRAE method; their differences are not flagged. Differences in comparable percentiles may reflect station, period or typical-year construction. Return-period quantities cannot be estimated from one EPW.'};
 }
-return {defs,parseHeader,parseCompanion,importStation,match,compare};
+return {defs,parseHeader,parseCompanion,importStation,match,compare,parseZoneText,referenceZone};
 });
