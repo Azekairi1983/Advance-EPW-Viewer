@@ -163,7 +163,7 @@ function build(r,si=true,limits={}){
 
  for(const v of visuals)v.interpretation=interpretations[v.id];
  for(const m of matrices)m.interpretation=interpretations['matrix-'+m.key];
- for(const [j,d] of disciplines.entries())d.meaning=interpretations['discipline-'+j];
+ for(const d of disciplines)d.meaning='';
  for(const d of []){const key={'Heating and cooling strategy':'degree','Cold weather operability':'cold','Solar resource and façade trade-off':'orientation','Ventilation and moisture controls':'controls','Cooling timing and sensitivity':'sensitivity','Outdoor-air energy and heat recovery':'recovery','Outdoor-air moisture control':'psychro','Water-side free cooling':'tower','Solar orientation comparison':'orientation','Cold-event persistence':'persistence'}[d.title];if(key&&interpretations[key])d.meaning=interpretations[key];}
  const monthlyHeat=e.monthHour.map(row=>row.map(v=>cv(v.value,'temperature',si)));
  const solarMixed=regression(e.solarRegression,'count','temperature',si);
