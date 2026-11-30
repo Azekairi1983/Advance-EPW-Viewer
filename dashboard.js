@@ -9,7 +9,7 @@ function loadPlotly(){return typeof Plotly!=='undefined'?Promise.resolve():loadS
 async function loadLegacyLibraries(){await Promise.all([loadPlotly(),loadScriptOnce('https://cdn.jsdelivr.net/npm/chart.js@4.4.9')]);await loadScriptOnce('https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@2.0.0');await loadScriptOnce('https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.0');}
 function analyzeOffThread(content){
   if(typeof Worker==='undefined')return Promise.resolve().then(()=>KlimaEngine.analyze(content));
-  return new Promise((resolve,reject)=>{let worker;try{worker=new Worker('analysis-worker.js?v=2.8.1');}catch(error){reject(error);return;}worker.onmessage=event=>{worker.terminate();if(event.data.error)reject(Error(event.data.error));else resolve(event.data.result);};worker.onerror=event=>{worker.terminate();reject(Error(event.message||'Worker failed'));};worker.postMessage(content);}).catch(()=>KlimaEngine.analyze(content));
+  return new Promise((resolve,reject)=>{let worker;try{worker=new Worker('analysis-worker.js?v=2.8.2');}catch(error){reject(error);return;}worker.onmessage=event=>{worker.terminate();if(event.data.error)reject(Error(event.data.error));else resolve(event.data.result);};worker.onerror=event=>{worker.terminate();reject(Error(event.message||'Worker failed'));};worker.postMessage(content);}).catch(()=>KlimaEngine.analyze(content));
 }
 async function renderVerifiedSummary(content,request=window.klimaUploadId) {
   const panel = document.getElementById('verified-summary');
