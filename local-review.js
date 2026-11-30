@@ -38,6 +38,29 @@ const knowledge=Object.freeze([
  {"id":"performance-monitoring","source":"ASHRAE Fundamentals of Building Operation, Maintenance, and Management, p. 125","ids":["cooling","heating","tower","heat-rejection","cool-reset","heat-reset"],"method":"Operational metrics must be measured at a defined system boundary with consistent units; compare cooling plant power per cooling output and building energy per area only when corresponding observations exist."}
 ]);
 function retrieve(rows){const ids=new Set(rows.map(x=>x.id));return knowledge.filter(x=>x.ids.includes('*')||x.ids.some(id=>ids.has(id))).sort((a,b)=>Number(b.ids.includes('*'))-Number(a.ids.includes('*'))||Number(!!b.url)-Number(!!a.url)).map(x=>({id:x.id,source:x.source,method:x.method,...(x.url?{url:x.url}:{})}));}
+
+ // User feedback is an explicitly exported, coarse case, never a training label.
+ const reasons=Object.freeze({climate:'Climate applicability',priority:'Wrong priority',equipment:'Equipment applicability',calculation:'Calculation discrepancy',source:'Source or standard',missing:'Missing design strategy'});
+ const regimes=new Set(['Heating-led','Cooling-led','Mixed conditioning','Not established']),recommendationIds=new Set(knowledge.flatMap(x=>x.ids).filter(x=>x!=='*'));
+ const groups=new Set(['Primary','Secondary','Conditional','Unknown']);
+ function feedback(study,id,reason){
+  const row=study?.localAI?.recommendations?.find(x=>x.id===id);
+  if(!row||!recommendationIds.has(id)||!Object.prototype.hasOwnProperty.call(reasons,reason))return null;
+  const regime=regimes.has(study.intent?.lead)?study.intent.lead:'Not established';
+  const priority=groups.has(row.priority)?row.priority:'Unknown';
+  return {schema:1,engine:'2.9.6',regime,recommendation:id,priority,reason};
+ }
+ function validateFeedback(x){
+  if(!x||typeof x!=='object'||Array.isArray(x)||Object.keys(x).sort().join(',')!=='engine,priority,reason,recommendation,regime,schema')return null;
+  if(x.schema!==1||typeof x.engine!=='string'||!/^2\.9\.[0-9]{1,3}$/.test(x.engine)||!regimes.has(x.regime)||!groups.has(x.priority)||!recommendationIds.has(x.recommendation)||!Object.prototype.hasOwnProperty.call(reasons,x.reason))return null;
+  return {schema:1,engine:x.engine,regime:x.regime,recommendation:x.recommendation,priority:x.priority,reason:x.reason};
+ }
+ function aggregateFeedback(items){
+  const groups=new Map();let rejected=0,accepted=0;
+  for(const item of items){const v=validateFeedback(item);if(!v){rejected++;continue;}accepted++;const key=JSON.stringify([v.engine,v.regime,v.recommendation,v.priority,v.reason]);groups.set(key,(groups.get(key)||0)+1);}
+  return {accepted,rejected,groups:[...groups].map(([key,reports])=>{const [engine,regime,recommendation,priority,reason]=JSON.parse(key);return {engine,regime,recommendation,priority,reason,reports,status:'Unverified — reproduce and review before rule change'};}).sort((a,b)=>b.reports-a.reports||a.recommendation.localeCompare(b.recommendation)),notice:'Counts are submitted reports, not unique people, independent observations, votes or validated outcomes. No automatic change to engineering rules.'};
+ }
+
 const key='kq-local-review-profile-v1';
 function packet(study){
  const rows=(study.localAI?.recommendations||[]).slice(0,12).map(x=>({id:x.id,equipment:x.equipment,evidence:x.evidence,action:x.action,verify:x.verify,priority:x.priority,source:x.source}));
@@ -76,5 +99,5 @@ function run(study,result,onResult){
  worker.onmessage=e=>{const a=e.data?.results;if(!Array.isArray(a)){finish(consensus([],rows));return;}const allowed=new Set(profiles[selected].flat()),seen=new Set(),valid=[];for(const x of a){if(!allowed.has(x.model)||seen.has(x.model))continue;const review=validate(x.raw,rows);if(review){seen.add(x.model);valid.push({model:x.model,review});}}finish(consensus(valid,rows));};
  worker.onerror=()=>finish(consensus([],rows));worker.postMessage({rows,methods,stages:profiles[selected]});}catch(e){finish(consensus([],rows));}
 }
-return {profiles,categories,knowledge,retrieve,packet,validate,consensus,mode,setMode,run,cancel};
+return {profiles,categories,knowledge,retrieve,packet,validate,consensus,mode,setMode,run,cancel,reasons,feedback,validateFeedback,aggregateFeedback};
 });
