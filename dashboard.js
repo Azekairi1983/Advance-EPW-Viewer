@@ -9,7 +9,7 @@ function loadPlotly(){return typeof Plotly!=='undefined'?Promise.resolve():loadS
 async function loadLegacyLibraries(){await Promise.all([loadPlotly(),loadScriptOnce('https://cdn.jsdelivr.net/npm/chart.js@4.4.9')]);await loadScriptOnce('https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@2.0.0');await loadScriptOnce('https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.0');}
 function analyzeOffThread(content){
   if(typeof Worker==='undefined')return Promise.resolve().then(()=>KlimaEngine.analyze(content));
-  return new Promise((resolve,reject)=>{let worker;try{worker=new Worker('analysis-worker.js?v=2.7.1');}catch(error){reject(error);return;}worker.onmessage=event=>{worker.terminate();if(event.data.error)reject(Error(event.data.error));else resolve(event.data.result);};worker.onerror=event=>{worker.terminate();reject(Error(event.message||'Worker failed'));};worker.postMessage(content);}).catch(()=>KlimaEngine.analyze(content));
+  return new Promise((resolve,reject)=>{let worker;try{worker=new Worker('analysis-worker.js?v=2.7.2');}catch(error){reject(error);return;}worker.onmessage=event=>{worker.terminate();if(event.data.error)reject(Error(event.data.error));else resolve(event.data.result);};worker.onerror=event=>{worker.terminate();reject(Error(event.message||'Worker failed'));};worker.postMessage(content);}).catch(()=>KlimaEngine.analyze(content));
 }
 async function renderVerifiedSummary(content,request=window.klimaUploadId) {
   const panel = document.getElementById('verified-summary');
@@ -206,4 +206,56 @@ function renderQualityFallback(tab,result,si){
  if(tab==='windrose')for(const [name,w] of KlimaStudy.seasonalWind(result))add(KlimaStudy.windSVG(w,si,name));
  if(tab==='daylighting')charts(['solar','orientation']);
  return true;
+}
+
+/* Interpretation follows the active tab and parameter, rather than living only in the overview. */
+const kqParameterKeys=['dryBulbTemp','dewPointTemp','relativeHumidity','atmosphericPressure','extraterrestrialHorizontal','extraterrestrialDirectNormal','horizontalInfrared','globalHorizontalRadiation','directNormalRadiation','diffuseHorizontalRadiation','globalIlluminance','directIlluminance','diffuseIlluminance','zenithLuminance','windDirection','windSpeed','totalSkyCover','opaqueSkyCover','visibility','ceilingHeight',null,null,'precipitableWater',null,'snowDepth','daysSinceSnow','albedo','liquidPrecipitationDepth','liquidPrecipitationQuantity'];
+function renderTabIntelligence(tab,r,si){
+ if(!['timeseries','histogram','psychro','hdd-cdd','water','daylighting','heatmaps','windrose'].includes(tab))return;
+ const target=document.getElementById(tab);if(!target)return;
+ const b=window.currentStudy&&window.currentStudy.si===si?window.currentStudy:KlimaStudy.build(r,si,window.currentStudyLimits||{}),I=b.interpretations;
+ let panel=target.querySelector('.kq-tab-intelligence');if(!panel){panel=document.createElement('section');panel.className='kq-tab-intelligence';target.prepend(panel);}panel.replaceChildren();
+ const add=(parent,tag,value)=>{const e=document.createElement(tag);e.textContent=value;parent.append(e);return e;};
+ add(panel,'small','CLIMATE INTELLIGENCE / DESIGN IMPLICATIONS');add(panel,'h2',{timeseries:'Timing, extremes and operation',histogram:'Distribution and equipment operating ranges',psychro:'Moisture and conditioning strategy','hdd-cdd':'Seasonal thermal demand',water:'Water, freeze protection and recovery',daylighting:'Solar access, shading and daylight',heatmaps:'Seasonal and diurnal climate patterns',windrose:'Directional exposure and ventilation'}[tab]);
+ const insight=(title,text)=>{if(!text)return;const e=add(panel,'article','');add(e,'strong',title);add(e,'p',text);};
+ if(tab==='timeseries'||tab==='histogram'){
+  const key=kqParameterKeys[(typeof epwParameters!=='undefined'?epwParameters[currentParameter]?.index:6)-6];
+  let ps=null;if(key&&window.currentEpwSource&&key!=='windDirection'&&!['daysSinceSnow','visibility'].includes(key)){
+    if(window.kqParameterSource!==window.currentEpwSource){window.kqParameterSource=window.currentEpwSource;window.kqParameterRows=KlimaEngine.parse(window.currentEpwSource).data;}
+    ps=KlimaStudy.parameterStudy(window.kqParameterRows,key,si);
+  }
+  if(ps){const grid=add(panel,'div','');grid.className='verified-grid';for(const [label,value] of [['Mean',ps.mean],['Standard deviation',ps.std],['P1',ps.p01],['Median',ps.median],['P99',ps.p99],['Valid hours',ps.n.toLocaleString()]]){const card=add(grid,'article','');add(card,'small',label);add(card,'strong',value);}insight(currentParameter,ps.text);if(tab==='histogram')insight('Distribution interpretation',key==='dryBulbTemp'?I.duration:'Use the middle 50% to describe routine exposure and percentile tails to test equipment or design thresholds. A histogram does not preserve duration or timing; check the time series for sustained events.');}
+  else insight('Data qualification',key==='windDirection'?'Direction is circular; arithmetic means and linear percentiles are misleading. Use Wind Rose for directional frequency.':'This field requires specific source validation or is not supported by the shared numeric parser. Avoid interpreting placeholder or categorical codes as physical values.');
+  const map={dryBulbTemp:'temperature',dewPointTemp:'humidity',relativeHumidity:'humidity',globalHorizontalRadiation:'solar',directNormalRadiation:'solar',diffuseHorizontalRadiation:'solar',windSpeed:'wind',snowDepth:'snow'};
+  if(map[key])insight('Engineering interpretation',I[map[key]]);
+  if(key==='dryBulbTemp'){insight('Persistent exposure',I.cold);insight('Temperature sensitivity',I.sensitivity);}
+ }
+ if(tab==='psychro'){insight('Sensible versus latent conditioning',I.psychro);insight('Humidity and condensation',I.humidity);insight('Ventilation and plant control',I.controls);}
+ if(tab==='hdd-cdd'){insight('Heating versus cooling',I.degree);insight('Sensitivity to temperature change',I.sensitivity);}
+ if(tab==='water'){insight('Plumbing design',I['discipline-2']);insight('Outdoor moisture treatment',I.psychro);insight('Snow and drainage',I.snow);}
+ if(tab==='daylighting'){insight('Solar resource timing',I.solar);insight('Orientation and solar control',I.orientation);insight('Passive design',I['discipline-4']);}
+ if(tab==='heatmaps'){const key=({temperature:'dryBulbTemp',humidity:'relativeHumidity',solar:'globalHorizontalRadiation',wind:'windSpeed'})[document.getElementById('heatmapParameter')?.value]||'dryBulbTemp';insight('Diurnal timing',I['matrix-'+key]);insight('Design implication',I[({dryBulbTemp:'temperature',relativeHumidity:'humidity',globalHorizontalRadiation:'solar',windSpeed:'wind'})[key]]);}
+ if(tab==='windrose'){const period=document.getElementById('windrosePeriod')?.value||'annual',w=kqWindSpec(r,period,si);if(w.valid){const dir=w.dir?.n?w.dir.name:'No non-calm sector',share=w.dir?.n?100*w.dir.n/w.valid:0,calm=100*w.calm/w.valid;insight('Selected period',dir+' accounts for '+share.toFixed(1)+'% of valid hours; calm fraction '+calm.toFixed(1)+'%. '+(calm>=50?'Wind-driven ventilation is frequently unavailable; provide mechanical or stack-driven alternatives.':'Compare dominant directions with outdoor-air intakes, pedestrian wind and building openings.'));}insight('Cold-weather exposure',I.cold);insight('Structural and civil screening',I['discipline-5']);}
+}
+function renderDegreeStudy(r,si){
+ const target=document.getElementById('hdd-cdd'),h=document.getElementById('hddBase'),c=document.getElementById('cddBase');if(!target||!h||!c)return;
+ const back=v=>si?v:(v-32)/1.8,heat=back(Number(h.value)),cool=back(Number(c.value));if(!h.value||!c.value||!Number.isFinite(heat)||!Number.isFinite(cool))return;
+ const q=KlimaStudy.degreeStudy(r,heat,cool),unit=KlimaStudy.transform('degreeDay',si)[2],cv=v=>KlimaStudy.cv(v,'degreeDay',si),show=v=>KlimaStudy.show(v,'degreeDay',si,0),peak=k=>q.months.map(m=>m[k]).filter(Number.isFinite);
+ const put=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};
+ put('annual-hdd',show(q.hdd));put('annual-cdd',show(q.cdd));put('monthly-hdd-max',show(peak('hdd').length?Math.max(...peak('hdd')):null));put('monthly-cdd-max',show(peak('cdd').length?Math.max(...peak('cdd')):null));
+ put('annual-hdd-label','Annual HDD · base '+KlimaStudy.show(heat,'temperature',si));put('annual-cdd-label','Annual CDD · base '+KlimaStudy.show(cool,'temperature',si));
+ if(typeof Chart!=='undefined'){updateHDDChart(q.months.map(m=>cv(m.hdd)));updateCDDChart(q.months.map(m=>cv(m.cdd)));}
+ renderTabIntelligence('hdd-cdd',r,si);const panel=target.querySelector('.kq-tab-intelligence'),p=document.createElement('p');p.textContent='Selected bases: '+show(q.hdd)+' heating, '+show(q.cdd)+' cooling; '+q.valid+' / '+q.days+' complete days. Hourly exposure is '+KlimaStudy.show(q.hdh,'degreeHour',si,0)+' heating and '+KlimaStudy.show(q.cdh,'degreeHour',si,0)+' cooling. Daily averaging can cancel same-day heating and cooling excursions; use hourly degree-hours to assess intermittent loads. Classification and the PDF baseline retain their standard reference base.';panel?.append(p);
+}
+function renderPsychrometricStudy(r,si){
+ const q=KlimaStudy.psychroSpec(r,si),el=document.getElementById('chart');if(!el)return;
+ if(!q){el.textContent='Not available — paired temperature, relative humidity and station pressure required.';return;}
+ if(typeof Plotly==='undefined'){el.innerHTML=KlimaStudy.psychroSVG(r,si);return;}
+ const traces=[],band=q.polygon;
+ if(typeof showComfortZone==='undefined'||showComfortZone)traces.push({x:band.map(v=>v[0]),y:band.map(v=>v[1]),type:'scatter',mode:'lines',fill:'toself',fillcolor:'rgba(40,154,97,.16)',line:{color:'#298655',width:1.5},name:'Outdoor screening band'});
+ if(typeof showHumidityLines==='undefined'||showHumidityLines){for(const curve of q.curves)traces.push({x:curve.x,y:curve.y,type:'scatter',mode:'lines',name:curve.rh+'% RH',line:{color:curve.rh===100?'#194e5c':'#a3b3bc',width:curve.rh===100?2:1},showlegend:curve.rh===100,hovertemplate:curve.rh+'% RH<extra></extra>'});for(const curve of q.enthalpy)traces.push({x:curve.x,y:curve.y,type:'scatter',mode:'lines',name:'h = '+curve.h.toFixed(1)+' '+q.unitH,line:{color:'#b39a82',width:1,dash:'dot'},showlegend:false});}
+ traces.push({x:q.x,y:q.y,type:'scattergl',mode:'markers',name:'Hourly weather',marker:{size:4,opacity:.38,color:q.month,colorscale:'Viridis',cmin:1,cmax:12,colorbar:{title:'Month'}},hovertemplate:'Dry bulb %{x:.1f} '+q.unitX+'<br>Humidity ratio %{y:.2f} '+q.unitY+'<extra></extra>'});
+ const layout=kqLayout('Outdoor psychrometric chart · '+KlimaStudy.show(q.pressure,'pressure',si,2),'Humidity ratio ('+q.unitY+')');layout.height=590;layout.xaxis.title='Dry bulb ('+q.unitX+')';layout.yaxis.range=[0,Math.max(1,...q.y,...band.map(v=>v[1]))*1.1];layout.xaxis.range=[q.curves[0].x[0],q.curves[0].x.at(-1)];Plotly.react(el,traces,layout,kqConfig);
+ const comfort=r.intelligence.comfort,put=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v==null?'Not available':Number(v).toLocaleString();};put('comfort-hours',comfort.mild);put('overheating-hours',comfort.hot);put('underheating-hours',comfort.cold);
+ renderTabIntelligence('psychro',r,si);const panel=document.querySelector('#psychro .kq-tab-intelligence'),p=document.createElement('p');p.textContent='Outdoor screening only: '+comfort.mild+' mild, '+comfort.hot+' above temperature range, '+comfort.cold+' below temperature range, '+comfort.other+' humidity outside range within temperature band, '+comfort.missing+' missing. RH and enthalpy curves use median station pressure; each hourly point uses its own pressure. This is not ASHRAE 55 indoor comfort compliance.';panel?.append(p);
 }
