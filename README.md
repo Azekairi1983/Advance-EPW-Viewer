@@ -3,3 +3,48 @@ This analysis is based on typical meteorological year data and should be
 supplemented with local building codes, standards, and professional design expertise.
 For research applications, consider consulting peer-reviewed climate studies
 and local meteorological authorities for site-specific validation.
+
+## KlimaKoIQ analysis engine
+
+The existing Firebase-authenticated frontend is retained. `engine.js` is a shared,
+dependency-free hourly EPW validation and calculation module. The quality-checked
+dashboard works on static GitHub Pages without uploading files. For local frontend
+and backend operation, use Node.js 20+:
+
+```
+node server.js
+node --test engine.test.js
+```
+
+Open http://127.0.0.1:8080. Firebase may require localhost to be an authorized
+domain. POST plain EPW text to `/api/analyze` for JSON results. This local-only
+server does not store uploads and is not configured for public deployment.
+
+The shared engine verifies a full ordered 8760/8784-hour calendar, excludes invalid
+core field values, groups days by calendar date, and withholds incomplete totals.
+Legacy charts and exports are enabled only for complete non-leap files with valid
+core fields and hourly precipitation. The legacy classification and outdoor comfort
+rules are screening approximations, not verified ASHRAE compliance or design data.
+
+EPW reference: https://bigladdersoftware.com/epx/docs/23-1/auxiliary-programs/energyplus-weather-file-epw-data-dictionary.html
+
+## Climate analytics charts
+
+The quality-checked dashboard includes monthly temperature percentile box plots,
+monthly hourly average profiles, solar component energy totals, hourly calendar
+heatmaps and annual/monthly wind roses. Chart units can be toggled independently.
+Heatmap color scaling can use the 2nd–98th percentiles without modifying the raw
+values; missing samples remain blank. Wind frequencies share a valid-hour denominator
+and exclude calm hours from directional bins. Empirical heating/cooling percentiles
+are explicitly not certified ASHRAE design conditions. Zero recorded precipitation
+is not evidence that a location received no rain; EPW precipitation coverage varies.
+
+Design inspiration and cross-checking: EPW Insights by Ehsan Rostami,
+https://epwinsights.github.io/ (AGPL-3.0). No source code or bundled assets from
+that project are included here; its public sample EPWs were used locally to test
+the independently implemented analysis. Outdoor UTCI, SET, MRT and future climate
+morphing are not implemented or claimed to be validated by this update.
+
+For repeatable data reconciliation with a local directory of independent EPW
+files, run `node validate-samples.js /path/to/epw-directory`. The reference
+sample data are not redistributed in this repository.
