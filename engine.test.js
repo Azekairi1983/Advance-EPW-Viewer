@@ -90,3 +90,23 @@ test('startup screen waits for authentication and DOM readiness',()=>{
  assert.equal((html.match(/class="tab(?: active)?" data-tab="/g)||[]).length,10);
  assert.doesNotMatch(html,/id="downloadReport"/);
 });
+
+test('unit-aware shared study and Wainwright reference conversions',()=>{
+ const E=require('./engine'),S=require('./climate-study'),P=require('./scientific-report');
+ const r=analyze(fixture()),si=S.build(r,true),ip=S.build(r,false),metric=(b,id)=>b.rows.find(m=>m.id===id);
+ assert.ok(Math.abs(S.cv(12.921,'delta',false)-23.2578)<1e-8);
+ assert.ok(Math.abs(S.cv(5521,'degreeDay',false)-9937.8)<1e-8);
+ assert.ok(Math.abs(S.cv(59,'degreeDay',false)-106.2)<1e-8);
+ assert.equal(E.zones(5400,800,5521).ashrae,'7');
+ assert.equal(E.zones(5400,800,5521).necb,'7A');
+ assert.equal(E.zones(4770,800,4881).ashrae,'6');
+ const rh=S.regression({slope:-.7477,intercept:70,rmse:16.607},'temperature','percent',false);
+ assert.ok(Math.abs(rh.slope+.4153888889)<1e-8);assert.ok(Math.abs(rh.intercept-83.29244444)<1e-6);
+ assert.ok(Math.abs(metric(ip,'hdd').value-metric(si,'hdd').value*1.8)<1e-8);
+ const pdf=P.render(r,'synthetic.epw',false),csv=S.csv(ip);
+ assert.ok(pdf.includes(metric(ip,'hdd').display));assert.ok(csv.includes(String(metric(ip,'hdd').value)));
+ assert.ok(pdf.includes('Mean dry bulb by month'));assert.equal(si.monthlyHeat.length,24);assert.equal(si.monthlyHeat[0].length,12);
+ assert.ok(S.heatSVG(si).startsWith('<svg'));assert.ok(!pdf.includes('NaN'));
+ const incomplete=S.build(analyze(fixture({missing:true})),false);assert.equal(metric(incomplete,'hdd').display,'Not available');
+ assert.equal(r.intelligence.comfort.mild+r.intelligence.comfort.hot+r.intelligence.comfort.cold+r.intelligence.comfort.other+r.intelligence.comfort.missing,r.annual.hours);
+});
