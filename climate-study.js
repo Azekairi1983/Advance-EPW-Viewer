@@ -2,7 +2,7 @@
 (function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory(require('./engine'));else root.KlimaStudy=factory(root.KlimaEngine);})(globalThis,function(engine){
 'use strict';
 const F=Number.isFinite,M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],D=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
-const affine={temperature:[1.8,32,'°C','°F'],delta:[1.8,0,'°C','°F'],degreeDay:[1.8,0,'°C·day','°F·day'],degreeHour:[1.8,0,'°C·h','°F·h'],solar:[.316998,0,'kWh/m²','kBtu/ft²'],irradiation:[.316998,0,'Wh/m²','Btu/ft²'],speed:[2.236936,0,'m/s','mph'],rain:[.0393700787,0,'mm','in'],snow:[.393700787,0,'cm','in'],pressure:[.000145037738,0,'Pa','psi'],enthalpy:[.429922614,7.688,'kJ/kg dry air','Btu/lb dry air'],ratio:[7,0,'g/kg','gr/lb'],percent:[1,0,'%','%'],hours:[1,0,'h','h'],days:[1,0,'days','days'],count:[1,0,'','']};
+const affine={loadEnergy:[1.5477207,0,'kWh per (kg/s dry air)','kBtu per (lb/s dry air)'],loadPower:[1.5477207,0,'kW per (kg/s dry air)','kBtu/h per (lb/s dry air)'],waterMass:[1,0,'kg per (kg/s dry air)','lb per (lb/s dry air)'],length:[3.280839895,0,'m','ft'],temperature:[1.8,32,'°C','°F'],delta:[1.8,0,'°C','°F'],degreeDay:[1.8,0,'°C·day','°F·day'],degreeHour:[1.8,0,'°C·h','°F·h'],solar:[.316998,0,'kWh/m²','kBtu/ft²'],irradiation:[.316998,0,'Wh/m²','Btu/ft²'],speed:[2.236936,0,'m/s','mph'],rain:[.0393700787,0,'mm','in'],snow:[.393700787,0,'cm','in'],pressure:[.000145037738,0,'Pa','psi'],enthalpy:[.429922614,7.688,'kJ/kg dry air','Btu/lb dry air'],ratio:[7,0,'g/kg','gr/lb'],percent:[1,0,'%','%'],hours:[1,0,'h','h'],days:[1,0,'days','days'],count:[1,0,'','']};
 const transform=(kind,si)=>{const p=affine[kind]||affine.count;return si?[1,0,p[2]]:[p[0],p[1],p[3]]};
 const cv=(v,k,si,difference=false)=>{const [a,b]=transform(k,si);return F(v)?v*a+(difference?0:b):null;};
 const fmt=(v,d=1)=>F(v)?v.toLocaleString('en-US',{maximumFractionDigits:d}):'Not available';
@@ -10,7 +10,7 @@ const show=(v,k,si,d=1)=>F(v)?fmt(cv(v,k,si),d)+(transform(k,si)[2]?' '+transfor
 const fieldKinds={dryBulbTemp:'temperature',dewPointTemp:'temperature',relativeHumidity:'percent',globalHorizontalRadiation:'irradiation',windSpeed:'speed',atmosphericPressure:'pressure',snowDepth:'snow',precipitableWater:'rain',liquidPrecipitationDepth:'rain',extraterrestrialHorizontal:'irradiation',extraterrestrialDirectNormal:'irradiation',horizontalInfrared:'irradiation',directNormalRadiation:'irradiation',diffuseHorizontalRadiation:'irradiation'};
 function regression(r,xkind,ykind,si){const [a,b]=transform(xkind,si),[c,d]=transform(ykind,si);return {...r,slope:F(r.slope)?c*r.slope/a:null,intercept:F(r.intercept)&&F(r.slope)?c*r.intercept+d-c*r.slope*b/a:null,rmse:F(r.rmse)?Math.abs(c)*r.rmse:null};}
 function build(r,si=true,limits={}){
- const a=r.annual,e=r.exposure,i=r.intelligence,sys=engine.systemExposure(e.samples,limits),p=sys.limits,rows=[],findings=[];
+ const a=r.annual,e=r.exposure,i=r.intelligence,sys=engine.systemExposure(e.samples,limits),p=sys.limits,ops=engine.operationsStudy(e.samples,limits),rows=[],findings=[];
  const add=(id,label,v,kind,n,method,d=1)=>rows.push({id,label,value:cv(v,kind,si),unit:transform(kind,si)[2],display:show(v,kind,si,d),n,method});
  const f=(v,k,d=1)=>show(v,k,si,d),n=e.n,base=f(18.3333333333,'temperature',2);
  add('mean','Mean dry bulb',a.meanTemperatureC,'temperature',n,'Hourly dry bulb');add('min','Minimum dry bulb',a.minimumTemperatureC,'temperature',n,'Hourly dry bulb');add('max','Maximum dry bulb',a.maximumTemperatureC,'temperature',n,'Hourly dry bulb');
@@ -32,6 +32,28 @@ function build(r,si=true,limits={}){
  for(const [id,label,v,k,method] of [['frost','Heat recovery frost-control exposure',sys.frost,'hours','Outdoor dry bulb below '+f(p.hrvFrostC,'temperature')],['backup','Heat pump backup exposure',sys.backup,'hours','Outdoor dry bulb below '+f(p.heatPumpBackupC,'temperature')],['economizer','Economizer candidate exposure',sys.economizer,'hours','Dry bulb '+f(p.economizerMinC,'temperature')+' to '+f(p.economizerMaxC,'temperature')+'; enthalpy ≤ '+f(p.economizerMaxEnthalpy,'enthalpy')],['night','Night cooling candidate exposure',sys.night,'hours','EPW hours ending 01–06 or 22–24; '+f(p.nightCoolingMinC,'temperature')+' to '+f(p.nightCoolingMaxC,'temperature')]])add(id,label,v.hours,k,v.n,method,0);
  add('enthalpy50','Median outdoor moist-air enthalpy',r.supplemental.enthalpy.median,'enthalpy',r.supplemental.enthalpy.n,'Pressure-aware humidity ratio and moist-air enthalpy');
  add('nearSat','Hours within 2°C dew point spread',r.supplemental.dewPointSpread.within2C,'hours',r.supplemental.dewPointSpread.n,'Outdoor near-saturation, not surface condensation',0);
+ const oa=ops.annual,flow=si?'1 kg/s':'1 lb/s';
+ for(const [id,label,key,kind,method] of [
+ ['oaHeat','Annual outdoor-air sensible heating','sensibleHeat','loadEnergy','Heating reference '+f(p.indoorHeatC,'temperature')],
+ ['oaCool','Annual outdoor-air sensible cooling','sensibleCool','loadEnergy','Cooling reference '+f(p.indoorCoolC,'temperature')],
+ ['oaLatent','Annual outdoor-air latent removal equivalent','latent','loadEnergy','Moisture above '+f(p.indoorCoolC,'temperature')+' / '+fmt(p.indoorRH)+'% RH'],
+ ['oaHumid','Annual outdoor-air humidification water','humidification','waterMass','Moisture below '+f(p.indoorHeatC,'temperature')+' / '+fmt(p.indoorRH)+'% RH'],
+ ['oaRecovery','Ideal sensible heat-recovery potential','recovery','loadEnergy','Heating × '+fmt(100*p.heatRecoveryEfficiency)+'% effectiveness; excludes defrost, bypass and fans']
+ ])add(id,label,oa?.[key],kind,ops.n,'Continuous '+flow+' dry air; '+method);
+ for(const [id,label,key] of [['oaPeakHeat','Peak outdoor-air sensible heating','heat'],['oaPeakCool','Peak outdoor-air sensible cooling','cool'],['oaPeakLatent','Peak outdoor-air latent removal','latent']])add(id,label,ops.peaks?.[key],'loadPower',ops.n,'Observed normalized peak, not equipment sizing',2);
+ for(const [id,label,v,method] of [
+ ['towerFull','Water-side full free-cooling candidates',ops.towerFull,'WB + tower '+f(p.towerApproachC,'delta')+' + HX '+f(p.hxApproachC,'delta')+' ≤ CHWS '+f(p.chwsC,'temperature')],
+ ['towerPartial','Water-side partial pre-cooling candidates',ops.towerPartial,'Predicted water temperature between CHWS and CHWR '+f(p.chwrC,'temperature')],
+ ['towerNone','Water-side temperature criterion not met',ops.towerNone,'Predicted water temperature ≥ CHWR '+f(p.chwrC,'temperature')],
+ ['evap','Direct evaporative cooling temperature candidates',ops.evap,'DB > cooling reference; DB − '+fmt(p.evapEfficiency,2)+' × (DB − WB) ≤ '+f(p.indoorCoolC,'temperature')+'; final humidity not constrained'],
+ ['vent','Natural ventilation weather candidates',ops.ventilation,'DB '+f(p.ventMinC,'temperature')+'–'+f(p.ventMaxC,'temperature')+'; DP ≤ '+f(p.ventMaxDewC,'temperature')+'; wind '+f(p.ventMinWind,'speed')+'–'+f(p.ventMaxWind,'speed')],
+ ['humid','Outdoor-air moisture removal candidates',ops.humid,'Humidity ratio above indoor cooling reference'],
+ ['dry','Outdoor-air humidification candidates',ops.dry,'Humidity ratio below indoor heating reference']
+ ])add(id,label,v.hours,'hours',v.n,method,0);
+ add('towerMissing','Hours outside supported liquid-water wet-bulb calculation',a.hours-ops.towerFull.n,'hours',a.hours,'Not evaluated for tower operation; cold or invalid conditions',0);
+ add('backupRun','Longest backup-temperature exposure',ops.backupRun.max,'hours',ops.backupRun.n,'Continuous hours below '+f(p.heatPumpBackupC,'temperature')+'; missing breaks runs',0);
+ add('frostRun','Longest heat-recovery frost-temperature exposure',ops.frostRun.max,'hours',ops.frostRun.n,'Continuous hours below '+f(p.hrvFrostC,'temperature')+'; missing breaks runs',0);
+ if(r.persistence){add('coldPersist','Next-hour freezing persistence',r.persistence.freezeTransition.p,'percent',r.persistence.freezeTransition.n,'Empirical conditional frequency; not a forecast');add('coldP90','P90 duration of completed freezing episodes',r.persistence.cold.p90,'hours',r.persistence.cold.complete,'Boundary-censored runs excluded');add('hotRun','Longest observed period above '+f(28,'temperature',0),r.persistence.hot.max,'hours',n,'Continuous hourly exposure; missing breaks runs',0);}
  add('shift','HDD after uniform '+f(2,'delta')+' shift',e.shift?.hdd,'degreeDay',a.completeDays,'Same hourly weather sequence; not a climate forecast',0);
  add('shiftCDD','CDD after uniform '+f(2,'delta')+' shift',e.shift?.cdd,'degreeDay',a.completeDays,'Same hourly weather sequence',0);
  for(const [key,label] of [['mild','Mild temperature and RH'],['hot','Above mild temperature range'],['cold','Below mild temperature range'],['other','Within temperature range, RH outside range'],['missing','Missing temperature or RH']])add('comfort-'+key,label,i.comfort[key],'hours',a.hours,'Exclusive outdoor screening categories; '+f(18,'temperature')+'–'+f(28,'temperature')+' and 30–70% RH',0);
