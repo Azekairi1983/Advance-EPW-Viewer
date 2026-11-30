@@ -58,7 +58,7 @@ test('workspace retains PDF and CSV exports and waits for sign-out before relati
  assert.doesNotMatch(html,/id="downloadReport"|getElementById\('downloadReport'\)/);
  assert.match(html,/id="downloadPDFReport"/);assert.match(html,/id="downloadAllCSV"/);
  assert.match(html,/KlimaScientificReport\.open\(window\.currentQualityResult/);
- assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.9\.6#signin'/);
+ assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html\?v=2\.9\.7#signin'/);
 });
 
 test('EPW reads are attempted even with zero browser size and distinguish invalid content',async()=>{const read=require('./epw-upload');const source=fixture();assert.equal(await read({name:'weather.epw',size:0,text:async()=>source},null),source);await assert.rejects(read({name:'empty.epw',size:0,text:async()=>''},null),/No usable EPW text/);await assert.rejects(read({name:'invalid.epw',size:10,text:async()=>'<html>'},null),/LOCATION header/);});
@@ -468,7 +468,7 @@ test('advanced science preserves paired counts, deterministic uncertainty and ho
  for(let i=8;i<lines.length;i++){const x=lines[i].split(','),h=(i-8)%24;x[6]=(20+8*Math.sin(h*Math.PI/12)).toFixed(3);x[7]=(8+3*Math.sin((i-8)/100)).toFixed(3);x[8]=50;x[13]=Math.max(0,600*Math.sin((h-6)*Math.PI/12)).toFixed(2);lines[i]=x.join(',');}
  const r=analyze(lines.join('\n')),b=S.build(r,true),s=b.science;
  assert.ok(s.models.some(x=>x[0]==='Dry bulb'));assert.ok(s.models.every(x=>x.slice(6).every(Number.isFinite)));assert.ok(s.models.every(x=>x[2]>0&&x[3]>0&&x[4]>0));
- assert.ok(s.regimes.length>0);assert.equal(s.regimes.reduce((a,x)=>a+x[1],0),s.components[0][1]);assert.ok(s.uncertainty.every(x=>x[2]<=x[3]&&x[3]<=x[4]));
+ assert.ok(s.regimes.length>=2&&s.regimes.length<=4);assert.equal(s.regimes.reduce((a,x)=>a+x[1],0),s.components[0][1]);assert.ok(s.regimes.every(x=>!/^Regime \d/.test(x[0])));assert.equal(s.regimeDetails.length,s.regimes.length);assert.deepEqual(s.regimes,S.build(r,true).science.regimes);assert.ok(s.uncertainty.every(x=>x[2]<=x[3]&&x[3]<=x[4]));
  assert.deepEqual(s.uncertainty,S.build(r,true).science.uncertainty);assert.match(S.csv(b),/Advanced science/);assert.match(P.render(r,'test',true),/Model comparison, weather regimes and uncertainty/);
  assert.equal(S.build(analyze(fixture({missing:true})),true).science.uncertainty.length,0);
 });
@@ -483,7 +483,7 @@ test('equipment comparison ranks only fully served alternatives and never extrap
 
 test('local climate profiles are validated, comparable and omit location identity',()=>{const S=require('./climate-study'),r=analyze(fixture()),p=S.researchProfile(r);assert.ok(p);assert.equal(p.vector.length,36);assert.deepEqual(Object.keys(p).sort(),['schema','vector']);assert.equal(S.researchSimilarity(p,p),0);assert.ok(S.researchSimilarity(p,{...p,vector:p.vector.map((v,i)=>i%3===0?v+1:v)})>0);assert.throws(()=>S.validateResearchProfile({...p,vector:[1]}),/Invalid/);assert.equal(S.researchProfile(analyze(fixture({missing:true}))),null);});
 
-test('automatic intelligence is visible in climate summary and release cache versions agree',()=>{const fs=require('node:fs'),p=require('node:path'),read=x=>fs.readFileSync(p.join(__dirname,x),'utf8'),dash=read('dashboard.js'),html=read('ace.html'),index=read('index.html'),worker=read('analysis-worker.js');const summary=dash.slice(dash.indexOf('function renderUnifiedStudy'),dash.indexOf('const advHero=add(advanced'));assert.match(summary,/add\(panel,'section'\)/);assert.match(summary,/Engineering decision brief/);assert.match(summary,/Climate-ranked system alternatives/);assert.match(summary,/Predictive model comparison/);assert.match(summary,/temperature-scenarios/);assert.match(index,/ace\.html\?v=2\.9\.6/);assert.match(dash,/analysis-worker\.js\?v=2\.9\.6/);assert.match(worker,/engine\.js\?v=2\.9\.6/);for(const script of ['engine','dashboard','climate-study','scientific-report'])assert.ok(html.includes(script+'.js?v=2.9.6'));});
+test('automatic intelligence is visible in climate summary and release cache versions agree',()=>{const fs=require('node:fs'),p=require('node:path'),read=x=>fs.readFileSync(p.join(__dirname,x),'utf8'),dash=read('dashboard.js'),html=read('ace.html'),index=read('index.html'),worker=read('analysis-worker.js');const summary=dash.slice(dash.indexOf('function renderUnifiedStudy'),dash.indexOf('const advHero=add(advanced'));assert.match(summary,/add\(panel,'section'\)/);assert.match(summary,/Engineering decision brief/);assert.match(summary,/Climate-ranked system alternatives/);assert.match(summary,/Predictive model comparison/);assert.match(summary,/temperature-scenarios/);assert.match(index,/ace\.html\?v=2\.9\.7/);assert.match(dash,/analysis-worker\.js\?v=2\.9\.7/);assert.match(worker,/engine\.js\?v=2\.9\.7/);for(const script of ['engine','dashboard','climate-study','scientific-report'])assert.ok(html.includes(script+'.js?v=2.9.7'));});
 
 test('default engineering workspace does not expose disconnected AI and research tools',()=>{const fs=require('node:fs'),p=require('node:path'),c=fs.readFileSync(p.join(__dirname,'dashboard.js'),'utf8');assert.doesNotMatch(c,/Optional on-device AI decision assistant|Historical daily temperature forecast \(separate from EPW\)|Project-specific equipment and life-cycle comparison|Opt-in local climate learning and comparison|Optional research contribution/);assert.match(c,/Persistent operating conditions/);assert.match(c,/Thermal exposure variability/);assert.match(c,/Recurring weather regimes/);});
 
@@ -568,3 +568,33 @@ test('shared feedback client requires consent and verified sign-in; private aggr
  const out=await readFeedback('klimakoiq','test-token',async()=>({ok:true,json:async()=>({documents:[{name:'private/account-id',fields}]})}));
  assert.equal(out.accepted,1);assert.ok(!JSON.stringify(out).includes('account-id'));assert.ok(!JSON.stringify(out).includes('test-token'));
 });
+
+test('model worker retries invalid output, supports non-FP16 GPU and reports actual execution',async()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),R=require('./local-review');
+ const stage=R.profiles.lightweight[0],fp16=stage[0],fp32=stage[1],secondary=R.profiles.standard[1][1];
+ assert.match(fp32,/f32/);assert.match(secondary,/f32/);
+ const rows=[{id:'cooling',equipment:'Cooling',evidence:'Qualified',verify:'Capacity'}],attempted=[],unloaded=[];let output;
+ const valid=JSON.stringify({review:[{id:'cooling',risk:'capacity'}]});
+ const runtime={prebuiltAppConfig:{model_list:[fp16,fp32,secondary].map(model_id=>({model_id}))},CreateMLCEngine:async id=>{attempted.push(id);return {chat:{completions:{create:async()=>({choices:[{message:{content:id===fp32?'{"review":[{"id":"invented","risk":"capacity"}]}':valid}}]})}},unload:async()=>{unloaded.push(id)}};}};
+ const code=fs.readFileSync(require('node:path').join(__dirname,'local-review-worker.js'),'utf8').replace("await import('https://esm.sh/@mlc-ai/web-llm@0.2.89')",'runtime');
+ const self={postMessage:x=>{output=x;}};vm.runInNewContext(code,{self,navigator:{gpu:{requestAdapter:async()=>({features:new Set()})}},runtime});
+ await self.onmessage({data:{rows,methods:[],stages:[[fp16,fp32,secondary]]}});
+ assert.deepEqual(attempted,[fp32,secondary]);assert.deepEqual(unloaded,attempted);assert.equal(output.status,'completed');assert.equal(output.results[0].model,secondary);assert.equal(output.attempts[0].status,'requires-f16');assert.equal(output.attempts[1].status,'invalid-output');
+});
+
+test('automatic AI selection requires no manual model tiers and preserves conservative device fallback',()=>{
+ const R=require('./local-review'),fs=require('node:fs');
+ assert.equal(R.autoProfile({deviceMemory:8,userAgent:'Desktop'}),'advanced');
+ assert.equal(R.autoProfile({deviceMemory:4,userAgent:'Desktop'}),'standard');
+ assert.equal(R.autoProfile({deviceMemory:2,userAgent:'Desktop'}),'lightweight');
+ assert.equal(R.autoProfile({deviceMemory:4,userAgent:'Android'}),'lightweight');
+ assert.equal(R.autoProfile({deviceMemory:8,userAgent:'Android'}),'standard');
+ assert.equal(R.autoProfile({}),'standard');
+ assert.match(R.profiles.advanced[0][0],/9B/);
+ assert.ok(R.profiles.advanced[0].some(x=>x.includes('0.8B')));
+ const html=fs.readFileSync(require('node:path').join(__dirname,'ace.html'),'utf8');
+ assert.doesNotMatch(html,/kq-local-model-mode|Two-model desktop review|Advanced desktop review/);
+ assert.match(html,/kq-ai-download-consent/);
+});
+
+test('single local model exposes only evidence-linked verification priorities',()=>{const R=require('./local-review'),rows=[{id:'cooling',equipment:'Cooling',verify:'Verify capacity'}];const x=R.consensus([{model:'one',review:[{id:'cooling',risk:'capacity'}]}],rows);assert.equal(x.independent,false);assert.equal(x.agreed.length,0);assert.equal(x.reviewed[0].verify,'Verify capacity');});
