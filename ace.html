@@ -6,7 +6,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>KlimaKoIQ | Engineering workspace</title>
-  <link rel="stylesheet" href="professional.css?v=2.6.1">
+  <link rel="stylesheet" href="professional.css?v=2.7.0">
   
   <!-- Firebase SDK -->
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
@@ -33,6 +33,7 @@
       if (!kqAuthResolved || !kqWorkspaceReady) return;
       document.documentElement.classList.remove('kq-booting');
       const splash=document.getElementById('kq-startup');if(splash)splash.hidden=true;
+      if(currentUser)setTimeout(()=>{if(typeof startVancouverOnce==='function')startVancouverOnce();},0);
     }
     window.addEventListener('DOMContentLoaded',()=>{kqWorkspaceReady=true;finishKqStartup();setTimeout(()=>{if(!kqAuthResolved){showAuthOverlay();const msg=document.getElementById('authMessage');if(msg)msg.textContent='Unable to verify your session. Check your internet connection and try signing in.';}},15000);});
     
@@ -1846,8 +1847,8 @@
             KQ
           </div>
           <div>
-            <h2 style="margin: 0; color: #2c3e50;">KlimaKoIQ <span style="font-size:.65em;color:#087a82">2.6.1</span></h2>
-            <p style="margin:5px 0 0;color:#495057;font-size:.9rem;font-weight:500">Climate intelligence · Engineering analytics · Fast dashboard</p>
+            <h2 style="margin: 0; color: #2c3e50;">KlimaKoIQ <span style="font-size:.65em;color:#087a82">2.7.0</span></h2>
+            <p style="margin:5px 0 0;color:#495057;font-size:.9rem;font-weight:500">Climate intelligence · Pre-design engineering</p>
           </div>
         </div>
         <div class="user-info">
@@ -1866,8 +1867,9 @@
     </header>
 
     <div id="uploadSection">
-      <h2>Start a climate analysis</h2><p>Upload or drop an EPW weather file. Your weather data stays on your device.</p>
-      <input type="file" id="fileInput" accept=".epw,text/plain" aria-label="Choose EPW weather file"><br>
+      <h2>Start a climate analysis</h2><p>Upload or drop an EPW or single-station ZIP weather archive. Your weather data stays on your device.</p>
+      <input type="file" id="fileInput" accept=".epw,.zip,text/plain,application/zip" aria-label="Choose EPW or ZIP weather archive"><br>
+      <div class="kq-sample-controls"><button type="button" id="kq-sample" onclick="loadVancouverSample()">Load Vancouver sample</button> <a href="https://climate.onebuilding.org/WMO_Region_4_North_and_Central_America/CAN_Canada/BC_British_Columbia/CAN_BC_Vancouver.Harbour.CS.712010_TMYx.2011-2025.zip" target="_blank" rel="noopener">Download Vancouver weather ZIP</a></div>
       <p id="upload-status" role="status" aria-live="polite"></p>
       <details class="epw-paste"><summary>Having trouble opening a file? Paste EPW text instead.</summary><label for="epw-paste-text" style="display:block!important">EPW content</label><textarea id="epw-paste-text" rows="4" placeholder="Paste the complete EPW file contents"></textarea><button type="button" id="epw-paste-run">Analyze pasted weather data</button></details>
       <label><strong>Select Weather Parameter:</strong></label><br>
@@ -2904,9 +2906,22 @@
       }
     }
 
+    let kqSampleAttempted=false;
+    async function loadVancouverSample(){
+      const button=document.getElementById('kq-sample'),status=document.getElementById('upload-status');if(!button||button.disabled)return;
+      const request=window.klimaUploadId,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);button.disabled=true;status.textContent='Fetching public Vancouver Harbour TMYx 2011–2025 sample…';
+      try{
+        const url='https://climate.onebuilding.org/WMO_Region_4_North_and_Central_America/CAN_Canada/BC_British_Columbia/CAN_BC_Vancouver.Harbour.CS.712010_TMYx.2011-2025.zip';
+        const res=await fetch(url,{signal:controller.signal,credentials:'omit'});if(!res.ok)throw Error('Download failed');
+        const blob=await res.blob();if(request!==window.klimaUploadId||!currentUser)return;
+        await handleFile(new File([blob],'CAN_BC_Vancouver.Harbour.CS.712010_TMYx.2011-2025.zip',{type:'application/zip'}));
+      }catch(error){if(request===window.klimaUploadId)status.textContent='Automatic sample download unavailable. Use the Vancouver weather ZIP link and upload the downloaded archive, or choose any local EPW.';}
+      finally{clearTimeout(timer);button.disabled=false;}
+    }
+    function startVancouverOnce(){if(!currentUser||kqSampleAttempted||window.klimaUploadId)return;kqSampleAttempted=true;void loadVancouverSample();}
     async function handleFile(file) {
-      if (!file.name.toLowerCase().endsWith('.epw')) {
-        alert('Please select a valid EPW file.');
+      if (!/\.(epw|zip)$/i.test(file.name)) {
+        alert('Please select an EPW or a ZIP containing one EPW.');
         return;
       }
       const request=++window.klimaUploadId;
@@ -2927,7 +2942,7 @@
         try {
           if(request!==window.klimaUploadId)return;
           const app=document.getElementById('mainApp');
-          app.classList.add('analysis-loading','limited-data');
+          app.classList.add('analysis-loading','limited-data');document.querySelectorAll('.kq-fallback').forEach(e=>e.remove());document.querySelectorAll('.kq-fallback-active').forEach(e=>e.classList.remove('kq-fallback-active'));
           weatherData=null;globalClimateData=null;
           window.currentQualityResult=null;window.currentStudyResult=null;window.currentStudy=null;
           window.currentEpwSource=content;window.legacyUnavailable='Preparing engineering tools…';
@@ -2942,14 +2957,14 @@
           document.getElementById('downloadAllCSV').disabled=false;
           document.getElementById('downloadPDFReport').disabled=false;
           if(summary.annual.hours!==8760 || Object.keys(summary.missing).some(key=>!['liquidPrecipitationDepth','liquidPrecipitationQuantity'].includes(key))) {
-            document.getElementById('weatherFileInfo').textContent=`Weather File: ${filename} — quality-checked summary only`;
-            window.legacyUnavailable='This EPW has incomplete core values or leap-year records. Climate Analysis, Advanced Metrics, Heat Maps, Wind Rose and Daylighting Analysis use quality-checked data; other legacy tools require 8,760 valid core records.';
+            document.getElementById('weatherFileInfo').textContent=`Weather File: ${filename} — quality-checked analysis · fallback views`;
+            window.legacyUnavailable='This EPW has incomplete core values or leap-year records. Climate Analysis, Advanced Metrics, Heat Maps, Wind Rose and Daylighting Analysis use quality-checked data; other analysis tabs display quality-aware fallback views when legacy interactive controls cannot safely run.';
             const note=document.createElement('p');note.textContent=window.legacyUnavailable;document.getElementById('verified-summary').append(note);
             app.classList.remove('analysis-loading');switchTab('climate');
             hideLoading();return;
           }
           switchTab('climate');hideLoading();
-          window.legacyUnavailable=null;app.classList.remove('analysis-loading','limited-data');parseEPWFile(content,filename,summary);
+          window.legacyUnavailable=null;app.classList.remove('analysis-loading','limited-data');document.querySelectorAll('.kq-fallback').forEach(e=>e.remove());document.querySelectorAll('.kq-fallback-active').forEach(e=>e.classList.remove('kq-fallback-active'));parseEPWFile(content,filename,summary);
           const load=async()=>{try{status.textContent='Analysis and downloads ready · Loading chart libraries…';await loadLegacyLibraries();if(request!==window.klimaUploadId)return;status.textContent='Analysis complete · All engineering tools and downloads available'+(summary.annual.precipitationMM===null?' · precipitation totals unavailable':'');const active=document.querySelector('.tabs .tab.active')?.dataset.tab;renderLegacyTab(active);}catch(error){if(request!==window.klimaUploadId)return;status.textContent='Data, recommendations and CSV are available. Chart library failed: '+error.message;status.className='upload-error';const button=document.createElement('button');button.textContent='Retry charts';button.addEventListener('click',()=>{button.remove();void load();});document.getElementById('verified-summary').append(button);}};
           void load();
         } catch (error) {
@@ -3081,6 +3096,7 @@
         else loadPlotly().then(()=>{if(window.currentQualityResult===summary&&document.querySelector('.tabs .tab.active')?.dataset.tab===tabName)renderCanonicalTab(tabName,summary,currentUnits==='SI');}).catch(error=>{document.getElementById('upload-status').textContent='Chart library unavailable: '+error.message;});
         return;
       }
+      if(window.currentQualityResult&&!weatherData&&typeof renderQualityFallback==='function'&&renderQualityFallback(tabName,window.currentQualityResult,currentUnits==='SI'))return;
       if(!weatherData)return;
       if(tabName==='climate'){if(!window.currentStudyResult)updateClimateAnalysis();return;}
       if(tabName==='advanced'){if(!window.currentStudyResult)updateAdvancedMetrics();return;}
@@ -5076,7 +5092,7 @@
 
     // Tab switching
     function switchTab(tabName) {
-      if(!['climate','advanced','heatmaps','windrose','daylighting'].includes(tabName)&&window.legacyUnavailable&&!weatherData){document.getElementById('upload-status').textContent=window.legacyUnavailable;tabName='climate';}
+      if(!document.getElementById(tabName))return;
       // Hide all tab contents
       document.querySelectorAll('.tab-content').forEach(content => {
         content.classList.remove('active');
@@ -9521,7 +9537,7 @@
         await window.firebaseAuth.signOut();
         currentUser = null;
         showAuthOverlay();
-        window.location.replace(new URL('./index.html?v=2.6.1#signin', window.location.href).href);
+        window.location.replace(new URL('./index.html?v=2.7.0#signin', window.location.href).href);
       } catch (error) {
         console.error('Logout error:', error);
         alert('Sign-out did not complete: ' + error.message);
@@ -9537,11 +9553,11 @@
       }
     });
   </script>
-  <script src="engine.js?v=2.6.1"></script>
-  <script src="epw-upload.js?v=2.6.1"></script>
-  <script src="dashboard.js?v=2.6.1"></script>
-  <script src="climate-study.js?v=2.6.1"></script>
-  <script src="scientific-report.js?v=2.6.1"></script>
+  <script src="engine.js?v=2.7.0"></script>
+  <script src="epw-upload.js?v=2.7.0"></script>
+  <script src="dashboard.js?v=2.7.0"></script>
+  <script src="climate-study.js?v=2.7.0"></script>
+  <script src="scientific-report.js?v=2.7.0"></script>
   <script>document.getElementById('epw-paste-run').addEventListener('click',()=>{const content=document.getElementById('epw-paste-text').value;if(!content.trim()){document.getElementById('upload-status').textContent='Paste the complete EPW content first.';return;}showLoading();void analyzeWeatherContent(content,'Pasted EPW',++window.klimaUploadId);});</script>
 </body>
 </html>
