@@ -187,9 +187,9 @@
     let lo=0,hi=t;for(let j=0;j<45;j++){const w=(lo+hi)/2;const v=sat(w)-.00066*(1+.00115*w)*p*(t-w);if(v>e)hi=w;else lo=w;}return (lo+hi)/2;
   }
   function windChill(t,s){if(![t,s].every(finite)||t>0||s<0)return null;const v=s*3.6;if(v<5)return t+(-1.59+.1345*t)*v/5;return 13.12+.6215*t-11.37*v**.16+.3965*t*v**.16;}
-  function zones(h18,c10){
+  function zones(h18,c10,hAshrae=h18){
     if(!finite(h18))return {ashrae:null,necb:null};
-    const ashrae=h18>7000?'8':h18>5000?'7':h18>4000?'6':!finite(c10)?null:h18>3000&&c10<=3500?'5':h18>2000&&c10<=2500?'4':null;
+    const ashrae=!finite(hAshrae)?null:hAshrae>7000?'8':hAshrae>5000?'7':hAshrae>4000?'6':!finite(c10)?null:c10>6000?'0':c10>5000?'1':c10>3500?'2':hAshrae>3000?'5':hAshrae>2000?'4':'3';
     const necb=h18>=7000?'8':h18>=6000?'7B':h18>=5000?'7A':h18>=4000?'6':h18>=3000?'5':'4';
     return {ashrae,necb};
   }
@@ -204,12 +204,13 @@
     let longest=0,run=0,crossings=0,adjacent=0,prev=null;
     for(const row of rows){const x=row.dryBulbTemp;if(finite(x)&&x<0){run++;longest=Math.max(longest,run);}else run=0;if(finite(prev)&&finite(x)){adjacent++;if((prev<0)!==(x<0))crossings++;}prev=x;}
     const daily=Array.from({length:rows.length/24},(_,i)=>rows.slice(i*24,i*24+24).map(r=>r.dryBulbTemp)).filter(d=>d.every(finite)),swing=daily.map(d=>Math.max(...d)-Math.min(...d));
-    const h18=sensitivity(dailyMeans,0,18)?.hdd??null,c10=sensitivity(dailyMeans,0,10)?.cdd??null,shift=sensitivity(dailyMeans,2),shift18=sensitivity(dailyMeans,2,18);
+    const h18=sensitivity(dailyMeans,0,18)?.hdd??null,hAshrae=sensitivity(dailyMeans,0)?.hdd??null,c10=sensitivity(dailyMeans,0,10)?.cdd??null,shift=sensitivity(dailyMeans,2),shift18=sensitivity(dailyMeans,2,18);
     const coldThreshold=complete?quantile([...t].sort((a,b)=>a-b),.01):null,cold=finite(coldThreshold)?rows.filter(r=>r.dryBulbTemp<=coldThreshold):[],wind=windFrequency(cold);
     const samples=rows.map(r=>{const w=humidityRatio(r.dryBulbTemp,r.relativeHumidity,r.atmosphericPressure);return {t:r.dryBulbTemp,h:finite(w)?1.006*r.dryBulbTemp+w/1000*(2501+1.86*r.dryBulbTemp):null,hour:r.hour};});
+    const monthHour=Array.from({length:24},(_,hour)=>Array.from({length:12},(_,month)=>sampleMetric(values(rows.filter(r=>r.month===month+1&&r.hour===hour+1),'dryBulbTemp'))));
     const snow=Array.from({length:12},(_,i)=>{const a=values(rows.filter(r=>r.month===i+1),'snowDepth');return {n:a.length,mean:mean(a),max:a.length?Math.max(...a):null,snowHours:a.length?a.filter(v=>v>0).length:null};});
     const solar=completeSum(rows,'globalHorizontalRadiation');
-    return {n,complete,thresholds:[0,-15,-25,-30].map(c=>({c,hours:n?t.filter(v=>v<c).length:null,n})),longestColdRun:n?longest:null,freezeThawDays:daily.length?daily.filter(d=>Math.min(...d)<0&&Math.max(...d)>=0).length:null,completeDays:daily.length,crossings,adjacent,meanDailySwing:mean(swing),h18,c10,zones:zones(h18,c10),shift,shiftZones:zones(shift18?.hdd??null,sensitivity(dailyMeans,2,10)?.cdd??null),coldThreshold,coldWind:{n:cold.length,speed:sampleMetric(values(cold,'windSpeed')),frequency:wind,chill:sampleMetric(cold.map(r=>windChill(r.dryBulbTemp,r.windSpeed)))},snow,samples,solarResource:solar===null?null:solar/1000,solarRegression:pairedStatistics(rows.map(r=>[r.globalHorizontalRadiation,r.dryBulbTemp]))};
+    return {n,complete,thresholds:[0,-15,-25,-30].map(c=>({c,hours:n?t.filter(v=>v<c).length:null,n})),longestColdRun:n?longest:null,freezeThawDays:daily.length?daily.filter(d=>Math.min(...d)<0&&Math.max(...d)>=0).length:null,completeDays:daily.length,crossings,adjacent,meanDailySwing:mean(swing),h18,hAshrae,c10,zones:zones(h18,c10,hAshrae),shift,shiftZones:zones(shift18?.hdd??null,sensitivity(dailyMeans,2,10)?.cdd??null,shift?.hdd??null),coldThreshold,coldWind:{n:cold.length,speed:sampleMetric(values(cold,'windSpeed')),frequency:wind,chill:sampleMetric(cold.map(r=>windChill(r.dryBulbTemp,r.windSpeed)))},snow,monthHour,samples,solarResource:solar===null?null:solar/1000,solarRegression:pairedStatistics(rows.map(r=>[r.globalHorizontalRadiation,r.dryBulbTemp]))};
   }
   function analyze(content) {
     const {location,data,missing} = parse(content);
