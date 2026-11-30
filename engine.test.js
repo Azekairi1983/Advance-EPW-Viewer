@@ -450,3 +450,17 @@ test('local learning uses chronological matched holdout, unit-safe errors and te
  assert.ok(b.visuals.some(x=>x.id==='temperature-scenarios'));assert.match(S.csv(b),/Local model backtest/);assert.match(P.render(r,'test',true),/Equipment options and predictive backtest/);
  const missing=S.build(analyze(fixture({missing:true})),true);assert.ok(missing.localAI.scenarios.every(x=>x.heat===null&&x.cool===null));
 });
+
+test('advanced science preserves paired counts, deterministic uncertainty and holdout selection',()=>{
+ const S=require('./climate-study'),P=require('./scientific-report'),lines=fixture().split('\n');
+ for(let i=8;i<lines.length;i++){const x=lines[i].split(','),h=(i-8)%24;x[6]=(20+8*Math.sin(h*Math.PI/12)).toFixed(3);x[7]=(8+3*Math.sin((i-8)/100)).toFixed(3);x[8]=50;x[13]=Math.max(0,600*Math.sin((h-6)*Math.PI/12)).toFixed(2);lines[i]=x.join(',');}
+ const r=analyze(lines.join('\n')),b=S.build(r,true),s=b.science;
+ assert.ok(s.models.some(x=>x[0]==='Dry bulb'));assert.ok(s.models.every(x=>x.slice(6).every(Number.isFinite)));assert.ok(s.models.every(x=>x[2]>0&&x[3]>0&&x[4]>0));
+ assert.ok(s.regimes.length>0);assert.equal(s.regimes.reduce((a,x)=>a+x[1],0),s.components[0][1]);assert.ok(s.uncertainty.every(x=>x[2]<=x[3]&&x[3]<=x[4]));
+ assert.deepEqual(s.uncertainty,S.build(r,true).science.uncertainty);assert.match(S.csv(b),/Advanced science/);assert.match(P.render(r,'test',true),/Model comparison, weather regimes and uncertainty/);
+ assert.equal(S.build(analyze(fixture({missing:true})),true).science.uncertainty.length,0);
+});
+test('historical forecasting requires unique consecutive real daily dates and reports holdout errors',()=>{
+ const S=require('./climate-study'),rows=Array.from({length:730},(_,i)=>new Date(Date.UTC(2020,0,1+i)).toISOString().slice(0,10)+','+(20+5*Math.sin(i/30))),csv='date,temperature_c\n'+rows.join('\n'),f=S.historicalForecast(csv);
+ assert.equal(f.n,730);assert.equal(f.date,'2021-12-31');assert.ok(f.test.every(Number.isFinite));assert.ok(f.low<=f.high);assert.throws(()=>S.historicalForecast('date,temperature_c\n'+rows.slice(1,400).concat(rows.slice(401)).join('\n')),/consecutive/);assert.throws(()=>S.historicalForecast('date,temp\n'+rows.join('\n')),/header/);
+});
