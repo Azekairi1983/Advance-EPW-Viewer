@@ -276,7 +276,7 @@ test('snow anomaly quarantined across outputs; published tropical classification
  for(let i=8;i<lines.length;i++){const x=lines[i].split(',');x[6]=32;x[7]=24;x[8]=65;x[30]=8;x[33]=0;lines[i]=x.join(',');}
  const r=analyze(lines.join('\n')),b=S.build(r,true),report=P.render(r);
  assert.equal(r.quality.snowSuspect,true);assert.equal(r.predesign.snowHours,null);assert.equal(b.climate.koppen,null);assert.ok(b.noSnow);assert.ok(!b.rows.some(x=>x.id==='snowmax'));assert.ok(!b.findings.some(x=>x.id==='snow'));assert.doesNotMatch(report,/Mean snow depth/);
- assert.equal(b.findings[0].id,'cooling');
+ assert.equal(b.findings[0].id,'latent');
 });
 
 test('night cooling uses one shared daily denominator and separates moisture rejection',()=>{
