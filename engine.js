@@ -193,7 +193,7 @@
     const necb=h18>=7000?'8':h18>=6000?'7B':h18>=5000?'7A':h18>=4000?'6':h18>=3000?'5':'4';
     return {ashrae,necb};
   }
-  const DEFAULT_LIMITS={hrvFrostC:-5,heatPumpBackupC:-15,economizerMinC:5,economizerMaxC:18,economizerMaxEnthalpy:45,nightCoolingMinC:12,nightCoolingMaxC:20,pvEfficiency:.15,indoorHeatC:21,indoorCoolC:24,indoorRH:50,heatRecoveryEfficiency:.7,towerApproachC:3,hxApproachC:2,chwsC:7,chwrC:13,evapEfficiency:.7,ventMinC:18,ventMaxC:26,ventMaxDewC:16,ventMinWind:.5,ventMaxWind:6};
+  const DEFAULT_LIMITS={hrvFrostC:-5,heatPumpBackupC:-15,economizerMinC:5,economizerMaxC:18,economizerMaxEnthalpy:45,nightCoolingMinC:12,nightCoolingMaxC:20,pvEfficiency:.15,indoorHeatC:21,indoorCoolC:24,indoorRH:50,heatRecoveryEfficiency:.7,towerApproachC:3,hxApproachC:2,chwsC:7,chwrC:13,evapEfficiency:.7,ventMinC:18,ventMaxC:26,ventMaxDewC:16,ventMinWind:.5,ventMaxWind:6,envelopeU:.3,windowU:1.6,insideFilmR:.13,windowSHGC:.35,roofCollectionEfficiency:.8};
   function systemExposure(samples,limits={}){
     const p={...DEFAULT_LIMITS,...limits},metric=(eligible,predicate)=>{const a=samples.filter(eligible);return {n:a.length,hours:a.length?a.filter(predicate).length:null};};
     const temp=r=>finite(r.t);
@@ -250,6 +250,32 @@
     }
     return options.map(o=>({...o,total:o.n===rows.length?o.total:null,cold:o.n===rows.length&&o.tempN===rows.length?o.cold:null,hot:o.n===rows.length&&o.tempN===rows.length?o.hot:null}));
   }
+  function predesignStudy(rows,location){
+    const daily=Array.from({length:rows.length/24},(_,i)=>rows.slice(i*24,i*24+24));
+    const temperatures=values(rows,'dryBulbTemp'),validDays=daily.filter(d=>d.every(r=>finite(r.dryBulbTemp)));
+    const freezeIndex=validDays.length===daily.length?sum(validDays.map(d=>Math.max(0,-mean(values(d,'dryBulbTemp'))))):null;
+    const rainValid=rows.every(r=>finite(r.liquidPrecipitationDepth)&&(r.liquidPrecipitationDepth===0||r.liquidPrecipitationQuantity===1))&&rows.some(r=>r.liquidPrecipitationDepth>0);
+    const occupied=rows.filter(r=>r.hour>=9&&r.hour<=18),lux=occupied.filter(r=>finite(r.globalIlluminance)),snow=rows.filter(r=>finite(r.snowDepth));
+    const nightDays=daily.filter(d=>d.every(r=>finite(r.dryBulbTemp)));
+    const nightCandidates=nightDays.filter(d=>Math.max(...d.map(r=>r.dryBulbTemp))>26&&d.some(r=>(r.hour<=6||r.hour>=22)&&r.dryBulbTemp>=12&&r.dryBulbTemp<=20)).length;
+    const rainPairs=rainValid?rows.filter(r=>r.liquidPrecipitationDepth>0&&finite(r.windSpeed)&&finite(r.windDirection)):[];
+    const dir=Array(16).fill(0);for(const r of rainPairs)dir[Math.round(r.windDirection/22.5)%16]+=r.liquidPrecipitationDepth*r.windSpeed;
+    
+    const designSamples=rows.map(r=>({t:r.dryBulbTemp,dp:r.dewPointTemp,p:r.atmosphericPressure,w:humidityRatio(r.dryBulbTemp,r.relativeHumidity,r.atmosphericPressure),month:r.month,hour:r.hour}));
+    return {freezeIndex,temperatureN:temperatures.length,completeDays:validDays.length,rain:rainValid?sum(values(rows,'liquidPrecipitationDepth')):null,rainHours:rainValid?rows.filter(r=>r.liquidPrecipitationDepth>0).length:null,rainWind:{n:rainPairs.length,weights:dir},snowHours:snow.length?snow.filter(r=>r.snowDepth>0).length:null,snowN:snow.length,brightHours:lux.length?lux.filter(r=>r.globalIlluminance>=10000).length:null,brightN:lux.length,nightCandidates:nightDays.length?nightCandidates:null,nightN:nightDays.length,samples:designSamples};
+  }
+  function envelopePredesign(data,limits={}){
+    const p={...DEFAULT_LIMITS,...limits},a=data.samples,n=a.filter(r=>finite(r.t)).length,complete=n===a.length;
+    const surface=(u)=>{let heat=0,cool=0,peak=0,cond=0,valid=0,min=null;
+      for(const r of a){if(!finite(r.t))continue;
+        const q=u*Math.max(0,p.indoorHeatC-r.t);heat+=q/1000;cool+=u*Math.max(0,r.t-p.indoorCoolC)/1000;peak=Math.max(peak,q);
+        const ts=p.indoorHeatC-u*p.insideFilmR*(p.indoorHeatC-r.t);
+        const rh=p.indoorRH/100,alpha=Math.log(rh)+17.67*p.indoorHeatC/(p.indoorHeatC+243.5),dp=243.5*alpha/(17.67-alpha);
+        if(finite(ts)&&finite(dp)&&rh>0&&u*p.insideFilmR<=1){valid++;min=min===null?ts:Math.min(min,ts);if(ts<dp)cond++;}
+      }return {heat:complete?heat:null,cool:complete?cool:null,peak:n?peak:null,cond:valid?cond:null,n:valid,min};};
+    let condensate=0,moistN=0;for(const r of a){if(![r.w,r.p].every(finite))continue;const wc=humidityRatio(p.indoorCoolC,p.indoorRH,r.p);if(!finite(wc))continue;moistN++;condensate+=Math.max(0,r.w-wc)*3.6;}
+    return {wall:surface(p.envelopeU),window:surface(p.windowU),n,condensate:moistN===a.length?condensate:null,moistN,roofYield:finite(data.rain)?data.rain*p.roofCollectionEfficiency:null};
+  }
   function analyze(content) {
     const {location,data,missing} = parse(content);
     const warnings=[];
@@ -257,12 +283,12 @@
     if(dewAboveDry)warnings.push(`${dewAboveDry} hours have dew point more than 0.5°C above dry bulb; inspect source observations.`);
     if(data.every(r=>r.liquidPrecipitationDepth===0))warnings.push('All precipitation depths are recorded as zero; this may indicate unavailable precipitation observations, not a dry climate.');
     const intelligence=climateIntelligence(data),supplemental=supplementalStudy(data);for(const [k,v] of Object.entries(supplemental.fields))if(v.suspectedPlaceholder)warnings.push(k+': constant '+v.rawValue+' in '+v.rawN+' records; suspected placeholder. Verify provider source data.');
-    return { version: '1.6.0', location, missing, warnings, annual: summarize(data), monthly: Array.from({length:12},(_,i)=>({month:i+1,...summarize(data.filter(r=>r.month===i+1))})), charts:chartData(data), intelligence, solarGeometry:solarGeometry(data,location),statistics:weatherStatistics(data),coincident:coincidentConditions(data), supplemental, persistence:persistenceStudy(data), solarOptions:solarOptions(data,location), exposure:exposureStudy(data,intelligence.dailyMeans) };
+    return { version: '1.6.0', location, missing, warnings, annual: summarize(data), monthly: Array.from({length:12},(_,i)=>({month:i+1,...summarize(data.filter(r=>r.month===i+1))})), charts:chartData(data), intelligence, solarGeometry:solarGeometry(data,location),statistics:weatherStatistics(data),coincident:coincidentConditions(data), supplemental, persistence:persistenceStudy(data), predesign:predesignStudy(data,location), solarOptions:solarOptions(data,location), exposure:exposureStudy(data,intelligence.dailyMeans) };
   }
   function humidityRatio(tempC, rh, pressurePa) {
     if (![tempC,rh,pressurePa].every(Number.isFinite) || pressurePa<=0 || rh<0 || rh>100) return null;
     const vapor = rh/100 * 611.2*Math.exp(17.67*tempC/(tempC+243.5));
     return vapor<pressurePa ? 621.945*vapor/(pressurePa-vapor) : null;
   }
-  return {parse, analyze, humidityRatio, quantile, windFrequency, sensitivity, envelopeScreening,solarPosition,tiltedEnergy,pairedStatistics,zones,windChill,wetBulb,systemExposure,operationsStudy,persistenceStudy,solarOptions,DEFAULT_LIMITS};
+  return {parse, analyze, humidityRatio, quantile, windFrequency, sensitivity, envelopeScreening,solarPosition,tiltedEnergy,pairedStatistics,zones,windChill,wetBulb,systemExposure,operationsStudy,persistenceStudy,solarOptions,envelopePredesign,DEFAULT_LIMITS};
 });
