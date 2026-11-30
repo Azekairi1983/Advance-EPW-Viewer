@@ -33,7 +33,13 @@
       for(const [key,[column,min,max]] of Object.entries(supplementaryFields)){const value=row[column].trim()===''?NaN:Number(row[column]);record[key]=Number.isFinite(value)&&value>=min&&value<=max?value:null;}
       data.push(record);
     }
-    const quality={windMonths:[],snowSuspect:false};
+    const quality={windMonths:[],snowSuspect:false,flags:[],constantFields:[]};
+    const flag=(key,reason)=>{quality.flags.push({key,reason});};
+    const quarantine=(r,key)=>{if(r[key]!==null){missing[key]=(missing[key]||0)+1;r[key]=null;}};
+    for(const r of data){if(Number.isFinite(r.dewPointTemp)&&Number.isFinite(r.dryBulbTemp)&&r.dewPointTemp>r.dryBulbTemp+.5){quarantine(r,'dewPointTemp');quarantine(r,'relativeHumidity');flag('dewPointTemp','Dew point above dry bulb by >0.5°C; paired moisture excluded.');}}
+    for(const key of [...Object.keys(fields),...Object.keys(supplementaryFields)]){const v=data.map(r=>r[key]).filter(Number.isFinite);if(v.length&&v.every(x=>x===v[0]))quality.constantFields.push({key,value:v[0],n:v.length});}
+    for(const [key,code] of [['visibility',777.7],['daysSinceSnow',88]]){const c=quality.constantFields.find(v=>v.key===key&&v.value===code&&v.n===data.length);if(c){flag(key,'Suspected constant placeholder '+code);for(const r of data)quarantine(r,key);}}
+    quality.flags=quality.flags.filter((v,i,a)=>a.findIndex(x=>x.key===v.key&&x.reason===v.reason)===i);
     for(let m=1;m<=12;m++){
       const group=data.filter(r=>r.month===m),valid=group.filter(r=>Number.isFinite(r.windSpeed)),zero=valid.filter(r=>r.windSpeed===0).length;
       if(valid.length>=.95*group.length&&zero/valid.length>=.995){
@@ -42,9 +48,9 @@
       }
     }
     const snow=data.filter(r=>Number.isFinite(r.snowDepth)),positive=snow.filter(r=>r.snowDepth>0).length,freezing=data.filter(r=>Number.isFinite(r.dryBulbTemp)&&r.dryBulbTemp<0).length,completeT=data.every(r=>Number.isFinite(r.dryBulbTemp));
-    if(completeT&&positive>=720&&positive>10*Math.max(1,freezing)){quality.snowSuspect=true;quality.snowRaw={positive,freezing,valid:snow.length};for(const r of data)r.snowDepth=null;}
+    if(completeT&&positive>=720&&positive>10*Math.max(1,freezing)){quality.snowSuspect=true;quality.snowRaw={positive,freezing,valid:snow.length};for(const r of data)quarantine(r,'snowDepth');}
     const coordinate=i=>header[i].trim()&&Number.isFinite(Number(header[i]))?Number(header[i]):null;
-    return { location: { city: header[1], state: header[2], country: header[3], latitude:coordinate(6),longitude:coordinate(7),timezone:coordinate(8), elevation:coordinate(9), source:header[4], station:header[5] }, data, missing,quality };
+    return { location: { city: header[1], state: header[2], country: header[3], latitude:coordinate(6),longitude:coordinate(7),timezone:coordinate(8), elevation:coordinate(9), source:header[4], station:header[5] }, data, missing,quality, designHeader:lines[1]||'', comments:lines.slice(5,7) };
   }
   const sum = values => values.reduce((a,b) => a+b,0);
   const values = (rows,key) => rows.map(r=>r[key]).filter(Number.isFinite);
@@ -289,15 +295,15 @@
     return {wall:surface(p.envelopeU),window:surface(p.windowU),n,condensate:moistN===a.length?condensate:null,moistN,roofYield:finite(data.rain)?data.rain*p.roofCollectionEfficiency:null};
   }
   function analyze(content) {
-    const {location,data,missing,quality} = parse(content);
-    const warnings=[];
+    const {location,data,missing,quality,designHeader,comments} = parse(content);
+    const warnings=quality.flags.map(q=>q.key+': '+q.reason);
     for(const q of quality.windMonths)warnings.push('Wind month '+q.month+': '+q.zero+' of '+q.valid+' raw valid speeds are exactly zero; '+q.nonzero+' nonzero. Suspected source anomaly (≥99.5% exact zero, ≥95% coverage); wind results for affected periods withheld pending station verification.');
     if(quality.snowSuspect)warnings.push('Snow depth withheld: '+quality.snowRaw.positive+' positive-depth hours versus '+quality.snowRaw.freezing+' freezing-air hours. Screening anomaly, not proof of invalid snow; verify station snow observations.');
     const dewAboveDry=data.filter(r=>r.dewPointTemp!==null&&r.dryBulbTemp!==null&&r.dewPointTemp>r.dryBulbTemp+.5).length;
     if(dewAboveDry)warnings.push(`${dewAboveDry} hours have dew point more than 0.5°C above dry bulb; inspect source observations.`);
     if(data.every(r=>r.liquidPrecipitationDepth===0))warnings.push('All precipitation depths are recorded as zero; this may indicate unavailable precipitation observations, not a dry climate.');
     const intelligence=climateIntelligence(data),supplemental=supplementalStudy(data);for(const [k,v] of Object.entries(supplemental.fields))if(v.suspectedPlaceholder)warnings.push(k+': constant '+v.rawValue+' in '+v.rawN+' records; suspected placeholder. Verify provider source data.');
-    return { version: '1.7.0', location, missing, quality, warnings, annual: summarize(data), monthly: Array.from({length:12},(_,i)=>({month:i+1,...summarize(data.filter(r=>r.month===i+1))})), charts:chartData(data), intelligence, solarGeometry:solarGeometry(data,location),statistics:weatherStatistics(data),coincident:coincidentConditions(data), supplemental, persistence:persistenceStudy(data), predesign:predesignStudy(data,location), solarOptions:solarOptions(data,location), exposure:exposureStudy(data,intelligence.dailyMeans) };
+    return { version: '1.7.0', location, missing, quality, designHeader, comments, warnings, annual: summarize(data), monthly: Array.from({length:12},(_,i)=>({month:i+1,...summarize(data.filter(r=>r.month===i+1))})), charts:chartData(data), intelligence, solarGeometry:solarGeometry(data,location),statistics:weatherStatistics(data),coincident:coincidentConditions(data), supplemental, persistence:persistenceStudy(data), predesign:predesignStudy(data,location), solarOptions:solarOptions(data,location), exposure:exposureStudy(data,intelligence.dailyMeans) };
   }
   function humidityRatio(tempC, rh, pressurePa) {
     if (![tempC,rh,pressurePa].every(Number.isFinite) || pressurePa<=0 || rh<0 || rh>100) return null;
