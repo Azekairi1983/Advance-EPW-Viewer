@@ -30,3 +30,33 @@ test('NOAA approximate solar geometry and isotropic tilted radiation',()=>{const
 test('paired statistics handle missing values, exact relationships, and constant series',()=>{const {pairedStatistics}=require('./engine');const r=pairedStatistics([[1,3],[2,5],[3,7],[null,9]]);assert.equal(r.n,3);assert.equal(r.r,1);assert.equal(r.slope,2);assert.equal(r.intercept,1);assert.equal(r.rSquared,1);assert.equal(r.rmse,0);assert.equal(pairedStatistics([[1,3],[1,4]]).r,null);assert.equal(analyze(fixture()).statistics.distributions.dryBulbTemp.std,0);});
 test('monthly degree-hours and coincident temperature cohorts retain paired coverage',()=>{const r=analyze(fixture());assert.equal(r.coincident.length,5);assert.equal(r.coincident[0].samples,8760);assert.equal(r.coincident[0].meanDewPoint.value,5);assert.equal(r.coincident[0].meanDewPoint.n,8760);assert.equal(r.intelligence.monthlyRisk[0].pairedSamples,744);assert.ok(Math.abs(r.intelligence.monthlyRisk[0].heatingDegreeHours-744*(18.3333333333-10))<1e-7);assert.equal(analyze(fixture({missing:true})).coincident,null);});
 test('original workspace retains ten tabs, recommendations, climate statistics and CSV export',()=>{const fs=require('node:fs'),vm=require('node:vm'),engine=require('./engine'),html=fs.readFileSync(require('node:path').join(__dirname,'ace.html'),'utf8');assert.equal([...html.matchAll(/class="tab(?: active)?" data-tab="([^"]+)"/g)].length,10);const elements=new Map();const element=()=>({style:{},classList:{add(){},remove(){}},appendChild(){},append(){},prepend(){},after(){},addEventListener(){},innerHTML:'',textContent:'',value:'',disabled:false,querySelector(){return element();},querySelectorAll(){return [];}});const document={readyState:'loading',getElementById(id){if(!elements.has(id))elements.set(id,element());return elements.get(id);},addEventListener(){},querySelector(){return {dataset:{tab:'climate'}};},querySelectorAll(){return [];},createElement:element};const ctx=vm.createContext({document,console:{log(){},warn(){},error(){}},KlimaEngine:engine,setTimeout,clearTimeout,Blob});ctx.window=ctx;for(const m of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi))if(m[1].trim())vm.runInContext(m[1],ctx);ctx.source=fixture();ctx.summary=engine.analyze(ctx.source);vm.runInContext('parseEPWFile(source,"test.epw",summary); downloadCSVFile=(content,name)=>{window.exported={content,name}};downloadAllCSV();',ctx);assert.match(elements.get('design-recommendations').innerHTML,/Comprehensive Design Recommendations/);assert.ok(elements.get('statistical-analysis').innerHTML.length>1000);assert.equal(elements.get('downloadAllCSV').disabled,false);assert.equal(ctx.exported.content.trim().split('\n').length,8761);assert.match(ctx.exported.name,/all_parameters/);});
+
+
+test('scientific report is built from validated EPW evidence for normal, leap and incomplete years',()=>{
+ const report=require('./scientific-report');
+ for(const options of [{},{leap:true},{missing:true}]){
+   const result=analyze(fixture(options)),html=report.render(result,'<test.epw>');
+   assert.match(html,/&lt;test\.epw&gt;/);
+   assert.match(html,/Engineering decision and verification matrix/);
+   assert.match(html,/Moist-air enthalpy/);
+   assert.match(html,/Natural ventilation opportunity/);
+   assert.doesNotMatch(html,/\bNaN\b|\bundefined\b/);
+   assert.equal((html.match(/<section>/g)||[]).length,(html.match(/<\/section>/g)||[]).length);
+   assert.equal(result.supplemental.enthalpy.n,options.missing?8759:result.annual.hours);
+   if(options.missing){assert.equal(result.annual.hddC,null);assert.match(html,/Sensitivity withheld/);}
+ }
+});
+test('optional missing EPW weather values are withheld independently',()=>{
+ const lines=fixture().split('\n');
+ for(let i=8;i<lines.length;i++){const row=lines[i].split(',');row[12]='9999';row[24]='9999';row[25]='77777';row[30]='999';row[32]='999';lines[i]=row.join(',');}
+ const r=analyze(lines.join('\n'));
+ for(const key of ['horizontalInfrared','visibility','ceilingHeight','snowDepth','albedo']){assert.equal(r.supplemental.fields[key].n,0);assert.equal(r.supplemental.fields[key].mean,null);}
+ assert.equal(r.annual.temperatureSamples,8760);assert.equal(r.annual.solarKWhM2,876);
+});
+test('workspace retains PDF and CSV exports and waits for sign-out before relative navigation',()=>{
+ const html=require('node:fs').readFileSync(require('node:path').join(__dirname,'ace.html'),'utf8');
+ assert.doesNotMatch(html,/id="downloadReport"|getElementById\('downloadReport'\)/);
+ assert.match(html,/id="downloadPDFReport"/);assert.match(html,/id="downloadAllCSV"/);
+ assert.match(html,/KlimaScientificReport\.open\(window\.currentQualityResult/);
+ assert.match(html,/await window\.firebaseAuth\.signOut\(\);[\s\S]*?new URL\('\.\/index\.html#signin'/);
+});
