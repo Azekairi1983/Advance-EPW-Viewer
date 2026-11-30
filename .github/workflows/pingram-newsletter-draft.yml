@@ -47,6 +47,7 @@ jobs:
               const a=await require('./scripts/newsletter-audience.cjs').getAudience();
               eligible=a.emails;
               console.log('Registered accounts: '+a.scanned+'; eligible unique subscribers: '+eligible.length);
+              if(process.env.GITHUB_STEP_SUMMARY) await fs.appendFile(process.env.GITHUB_STEP_SUMMARY,'## Firebase newsletter audience\n\n| Metric | Count |\n|---|---:|\n| Registered accounts | '+a.scanned+' |\n| Eligible subscribers | '+eligible.length+' |\n\nNo emails sent.\n');
             }catch{throw Error('Firebase audience check failed; verify reader credentials and Firestore setup');}
             if(mode==='count')process.exit(0);
             if(!eligible.length||eligible.length>10000)throw Error('Eligible audience is empty or exceeds the supported raw-list limit');
