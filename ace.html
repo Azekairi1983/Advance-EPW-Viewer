@@ -6,7 +6,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>KlimaKoIQ | Engineering workspace</title>
-  <link rel="stylesheet" href="professional.css?v=2.8.3">
+  <link rel="stylesheet" href="professional.css?v=2.8.4">
   
   <!-- Firebase SDK -->
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
@@ -1847,7 +1847,7 @@
             KQ
           </div>
           <div>
-            <h2 style="margin: 0; color: #2c3e50;">KlimaKoIQ <span style="font-size:.65em;color:#087a82">2.8.3</span></h2>
+            <h2 style="margin: 0; color: #2c3e50;">KlimaKoIQ <span style="font-size:.65em;color:#087a82">2.8.4</span></h2>
             <p style="margin:5px 0 0;color:#495057;font-size:.9rem;font-weight:500">Climate intelligence · Pre-design engineering</p>
           </div>
         </div>
@@ -9517,7 +9517,7 @@
         await window.firebaseAuth.signOut();
         currentUser = null;
         showAuthOverlay();
-        window.location.replace(new URL('./index.html?v=2.8.3#signin', window.location.href).href);
+        window.location.replace(new URL('./index.html?v=2.8.4#signin', window.location.href).href);
       } catch (error) {
         console.error('Logout error:', error);
         alert('Sign-out did not complete: ' + error.message);
@@ -9533,13 +9533,13 @@
       }
     });
   </script>
-  <script src="engine.js?v=2.8.3"></script>
-  <script src="epw-upload.js?v=2.8.3"></script>
-  <script src="dashboard.js?v=2.8.3"></script>
-  <script src="adaptive-climate.js?v=2.8.3"></script>
-  <script src="design-weather.js?v=2.8.3"></script>
-  <script src="climate-study.js?v=2.8.3"></script>
-  <script src="scientific-report.js?v=2.8.3"></script>
+  <script src="engine.js?v=2.8.4"></script>
+  <script src="epw-upload.js?v=2.8.4"></script>
+  <script src="dashboard.js?v=2.8.4"></script>
+  <script src="adaptive-climate.js?v=2.8.4"></script>
+  <script src="design-weather.js?v=2.8.4"></script>
+  <script src="climate-study.js?v=2.8.4"></script>
+  <script src="scientific-report.js?v=2.8.4"></script>
   <script>document.getElementById('epw-paste-run').addEventListener('click',()=>{const content=document.getElementById('epw-paste-text').value;if(!content.trim()){document.getElementById('upload-status').textContent='Paste the complete EPW content first.';return;}showLoading();void analyzeWeatherContent(content,'Pasted EPW',++window.klimaUploadId);});</script>
 </body>
 </html>
