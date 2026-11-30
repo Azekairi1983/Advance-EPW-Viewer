@@ -62,3 +62,31 @@ test('workspace retains PDF and CSV exports and waits for sign-out before relati
 });
 
 test('EPW reads are attempted even with zero browser size and distinguish invalid content',async()=>{const read=require('./epw-upload');const source=fixture();assert.equal(await read({name:'weather.epw',size:0,text:async()=>source},null),source);await assert.rejects(read({name:'empty.epw',size:0,text:async()=>''},null),/No usable EPW text/);await assert.rejects(read({name:'invalid.epw',size:10,text:async()=>'<html>'},null),/LOCATION header/);});
+
+test('consolidated charts preserve the annual calendar, palette and wind denominator',()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),source=fs.readFileSync(require('node:path').join(__dirname,'dashboard.js'),'utf8');
+ const ctx={window:{},document:{},Plotly:{}};vm.createContext(ctx);
+ vm.runInContext(source+'\nwindow.spec={kqHeatSpec,kqWindSpec};',ctx);
+ for(const opts of [{},{leap:true},{missing:true}]){
+  const r=analyze(fixture(opts)),h=ctx.window.spec.kqHeatSpec(r,'temperature',true,true),w=ctx.window.spec.kqWindSpec(r,'annual',true);
+  assert.equal(h.trace.z.length,24);assert.equal(h.trace.z[0].length,r.annual.hours/24);assert.equal(h.trace.x.length,r.annual.hours/24);
+  assert.equal(h.trace.colorscale[0][1],'#173b77');assert.equal(h.trace.colorscale.at(-1)[1],'#a82435');
+  assert.equal(w.valid+w.missing,r.annual.hours);
+  const total=w.traces.flatMap(t=>t.r).reduce((sum,v)=>sum+v,0)+(w.valid?100*w.calm/w.valid:0);
+  if(w.valid)assert.ok(Math.abs(total-100)<1e-8);
+ }
+});
+test('startup screen waits for authentication and DOM readiness',()=>{
+ const fs=require('node:fs'),html=fs.readFileSync(require('node:path').join(__dirname,'ace.html'),'utf8');
+ const source=[...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].find(m=>m[1].includes('function finishKqStartup'))[1];
+ for(const method of ['showMainApp','showAuthOverlay']){
+  let ready,hidden=false;const classes=new Set(['kq-booting']);
+  const nodes={authOverlay:{classList:{add(){},remove(){}},style:{}},mainApp:{style:{}},userWelcome:{},'kq-startup':{get hidden(){return hidden},set hidden(v){hidden=v}}};
+  const doc={readyState:'loading',getElementById:id=>nodes[id],documentElement:{classList:{remove:x=>classes.delete(x)}},addEventListener(){}};
+  const win={addEventListener:(event,f)=>{if(event==='DOMContentLoaded')ready=f;}};
+  const boot=new Function('document','window','setTimeout',source+'\nreturn {showMainApp,showAuthOverlay};')(doc,win,()=>{});
+  boot[method]();assert.equal(hidden,false);ready();assert.equal(hidden,true);assert.equal(classes.has('kq-booting'),false);
+ }
+ assert.equal((html.match(/class="tab(?: active)?" data-tab="/g)||[]).length,10);
+ assert.doesNotMatch(html,/id="downloadReport"/);
+});
