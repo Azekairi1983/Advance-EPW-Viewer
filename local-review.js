@@ -41,7 +41,7 @@ function retrieve(rows){const ids=new Set(rows.map(x=>x.id));return knowledge.fi
 
  // User feedback is an explicitly exported, coarse case, never a training label.
  const reasons=Object.freeze({climate:'Climate applicability',priority:'Wrong priority',equipment:'Equipment applicability',calculation:'Calculation discrepancy',source:'Source or standard',missing:'Missing design strategy'});
- const regimes=new Set(['Heating-led','Cooling-led','Mixed conditioning','Not established']),recommendationIds=new Set(knowledge.flatMap(x=>x.ids).filter(x=>x!=='*'));
+ const regimes=new Set(['Heating-led','Cooling-led','Mixed conditioning','Not established']),recommendationIds=new Set(['cooling','latent','dry','evap','indirect','economizer','tower','heating','seasonal-heat','mixed','frost','freeze','vent','marine','altitude','heat-rejection','cool-reset','radiant','heat-reset','night-purge','storage','desiccant','recovery-plant','ground','absorption']);
  const groups=new Set(['Primary','Secondary','Conditional','Unknown']);
  function feedback(study,id,reason){
   const row=study?.localAI?.recommendations?.find(x=>x.id===id);
