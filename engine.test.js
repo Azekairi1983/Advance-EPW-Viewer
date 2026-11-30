@@ -534,6 +534,6 @@ test('design applications reconcile weather opportunities with coincident refere
  const ops=E.operationsStudy(r.exposure.samples),q=S.designApplications(r,ops,true,S.airflowView(1000));
  for(const x of q.rows){assert.ok(x[2]<=x[1]&&x[2]<=x[3]);assert.ok(x[4]===null||x[4]>=0&&x[4]<=100);}
  const econ=q.rows.find(x=>x[0]==='Air economizer weather window');assert.equal(econ[1],1);assert.equal(econ[2],0);
- const heat=q.rows.find(x=>x[0]==='Sensible heat recovery');assert.equal(heat[4],100);
+ const heat=q.rows.find(x=>x[0]==='Sensible heat recovery');assert.equal(heat[4],100);assert.match(heat[5],/kWh$/);assert.match(S.designApplications(r,ops,false,S.airflowView(1000)).rows[0][5],/kBtu$/);
  const bad={exposure:{samples:r.exposure.samples.map((x,i)=>i===0?{...x,w:null}:x)}};assert.ok(S.designApplications(bad,E.operationsStudy(bad.exposure.samples),true,S.airflowView(1000)).rows.every(x=>x[1]===null&&x[4]===null));
 });
