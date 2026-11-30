@@ -92,3 +92,25 @@ confidence intervals. The application is independent of any external ERP.
 ## Design interpretation
 
 The dashboard and report explain measured exposure, seasonal timing, alternative comparisons and engineering implications using the shared climate study. Screening assumptions are editable; conclusions are conditional on data coverage. Weather-data and scientific-method citations remain applicable.
+
+
+## Jurisdiction-aware classification
+
+The existing ASHRAE station references and local licensed imports remain separate
+from regulatory zone maps. For US weather stations, the browser requests the
+DOE/PNNL-attributed county climate-zone polygon layer (edition not independently
+confirmed); for California it additionally requests the public California Energy
+Commission Title 24 climate-zone polygon layer. Only the station coordinates
+are sent to those public GIS services, never the weather file. No unique result,
+ambiguous boundaries, missing coordinates or network errors are shown explicitly.
+The shared study provides the classifications to the dashboard, PDF and CSV.
+Canadian NECB HDD18 results remain preliminary typical-year screening, not official
+climate normals. The station is not necessarily the project address. Verify
+adopted editions, local amendments and address-based classifications with the AHJ.
+
+Sources:
+- https://data.ca.gov/@california-energy-commission/california-building-climate-zones
+- https://services2.arcgis.com/LYMgRMwHfrWWEg3s/ArcGIS/rest/services/IECC_Climate_Zones_Detailed/FeatureServer/0
+
+Other national code maps and a comprehensive licensed ASHRAE station database
+are not bundled. The existing permitted station imports remain available.
