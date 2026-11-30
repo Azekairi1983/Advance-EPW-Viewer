@@ -9,7 +9,7 @@ function loadPlotly(){return typeof Plotly!=='undefined'?Promise.resolve():loadS
 async function loadLegacyLibraries(){await Promise.all([loadPlotly(),loadScriptOnce('https://cdn.jsdelivr.net/npm/chart.js@4.4.9')]);await loadScriptOnce('https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@2.0.0');await loadScriptOnce('https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.0');}
 function analyzeOffThread(content){
   if(typeof Worker==='undefined')return Promise.resolve().then(()=>KlimaEngine.analyze(content));
-  return new Promise((resolve,reject)=>{let worker;try{worker=new Worker('analysis-worker.js?v=2.7.2');}catch(error){reject(error);return;}worker.onmessage=event=>{worker.terminate();if(event.data.error)reject(Error(event.data.error));else resolve(event.data.result);};worker.onerror=event=>{worker.terminate();reject(Error(event.message||'Worker failed'));};worker.postMessage(content);}).catch(()=>KlimaEngine.analyze(content));
+  return new Promise((resolve,reject)=>{let worker;try{worker=new Worker('analysis-worker.js?v=2.8.0');}catch(error){reject(error);return;}worker.onmessage=event=>{worker.terminate();if(event.data.error)reject(Error(event.data.error));else resolve(event.data.result);};worker.onerror=event=>{worker.terminate();reject(Error(event.message||'Worker failed'));};worker.postMessage(content);}).catch(()=>KlimaEngine.analyze(content));
 }
 async function renderVerifiedSummary(content,request=window.klimaUploadId) {
   const panel = document.getElementById('verified-summary');
@@ -108,16 +108,16 @@ function renderCanonicalHeatmap(result,si){
 }
 function kqPeriodIndices(period){const months=['january','february','march','april','may','june','july','august','september','october','november','december'];if(months.includes(period))return [months.indexOf(period)];return ({winter:[11,0,1],spring:[2,3,4],summer:[5,6,7],autumn:[8,9,10],fall:[8,9,10]})[period]||Array.from({length:12},(_,i)=>i);}
 function kqWindSpec(result,period,si){
- const indices=kqPeriodIndices(period),bins=result.charts.wind,stats=indices.map(i=>bins[i+1]),valid=stats.reduce((s,v)=>s+v.valid,0),missing=stats.reduce((s,v)=>s+v.missing,0),calm=stats.reduce((s,v)=>s+v.calm,0),bounds=bins[0].bounds;
- const counts=bounds.map((_,i)=>KQ_COMPASS.map((_,j)=>stats.reduce((s,v)=>s+v.counts[i][j],0)));const theta=KQ_COMPASS.map((_,i)=>i*22.5),unit=si?'m/s':'mph',f=v=>kqFmt(kqConvert(v,'wind',si));
+ const season=({winter:'summer',summer:'winter',spring:'autumn',autumn:'spring',fall:'spring'})[period],indices=kqPeriodIndices(result.location.latitude<0&&season?season:period),bins=result.charts.wind,stats=indices.map(i=>bins[i+1]),withheld=stats.some(v=>v.withheld),valid=withheld?0:stats.reduce((s,v)=>s+v.valid,0),missing=withheld?stats.reduce((s,v)=>s+v.valid+v.missing,0):stats.reduce((s,v)=>s+v.missing,0),calm=withheld?0:stats.reduce((s,v)=>s+v.calm,0),bounds=bins[0].bounds;
+ const counts=bounds.map((_,i)=>KQ_COMPASS.map((_,j)=>withheld?0:stats.reduce((s,v)=>s+v.counts[i][j],0)));const theta=KQ_COMPASS.map((_,i)=>i*22.5),unit=si?'m/s':'mph',f=v=>kqFmt(kqConvert(v,'wind',si));
  const traces=counts.map((row,i)=>({type:'barpolar',r:row.map(v=>valid?100*v/valid:0),theta,width:theta.map(()=>22.5),name:i===bounds.length-1?'≥'+f(bounds[i])+' '+unit:f(bounds[i])+'–<'+f(bounds[i+1])+' '+unit,marker:{color:KQ_PALETTE[i]},customdata:row,hovertemplate:'%{r:.2f}% of valid hours · %{customdata} observations<extra>%{fullData.name}</extra>'}));
  const dir=KQ_COMPASS.map((name,j)=>({name,n:counts.reduce((s,row)=>s+row[j],0)})).sort((a,b)=>b.n-a.n)[0];
- return {traces,valid,missing,calm,dir,counts,indices,unit};
+ return {traces:withheld?[]:traces,valid,missing,calm,dir,counts,indices,unit,withheld};
 }
 function renderCanonicalWind(result,si){
  const period=document.getElementById('windrosePeriod').value,w=kqWindSpec(result,period,si),layout=kqLayout('Wind exposure · directional frequency','');layout.barmode='stack';layout.height=560;layout.polar={angularaxis:{direction:'clockwise',rotation:90,tickmode:'array',tickvals:KQ_COMPASS.map((_,i)=>i*22.5),ticktext:KQ_COMPASS},radialaxis:{ticksuffix:'%',rangemode:'tozero'},bgcolor:'#f7faf9'};Plotly.react('windrose-chart',w.traces,layout,kqConfig);
- const put=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};const samples=w.indices.flatMap(i=>result.charts.heatmaps.windSpeed.z.map(row=>row.filter((_,j)=>Number(result.charts.labels[j].slice(0,2))===i+1))).flat().filter(Number.isFinite);const mean=samples.length?samples.reduce((s,v)=>s+v,0)/samples.length:null;
- put('prevailing-direction',w.dir.n?w.dir.name:'Unavailable');put('average-speed',kqFmt(kqConvert(mean,'wind',si))+' '+w.unit);put('calm-percentage',w.valid?kqFmt(100*w.calm/w.valid)+'%':'Unavailable');put('strong-wind-hours',kqFmt(samples.filter(v=>v>=8).length,0));put('wind-recommendations',w.valid?'Directional frequencies use '+kqFmt(w.valid,0)+' valid wind records; '+kqFmt(w.missing,0)+' excluded. Calm (<0.5 m/s) is counted in the denominator but not assigned a direction. '+(w.dir.n?'Dominant sector '+w.dir.name+' ('+kqFmt(100*w.dir.n/w.valid)+'% of valid hours). ':'')+'Use this exposure to screen intake location, ventilation and shielding; site obstructions and structural design wind require separate study.':'No valid wind direction/speed observations.');
+ const put=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};const samples=w.indices.flatMap(i=>result.charts.heatmaps.windSpeed.z.map(row=>row.filter((_,j)=>Number(result.charts.labels[j].slice(0,2))===i+1))).flat().filter(Number.isFinite);const mean=!w.withheld&&samples.length?samples.reduce((s,v)=>s+v,0)/samples.length:null;
+ put('prevailing-direction',w.dir.n?w.dir.name:'Unavailable');put('average-speed',Number.isFinite(mean)?kqFmt(kqConvert(mean,'wind',si))+' '+w.unit:'Not available');put('calm-percentage',w.valid?kqFmt(100*w.calm/w.valid)+'%':'Unavailable');put('strong-wind-hours',w.withheld?'Not available':kqFmt(samples.filter(v=>v>=8).length,0));put('wind-recommendations',w.valid?'Directional frequencies use '+kqFmt(w.valid,0)+' valid wind records; '+kqFmt(w.missing,0)+' excluded. Calm (<0.5 m/s) is counted in the denominator but not assigned a direction. '+(w.dir.n?'Dominant sector '+w.dir.name+' ('+kqFmt(100*w.dir.n/w.valid)+'% of valid hours). ':'')+'Use this exposure to screen intake location, ventilation and shielding; site obstructions and structural design wind require separate study.':w.withheld?'Wind results withheld because the selected period includes suspect zero-wind months.':'No valid wind direction/speed observations.');
 }
 function renderCanonicalSolar(result,si){
  const period=document.getElementById('daylighting-period').value,idx=kqPeriodIndices(period),months=idx.map(i=>KQ_MONTHS[i]),metric=document.getElementById('analysis-metric').value,g=result.solarGeometry,c=result.charts,d=result.intelligence,unit=si?'kWh/m²':'kBtu/ft²',conv=v=>kqConvert(v,'solar',si);
@@ -223,7 +223,7 @@ function renderTabIntelligence(tab,r,si){
  const insight=(title,text)=>{if(!text)return;const e=add(panel,'article','');add(e,'strong',title);add(e,'p',text);};
  if(tab==='timeseries'||tab==='histogram'){
   const key=kqParameterKeys[(typeof epwParameters!=='undefined'?epwParameters[currentParameter]?.index:6)-6];
-  let ps=null;if(key&&window.currentEpwSource&&key!=='windDirection'&&!r.supplemental?.fields?.[key]?.suspectedPlaceholder){
+  let ps=null;if(key&&window.currentEpwSource&&key!=='windDirection'&&!(key==='windSpeed'&&r.quality?.windMonths?.length)&&!r.supplemental?.fields?.[key]?.suspectedPlaceholder){
     if(window.kqParameterSource!==window.currentEpwSource){window.kqParameterSource=window.currentEpwSource;window.kqParameterRows=KlimaEngine.parse(window.currentEpwSource).data;}
     ps=KlimaStudy.parameterStudy(window.kqParameterRows,key,si);
   }
@@ -231,14 +231,14 @@ function renderTabIntelligence(tab,r,si){
   else insight('Data qualification',key==='windDirection'?'Direction is circular; arithmetic means and linear percentiles are misleading. Use Wind Rose for directional frequency.':'This field requires specific source validation or is not supported by the shared numeric parser. Avoid interpreting placeholder or categorical codes as physical values.');
   const map={dryBulbTemp:'temperature',dewPointTemp:'humidity',relativeHumidity:'humidity',globalHorizontalRadiation:'solar',directNormalRadiation:'solar',diffuseHorizontalRadiation:'solar',windSpeed:'wind',snowDepth:'snow'};
   if(map[key])insight('Engineering interpretation',I[map[key]]);
-  if(key==='dryBulbTemp'){insight('Persistent exposure',I.cold);insight('Temperature sensitivity',I.sensitivity);}
+  if(key==='dryBulbTemp'){if(!b.noFreeze)insight('Persistent exposure',I.cold);insight('Temperature sensitivity',I.sensitivity);}
  }
  if(tab==='psychro'){insight('Sensible versus latent conditioning',I.psychro);insight('Humidity and condensation',I.humidity);insight('Ventilation and plant control',I.controls);}
  if(tab==='hdd-cdd'){insight('Heating versus cooling',I.degree);insight('Sensitivity to temperature change',I.sensitivity);}
- if(tab==='water'){insight('Plumbing design',I['discipline-2']);insight('Outdoor moisture treatment',I.psychro);insight('Snow and drainage',I.snow);}
+ if(tab==='water'){insight('Plumbing design',I['discipline-2']);insight('Outdoor moisture treatment',I.psychro);if(!b.noSnow)insight('Snow and drainage',I.snow);}
  if(tab==='daylighting'){insight('Solar resource timing',I.solar);insight('Orientation and solar control',I.orientation);insight('Passive design',I['discipline-4']);}
  if(tab==='heatmaps'){const key=({temperature:'dryBulbTemp',humidity:'relativeHumidity',solar:'globalHorizontalRadiation',wind:'windSpeed'})[document.getElementById('heatmapParameter')?.value]||'dryBulbTemp';insight('Diurnal timing',I['matrix-'+key]);insight('Design implication',I[({dryBulbTemp:'temperature',relativeHumidity:'humidity',globalHorizontalRadiation:'solar',windSpeed:'wind'})[key]]);}
- if(tab==='windrose'){const period=document.getElementById('windrosePeriod')?.value||'annual',w=kqWindSpec(r,period,si);if(w.valid){const dir=w.dir?.n?w.dir.name:'No non-calm sector',share=w.dir?.n?100*w.dir.n/w.valid:0,calm=100*w.calm/w.valid;insight('Selected period',dir+' accounts for '+share.toFixed(1)+'% of valid hours; calm fraction '+calm.toFixed(1)+'%. '+(calm>=50?'Wind-driven ventilation is frequently unavailable; provide mechanical or stack-driven alternatives.':'Compare dominant directions with outdoor-air intakes, pedestrian wind and building openings.'));}insight('Cold-weather exposure',I.cold);insight('Structural and civil screening',I['discipline-5']);}
+ if(tab==='windrose'){const period=document.getElementById('windrosePeriod')?.value||'annual',w=kqWindSpec(r,period,si);if(w.valid){const dir=w.dir?.n?w.dir.name:'No non-calm sector',share=w.dir?.n?100*w.dir.n/w.valid:0,calm=100*w.calm/w.valid;insight('Selected period',dir+' accounts for '+share.toFixed(1)+'% of valid hours; calm fraction '+calm.toFixed(1)+'%. '+(calm>=50?'Wind-driven ventilation is frequently unavailable; provide mechanical or stack-driven alternatives.':'Compare dominant directions with outdoor-air intakes, pedestrian wind and building openings.'));}if(!b.noFreeze)insight('Cold-weather exposure',I.cold);insight('Structural and civil screening',I['discipline-5']);}
 }
 function renderDegreeStudy(r,si){
  const target=document.getElementById('hdd-cdd'),h=document.getElementById('hddBase'),c=document.getElementById('cddBase');if(!target||!h||!c)return;
@@ -267,7 +267,7 @@ function kqSelectedRows(r){
  const key=kqParameterKeys[(typeof epwParameters!=='undefined'?epwParameters[currentParameter]?.index:6)-6];
  if(!window.currentEpwSource)return {key,rows:[]};
  if(window.kqParameterSource!==window.currentEpwSource){window.kqParameterSource=window.currentEpwSource;window.kqParameterRows=KlimaEngine.parse(window.currentEpwSource).data;}
- const suspect=r.supplemental?.fields?.[key]?.suspectedPlaceholder;
+ const suspect=r.supplemental?.fields?.[key]?.suspectedPlaceholder||(key==='snowDepth'&&r.quality?.snowSuspect);
  return {key,rows:window.kqParameterRows.map(row=>suspect?{...row,[key]:null}:row)};
 }
 function renderSelectedSeries(r,si,histogram=false){
