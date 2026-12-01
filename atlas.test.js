@@ -1,0 +1,47 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const C=require('./atlas-core'),read=require('./epw-upload');
+const path='/WMO_Region_4_NA_CA_Caribbean/USA/CA/USA_CA_Test.722900_TMYx.2011-2025.zip';
+function row(i){return {name:'Test Station '+i,station:String(100000+i),country:'USA',lat:(i%170)-85,lon:(i%350)-175,period:'2011-2025',file:'USA_Test.'+i+'.zip',path:path.replace('722900',String(100000+i))};}
+test('provider KML parser accepts qualified station archives only',()=>{
+ const html='<a href="Region4_NA_CA_Caribbean_TMYx_EPW_Processing_locations.kml">KML</a><a href="https://evil.test/sources/Region2_TMYx_EPW_Processing_locations.kml">bad</a>';
+ assert.deepEqual(C.catalogNames(html),['Region4_NA_CA_Caribbean_TMYx_EPW_Processing_locations.kml']);
+ const kml='<Placemark><name>Example &amp; Test</name><description><![CDATA[<a href="https://climate.onebuilding.org'+path+'">ZIP</a><a href="https://evil.test'+path+'">Other</a>]]></description><Point><coordinates>-117,32,0</coordinates></Point></Placemark>';
+ const records=C.parseKML(kml);assert.equal(records.length,1);assert.equal(records[0].station,'722900');assert.equal(records[0].period,'2011-2025');assert.equal(records[0].name,'Example & Test');
+ assert.equal(C.archivePath('https://climate.onebuilding.org'+path+'?bad=1'),null);
+ assert.equal(C.archivePath('https://climate.onebuilding.org'+path.replace('/USA/','/%2F/')),null);
+});
+test('deduplicate station variants and preserve station identity; nearest across date line',()=>{
+ const a={...row(1),lat:10,lon:179.8},b={...row(2),lat:10,lon:170};
+ const stations=C.merge([a,a,{...a,period:'2009-2023',path:a.path.replace('2011-2025','2009-2023')},b]);
+ assert.equal(stations.length,2);assert.equal(stations[0].variants.length,2);assert.equal(C.nearest(stations,10,-179.9)[0].id,stations[0].id);
+ assert.equal(C.features(stations).features.length,2);assert.equal(C.search(stations,'100001')[0].id,stations[0].id);
+});
+test('large station catalogue uses bounded results and does not retain duplicate archives',()=>{
+ const s=C.merge(Array.from({length:30000},(_,i)=>row(i)));assert.equal(s.length,30000);
+ for(let i=0;i<100;i++){assert.ok(C.search(s,'Test Station',40).length<=40);assert.ok(C.nearest(s,32,-117,8).length<=8);}
+ assert.equal(s.length,30000);
+});
+test('ZIP inventory preserves exact EPW member filename and companion metadata',async()=>{
+ const items=[['actual.epw','LOCATION,Test,CA,USA,TMYx,722900,32,-117,-8,0\n'],['actual.stat','station metadata'],['actual.ddy','design'],['actual.rain','rain'],['actual.wea','solar']];
+ const blocks=[],directory=[];let offset=0;
+ for(const [name,content] of items){const n=Buffer.from(name),d=Buffer.from(content),local=Buffer.alloc(30),central=Buffer.alloc(46);local.writeUInt32LE(0x04034b50);local.writeUInt32LE(d.length,18);local.writeUInt32LE(d.length,22);local.writeUInt16LE(n.length,26);central.writeUInt32LE(0x02014b50);central.writeUInt32LE(d.length,20);central.writeUInt32LE(d.length,24);central.writeUInt16LE(n.length,28);central.writeUInt32LE(offset,42);blocks.push(local,n,d);directory.push(central,n);offset+=local.length+n.length+d.length;}
+ const dir=Buffer.concat(directory),end=Buffer.alloc(22);end.writeUInt32LE(0x06054b50);end.writeUInt16LE(items.length,8);end.writeUInt16LE(items.length,10);end.writeUInt32LE(dir.length,12);end.writeUInt32LE(offset,16);
+ const f=new File([...blocks,dir,end],'provider.zip');const r=await read.archive(f);assert.equal(r.filename,'actual.epw');assert.equal(r.companions.length,4);assert.equal(r.content,await read(f));assert.ok(!('content' in r.companions[0]));
+});
+test('relay rejects arbitrary host and disabled service',async()=>{
+ const {upstream,default:relay}=await import('./weather-relay/worker.mjs');
+ assert.equal(upstream('/archive',new URLSearchParams({path})),'https://climate.onebuilding.org'+path);
+ for(const p of ['https://evil.test/a.zip','/WMO_Region_4_NA_CA_Caribbean/%2e%2e/a.zip','/WMO_Region_4_NA_CA_Caribbean/%2f/a.zip'])assert.throws(()=>upstream('/archive',new URLSearchParams({path:p})));
+ const url='https://relay.example/archive?path='+encodeURIComponent(path);
+ assert.equal((await relay.fetch(new Request(url,{headers:{Origin:'https://evil.test'}}),{})).status,403);
+ assert.equal((await relay.fetch(new Request(url,{headers:{Origin:'https://www.klimakoiq.com'}}),{})).status,503);
+});
+test('atlas scripts compile and existing workspace remains integrated',()=>{
+ for(const f of ['atlas-core.js','atlas-worker.js','atlas-ui.js','atlas-config.js','dashboard.js','epw-upload.js','scientific-report.js'])new vm.Script(fs.readFileSync(f,'utf8'),{filename:f});
+ const html=fs.readFileSync('ace.html','utf8');for(const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)){if(!/\bsrc=|type="module"/i.test(m[1]))new vm.Script(m[2]);}
+ assert.match(html,/class="tab active" data-tab="weather-atlas"/);
+ assert.match(html,/window\.kqAcceptAtlasWeather/);assert.match(html,/window\.kqReleaseSession/);
+ assert.match(html,/function downloadSelectedCSV/);assert.match(html,/KlimaScientificReport\.open/);
+ for(const id of ['atlas-local-catalog','atlas-query','atlas-map','atlas-selection','atlas-cancel','atlas-address'])assert.ok(html.includes('id="'+id+'"'));
+});
