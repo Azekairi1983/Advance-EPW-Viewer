@@ -12,7 +12,7 @@ window.kqCancelAnalysis=()=>{kqActiveAnalysis?.();kqActiveAnalysis=null;};
 function analyzeOffThread(content,options={}){
  window.kqCancelAnalysis();const full=options.full===true,progress=stage=>options.onStage?.(stage);
  if(typeof Worker==='undefined')return Promise.reject(Error('Background analysis is unavailable in this browser. Use a current browser to avoid blocking the interface.'));
- return new Promise((resolve,reject)=>{let worker;try{worker=new Worker('analysis-worker.js?v=2.9.8.7');}catch(error){reject(Error('Background analysis could not start: '+error.message));return;}
+ return new Promise((resolve,reject)=>{let worker;try{worker=new Worker('analysis-worker.js?v=2.9.8.8');}catch(error){reject(Error('Background analysis could not start: '+error.message));return;}
  let done=false,timer;const finish=(fn,value)=>{if(done)return;done=true;clearTimeout(timer);worker.terminate();if(kqActiveAnalysis===cancel)kqActiveAnalysis=null;fn(value);};const cancel=()=>finish(reject,new DOMException('Analysis cancelled','AbortError'));kqActiveAnalysis=cancel;timer=setTimeout(()=>finish(reject,Error('Analysis timed out. Try again or choose another weather file.')),180000);
  worker.onmessage=event=>{const msg=event.data;if(msg.stage){progress(msg.stage);return;}if(msg.error){finish(reject,Error(msg.error));return;}finish(resolve,full?{result:msg.result,study:msg.study}:msg.result);};worker.onerror=()=>finish(reject,Error('Background analysis failed. Retry with a current browser.'));try{worker.postMessage(full?{content,si:options.si,limits:options.limits}:content);}catch(error){finish(reject,error);}
  });
