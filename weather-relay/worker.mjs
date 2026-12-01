@@ -70,9 +70,24 @@ export async function verifyIdentity(header,project='klimakoiq',pilotEmail=null,
  if((pilotEmail!==null||pilotUid!==null)&&!pilotUids(pilotUid).includes(p.sub)&&!(p.email_verified===true&&typeof p.email==='string'&&pilotEmails(pilotEmail).includes(p.email.toLowerCase())))throw Error('Private pilot access required');
  return p.sub;
 }
+// Follow only canonical provider redirects for the exact same published resource.
+export async function fetchWeather(target,headers){
+ let url=new URL(target);
+ for(let hop=0;hop<3;hop++){
+  const res=await fetch(url.href,{redirect:'manual',signal:AbortSignal.timeout(10000),headers});
+  if(![301,302,303,307,308].includes(res.status))return res;
+  const location=res.headers.get('location');await res.body?.cancel();
+  if(!location)throw Error('provider-redirect-invalid');
+  const next=new URL(location,url);
+  if(next.protocol!=='https:'||!['climate.onebuilding.org','www.climate.onebuilding.org'].includes(next.hostname)||next.port||next.username||next.password||next.search||next.hash||next.pathname!==url.pathname)throw Error('provider-redirect-invalid');
+  url=next;
+ }
+ throw Error('provider-redirect-limit');
+}
 export default {async fetch(request,env){
- const origin=request.headers.get('Origin'),headers={'Vary':'Origin','Access-Control-Allow-Origin':origin||'null','Access-Control-Allow-Methods':'GET, OPTIONS','Access-Control-Allow-Headers':'Authorization, Range, If-Range','Access-Control-Expose-Headers':'Content-Range, ETag, Last-Modified','Access-Control-Max-Age':'300','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
- const reply=(s,status)=>new Response(s,{status,headers:{...headers,'Content-Type':'text/plain;charset=utf-8'}});
+ const origin=request.headers.get('Origin'),headers={'Vary':'Origin','Access-Control-Allow-Origin':origin||'null','Access-Control-Allow-Methods':'GET, OPTIONS','Access-Control-Allow-Headers':'Authorization, Range, If-Range','Access-Control-Expose-Headers':'Content-Range, ETag, Last-Modified, Retry-After, X-Weather-Error','Access-Control-Max-Age':'300','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
+ const reply=(s,status,extra={})=>new Response(s,{status,headers:{...headers,'Content-Type':'text/plain;charset=utf-8',...extra}});
+ const limited=(source,delay='60')=>reply('Weather request limit reached',429,{'Retry-After':delay,'X-Weather-Error':source});
  if(!ORIGINS.has(origin))return new Response('Origin not permitted',{status:403});
  if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(request.method!=='GET')return reply('GET only',405);
@@ -82,24 +97,25 @@ export default {async fetch(request,env){
  if(pilot&&!pilotEmails(env.ATLAS_PILOT_EMAIL).length&&!pilotUids(env.ATLAS_PILOT_UID).length)return reply('Private pilot is not configured',503);
  try{
   if(!env?.ATLAS_IP_LIMIT?.limit||!env?.ATLAS_USER_LIMIT?.limit||!env?.ATLAS_ARCHIVE_LIMIT?.limit||!env?.ATLAS_PROVIDER_LIMIT?.limit)return reply('Weather service protection is not configured',503);
-  if(!(await env.ATLAS_IP_LIMIT.limit({key:request.headers.get('CF-Connecting-IP')||'unknown'})).success)return reply('Request limit reached; retry later',429);
+  if(!(await env.ATLAS_IP_LIMIT.limit({key:request.headers.get('CF-Connecting-IP')||'unknown'})).success)return limited('relay-ip-limit');
   let uid;try{uid=await verifyIdentity(request.headers.get('Authorization'),env.FIREBASE_PROJECT_ID||'klimakoiq',pilot?(env.ATLAS_PILOT_EMAIL||''):null,pilot?(env.ATLAS_PILOT_UID||''):null);}catch(e){const reason=e?.message;const diagnostic=new URL(request.url).pathname==='/status';if(reason==='Identity keys unavailable')return reply(diagnostic?'identity-keys-unavailable':'Identity verification temporarily unavailable',503);if(reason==='Private pilot access required')return reply(diagnostic?'pilot-account-mismatch':'Valid sign-in required',401);if(reason==='Invalid identity')return reply(diagnostic?'token-claims-invalid':'Valid sign-in required',401);if(reason==='Unknown signing key')return reply(diagnostic?'token-key-unknown':'Valid sign-in required',401);if(reason==='Invalid signature')return reply(diagnostic?'token-signature-invalid':'Valid sign-in required',401);return reply(diagnostic?'token-invalid':'Valid sign-in required',401);}
-  if(!(await env.ATLAS_USER_LIMIT.limit({key:uid})).success)return reply('Request limit reached; retry later',429);
+  if(!(await env.ATLAS_USER_LIMIT.limit({key:uid})).success)return limited('relay-user-limit');
   const u=new URL(request.url);
   // A signed-in status check never contacts the weather provider.
   if(u.pathname==='/status')return new Response(null,{status:204,headers});
   // Pilot is only selected TMYx archives; do not use it for catalogue crawling.
   if(pilot&&(u.pathname!=='/archive'||!/_TMYx(?:\.\d{4}-\d{4})?\.zip$/i.test(u.searchParams.get('path')||'')))return reply('Selected TMYx archives only during private pilot',403);
   const target=upstream(u.pathname,u.searchParams);if(!target)return reply('Unknown resource',404);
-  if(u.pathname==='/archive'&&!(await env.ATLAS_ARCHIVE_LIMIT.limit({key:uid})).success)return reply('Archive request limit reached; retry later',429);
-  if(!(await env.ATLAS_PROVIDER_LIMIT.limit({key:'provider'})).success)return reply('Provider request limit reached; retry later',429);
+  if(u.pathname==='/archive'&&!(await env.ATLAS_ARCHIVE_LIMIT.limit({key:uid})).success)return limited('relay-archive-limit');
+  if(!(await env.ATLAS_PROVIDER_LIMIT.limit({key:'provider'})).success)return limited('relay-provider-limit');
   const range=request.headers.get('Range'),validator=request.headers.get('If-Range'),upHeaders={'Accept':'*/*','Accept-Encoding':'identity'};
   if(range){if(u.pathname!=='/archive'||!/^bytes=(?:-65557|\d{1,8}-\d{1,8})$/.test(range))return reply('Unsupported byte range',400);const m=range.match(/^bytes=(\d+)-(\d+)$/);if(m&&(Number(m[2])<Number(m[1])||Number(m[2])>=32*1024*1024))return reply('Invalid byte range',400);upHeaders.Range=range;if(validator){if(validator.length>200||/[\r\n]/.test(validator))return reply('Invalid archive validator',400);upHeaders['If-Range']=validator;}}
-  const res=await fetch(target,{redirect:'error',signal:AbortSignal.timeout(25000),headers:upHeaders});if(!res.ok){await res.body?.cancel();const status=[400,403,404,410,413,416,429].includes(res.status)?res.status:502;return reply('Provider HTTP '+res.status,status);}
+  let res;try{res=await fetchWeather(target,upHeaders);}catch(e){const reason=['provider-redirect-invalid','provider-redirect-limit'].includes(e?.message)?e.message:e?.name==='TimeoutError'?'provider-timeout':'provider-connection-failed';return reply('Weather provider connection failed',502,{'X-Weather-Error':reason});}
+  if(!res.ok){const after=res.headers.get('retry-after');await res.body?.cancel();if(res.status===429)return limited('upstream-rate-limit',after&&after.length<128?after:'60');const status=[400,403,404,410,413,416].includes(res.status)?res.status:502;return reply('Provider HTTP '+res.status,status,{'X-Weather-Error':'upstream-http-'+res.status});}
   const len=Number(res.headers.get('content-length'));if(len>MAX)return reply('Source exceeds size limit',413);
-  if(!res.body)return reply('Empty provider response',502);
+  if(!res.body)return reply('Empty provider response',502,{'X-Weather-Error':'provider-empty-response'});
   let bytes=0;const bounded=res.body.pipeThrough(new TransformStream({transform(chunk,controller){bytes+=chunk.byteLength;if(bytes>MAX)controller.error(Error('Source exceeds size limit'));else controller.enqueue(chunk);}}));
   const partial={};for(const name of ['Content-Range','ETag','Last-Modified']){const value=res.headers.get(name);if(value)partial[name]=value;}
   return new Response(bounded,{status:res.status===206?206:200,headers:{...headers,...partial,'Content-Type':u.pathname==='/archive'?'application/zip':u.pathname==='/kml'?'application/vnd.google-earth.kml+xml':'text/html;charset=utf-8'}});
- }catch(e){return reply('Weather provider request failed: '+String(e.message||e),502);}
+ }catch(e){return reply('Weather relay request failed',502,{'X-Weather-Error':'relay-request-failed'});}
 }};

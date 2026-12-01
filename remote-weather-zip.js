@@ -59,7 +59,7 @@ async function read(get,{signal,onProgress=()=>{},retryDelay=750,validate=()=>{}
  const check=()=>{if(signal?.aborted)throw new DOMException('Cancelled','AbortError');};
  async function once(range,tag){
   check();const res=await get(range,tag);check();
-  if(res.status===416&&range){await res.body?.cancel().catch(()=>{});return {unsupported:true};}if(res.status!==200&&res.status!==206){await res.body?.cancel().catch(()=>{});const e=Error('Weather HTTP '+res.status);e.status=res.status;throw e;}
+  if(res.status===416&&range){await res.body?.cancel().catch(()=>{});return {unsupported:true};}if(res.status!==200&&res.status!==206){await res.body?.cancel().catch(()=>{});const code=res.headers.get('X-Weather-Error')||'';const detail=/^(?:relay-[a-z-]+|upstream-http-\d{3}|upstream-rate-limit|provider-[a-z-]+)$/.test(code)?' ('+code+')':'';const e=Error('Weather HTTP '+res.status+detail);e.status=res.status;const after=res.headers.get('Retry-After');e.retryAfter=after&&/^\d+$/.test(after)?Number(after):after?Math.ceil((Date.parse(after)-Date.now())/1000):60;throw e;}
   const b=await bytes(res,MAX);transferred+=b.length;check();
   if(res.status===200)return {full:b};
   const m=res.headers.get('content-range')?.match(/^bytes (\d+)-(\d+)\/(\d+)$/i);
