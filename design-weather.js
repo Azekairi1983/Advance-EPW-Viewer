@@ -217,6 +217,7 @@ function compare(r,engine,format,options={}){
    const us=options.ieccZone;
    result.push(us?.key===coordinateKey(location)?us:{...ieccBase(location),status:'pending',reason:'Online county polygon lookup not completed'});
   }
+  if(['KOR','KR','KOREA','SOUTH KOREA','REPUBLIC OF KOREA','KOREA, REPUBLIC OF'].includes(normal(location.country)))result.push({system:'Korea — Building Energy Conservation Design Standards',zone:null,edition:'MOLIT Notice 2026-360 (effective 2026-07-08)',source:'https://www.law.go.kr/LSW/admRulLsInfoP.do?admRulSeq=2100000282390',status:'unverified',reason:'Confirm official project region, building use, assembly exposure and applicable permit-date edition; prescribed envelope U-values must be obtained from the adopted tables. Current screening U-values are illustrative, not Korean compliance values.'});
   result.push(energyCodeZone(location,design));
   return result;
  }
