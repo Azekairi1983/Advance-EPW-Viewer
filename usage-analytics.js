@@ -5,7 +5,7 @@
   const page = /\/ace\.html$/i.test(location.pathname) ? 'workspace' : 'home';
   const safePage = location.origin + (page === 'workspace' ? '/ace.html' : '/');
   const tabs = new Set(['weather-atlas','timeseries','histogram','psychro','climate','hdd-cdd','advanced','water','daylighting','heatmaps','windrose']);
-  let choice = null, loaded = false, authGeneration = 0, lastTab = '';
+  let choice = null, loaded = false, authGeneration = 0, lastTab = '', identified = null;
   try { choice = localStorage.getItem(KEY); } catch (_) {}
   const denyAds = {ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'};
   function tag() { window.dataLayer.push(arguments); }
@@ -16,12 +16,19 @@
   async function identify(user) {
     const generation = ++authGeneration;
     if (!loaded || choice !== 'yes') return;
+    if (!user || user.isAnonymous || !user.uid || !window.crypto?.subtle) {
+      identified = null;
+      tag('config',ID,{user_id:null,send_page_view:false});
+      return;
+    }
+    if (identified === user.uid) return;
+    identified = null;
     tag('config',ID,{user_id:null,send_page_view:false});
-    if (!user || user.isAnonymous || !user.uid || !crypto.subtle) return;
     try {
       const digest = await crypto.subtle.digest('SHA-256',new TextEncoder().encode('klimakoiq-ga4-v1:'+user.uid));
       if (generation !== authGeneration || choice !== 'yes') return;
       const pseudonym = Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+      identified = user.uid;
       tag('config',ID,{user_id:pseudonym,send_page_view:false});
       if (page === 'workspace') event('workspace_access');
     } catch (_) { /* Analytics must not interrupt sign-in. */ }
@@ -37,7 +44,7 @@
       tag('js',new Date());
       let referrer = '';
       try { if (document.referrer) referrer = new URL(document.referrer).origin + '/'; } catch (_) {}
-      tag('config',ID,{send_page_view:false,page_location:safePage,page_referrer:referrer,page_title:page === 'workspace' ? 'KlimaKoIQ workspace' : 'KlimaKoIQ home',allow_google_signals:false,allow_ad_personalization_signals:false});
+      tag('config',ID,{send_page_view:false,page_location:safePage,page_referrer:referrer,page_title:page === 'workspace' ? 'KlimaKoIQ workspace' : 'KlimaKoIQ home',user_id:null,allow_google_signals:false,allow_ad_personalization_signals:false});
       loaded = true;
       const script = document.createElement('script');
       script.async = true;
@@ -56,6 +63,8 @@
     if (value === 'yes') start();
     else {
       ++authGeneration;
+      identified = null;
+      lastTab = '';
       window['ga-disable-'+ID] = true;
       if (loaded) {
         tag('config',ID,{user_id:null,send_page_view:false});
@@ -82,7 +91,7 @@
   }
   window.KQUsage = Object.freeze({
     auth: identify,
-    tab(name) { if (!tabs.has(name) || name === lastTab) return; lastTab = name; event('engineering_feature',{feature_name:name}); },
+    tab(name) { if (choice !== 'yes' || !tabs.has(name) || name === lastTab) return; lastTab = name; event('engineering_feature',{feature_name:name}); },
     analysis(outcome, ms) { if (!['complete','failed'].includes(outcome)) return; event('epw_analysis_'+outcome, Number.isFinite(ms)?{processing_ms:Math.max(0,Math.round(ms))}:{}); },
     export(kind) { if (kind === 'csv') event('csv_export_requested'); else if (kind === 'pdf') event('pdf_report_opened'); }
   });
@@ -95,5 +104,6 @@
     }
     if (choice === 'yes') start();
   }
+  window.addEventListener('storage',e=>{if(e.key===KEY)choose(e.newValue==='yes'?'yes':'no');});
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded',mount,{once:true}); else mount();
 })();
