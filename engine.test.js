@@ -433,7 +433,7 @@ test('reported Dallas TMY3 and Bjornholt station cases resolve from published re
   assert.equal(D.referenceZone(loc).zone,zone);assert.equal(D.referenceZone({...loc,latitude:latitude+5}),null);
   const r=analyze(fixture());r.location={...r.location,...loc};
   const b=S.build(r,true);assert.equal(b.design.zone,zone);assert.ok(b.zoneText.includes(zone));assert.ok(P.render(r,'test').includes(zone));
-  assert.equal(b.classifications.find(x=>x.system.includes('California')).status,'Not applicable');
+  assert.ok(!b.classifications.some(x=>x.system.includes('California')));
  }
  assert.match(D.referenceZone({station:'722583',latitude:32.85,longitude:-96.85}).source,/County classification/);
 });
@@ -484,7 +484,7 @@ test('equipment comparison ranks only fully served alternatives and never extrap
 
 test('local climate profiles are validated, comparable and omit location identity',()=>{const S=require('./climate-study'),r=analyze(fixture()),p=S.researchProfile(r);assert.ok(p);assert.equal(p.vector.length,36);assert.deepEqual(Object.keys(p).sort(),['schema','vector']);assert.equal(S.researchSimilarity(p,p),0);assert.ok(S.researchSimilarity(p,{...p,vector:p.vector.map((v,i)=>i%3===0?v+1:v)})>0);assert.throws(()=>S.validateResearchProfile({...p,vector:[1]}),/Invalid/);assert.equal(S.researchProfile(analyze(fixture({missing:true}))),null);});
 
-test('automatic intelligence is visible in climate summary and release cache versions agree',()=>{const fs=require('node:fs'),p=require('node:path'),read=x=>fs.readFileSync(p.join(__dirname,x),'utf8'),dash=read('dashboard.js'),html=read('ace.html'),index=read('index.html'),worker=read('analysis-worker.js');const summary=dash.slice(dash.indexOf('function renderUnifiedStudy'),dash.indexOf('const advHero=add(advanced'));assert.match(summary,/add\(panel,'section'\)/);assert.match(summary,/Engineering decision brief/);assert.match(summary,/Climate-ranked system alternatives/);assert.match(summary,/Predictive model comparison/);assert.match(summary,/temperature-scenarios/);assert.match(index,/ace\.html\?v=2\.9\.8/);assert.match(dash,/analysis-worker\.js\?v=2\.9\.7/);assert.match(worker,/engine\.js\?v=2\.9\.7/);for(const [script,version] of Object.entries({'engine':'2.9.7.4','dashboard':'2.9.8.2','climate-study':'2.9.7.7','scientific-report':'2.9.8.4','atlas-ui':'17','atlas-core':'4','atlas-config':'2'}))assert.ok(html.includes(script+'.js?v='+version+'"'),script+' cache version');});
+test('automatic intelligence is visible in climate summary and release cache versions agree',()=>{const fs=require('node:fs'),p=require('node:path'),read=x=>fs.readFileSync(p.join(__dirname,x),'utf8'),dash=read('dashboard.js'),html=read('ace.html'),index=read('index.html'),worker=read('analysis-worker.js');const summary=dash.slice(dash.indexOf('function renderUnifiedStudy'),dash.indexOf('const advHero=add(advanced'));assert.match(summary,/add\(panel,'section'\)/);assert.match(summary,/Engineering decision brief/);assert.match(summary,/Climate-ranked system alternatives/);assert.match(summary,/Predictive model comparison/);assert.match(summary,/temperature-scenarios/);assert.match(index,/ace\.html\?v=2\.9\.8/);assert.match(dash,/analysis-worker\.js\?v=2\.9\.7/);assert.match(worker,/engine\.js\?v=2\.9\.7/);for(const [script,version] of Object.entries({'engine':'2.9.7.4','dashboard':'2.9.8.2','climate-study':'2.9.7.8','scientific-report':'2.9.8.5','atlas-ui':'17','atlas-core':'4','atlas-config':'2'}))assert.ok(html.includes(script+'.js?v='+version+'"'),script+' cache version');});
 
 test('default engineering workspace does not expose disconnected AI and research tools',()=>{const fs=require('node:fs'),p=require('node:path'),c=fs.readFileSync(p.join(__dirname,'dashboard.js'),'utf8');assert.doesNotMatch(c,/Optional on-device AI decision assistant|Historical daily temperature forecast \(separate from EPW\)|Project-specific equipment and life-cycle comparison|Opt-in local climate learning and comparison|Optional research contribution/);assert.match(c,/Persistent operating conditions/);assert.match(c,/Thermal exposure variability/);assert.match(c,/Recurring weather regimes/);});
 
@@ -627,7 +627,7 @@ test('unknown rainfall duration preserves raw depth without authorizing hourly r
  for(let j=8;j<lines.length;j++){const x=lines[j].split(',');x[6]=[24.5,23,21,18,15,12,11.5,13,15,18,21,23][+x[1]-1];x[7]=Math.min(10,+x[6]);x[33]=j===8?7:j<=1208?1:0;x[34]=0;lines[j]=x.join(',');}
  const r=E.analyze(lines.join('\n')),b=S.build(r,true),pdf=P.renderBrief(r,'test.epw',true,{},b);
  assert.equal(r.annual.precipitationRawMM,1207);assert.equal(r.annual.precipitationMM,null);assert.equal(r.predesign.rainHours,null);assert.equal(r.predesign.rainAudit.provisional,true);assert.equal(r.predesign.rainWind.n,0);assert.equal(E.envelopePredesign(r.predesign).roofYieldProvisional,1207*.8);
- assert.ok(b.rows.some(x=>x.id==='rainRaw'&&x.value===1207));assert.match(pdf,/unverified|unknown accumulation duration/i);assert.equal(b.classifications.find(x=>x.system==='NECB').status,'Not applicable');assert.equal(b.design.zone,'3A');
+ assert.ok(b.rows.some(x=>x.id==='rainRaw'&&x.value===1207));assert.match(pdf,/unverified|unknown accumulation duration/i);assert.ok(!b.classifications.some(x=>x.system==='NECB'));assert.equal(b.design.zone,'3A');
 });
 test('coincident cooling sensitivity retains influential peak and vertical irradiation is separate',()=>{
  const E=require('./engine'),S=require('./climate-study'),lines=fixture().split('\n');
@@ -712,4 +712,21 @@ test('station snapshot lifecycle retains only the selected weather and never sta
   const print=src.slice(src.indexOf(' function open('));assert.doesNotMatch(print,/captureStationMap\(|prepareStationSnapshots\(|loadReportMaps\(/);assert.match(print,/record\.promise/);
   assert.doesNotMatch(src,/localStorage|sessionStorage|indexedDB/);
  }finally{P.clearStationSnapshots();}
+});
+
+test('jurisdiction classification rows adapt across worldwide weather files and report variants',()=>{
+ const S=require('./climate-study'),P=require('./scientific-report'),base=analyze(fixture());
+ for(const [country,state,necb,cec,iecc] of [['CAN','BC',true,false,false],['Canada','ON',true,false,false],['USA','CA',false,true,true],['United States','California',false,true,true],['USA','TX',false,false,true],['ARG','BA',false,false,false],['PHL','NCR',false,false,false],['HKG','',false,false,false],['NOR','OS',false,false,false],['AUS','NSW',false,false,false],['','',false,false,false]]){
+  const r={...base,location:{...base.location,country,state}},b=S.build(r,true),has=name=>b.classifications.some(x=>x.system===name);
+  assert.equal(has('NECB'),necb,country+state);assert.equal(has('California Title 24 / CEC'),cec,country+state);assert.equal(has('US IECC / DOE-PNNL map'),iecc,country+state);
+  assert.ok(has('ASHRAE Standard 169')&&has('Köppen–Geiger'));assert.ok(b.classifications.every(x=>x.status!=='Not applicable'));
+  const full=P.render(r,'test.epw',true,{},b),brief=P.renderBrief(r,'test.epw',true,{},b),csv=S.csv(b);
+  for(const [name,expected] of [['NECB',necb],['California Title 24 / CEC',cec],['US IECC / DOE-PNNL map',iecc]]){
+   const row=b.classifications.find(x=>x.system===name);
+   assert.equal(!!row,expected);
+   assert.equal(full.includes('<td>'+name+'</td>'),expected);
+   assert.equal(brief.includes(name+' '),expected);
+   assert.equal(csv.includes('"'+name+'"'),expected);
+  }
+ }
 });
