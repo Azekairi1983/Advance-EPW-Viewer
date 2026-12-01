@@ -1935,7 +1935,7 @@
       <div class="atlas-sidebar"><label for="atlas-query">Find weather near a project</label><input id="atlas-query" type="search" autocomplete="off" placeholder="City, station ID, or latitude, longitude"><div class="atlas-actions"><button type="button" id="atlas-address">Find street address</button><button type="button" id="atlas-retry">Refresh atlas</button></div>
       <p id="atlas-status" class="atlas-status" role="status" aria-live="polite">Preparing station catalogue…</p><div id="atlas-results" class="atlas-results" aria-label="Station search results"></div>
       <div id="atlas-selection" class="atlas-selection" hidden><h3 id="atlas-station-name"></h3><label for="atlas-variants">Weather dataset</label><select id="atlas-variants"></select><div class="atlas-actions"><button type="button" id="atlas-load" class="atlas-primary">Analyze this weather</button><button type="button" id="atlas-cancel" hidden>Cancel</button></div><p class="atlas-attribution"><a id="atlas-source" target="_blank" rel="noopener noreferrer">Original provider archive</a> · Check station suitability, elevation and exposure for the project.</p></div>
-      <p class="atlas-attribution">Weather catalogue: <a href="https://climate.onebuilding.org/sources/default.html" target="_blank" rel="noopener noreferrer">Climate.OneBuilding.org</a>. Street-address lookup is explicit and sends the address only to the configured geocoder. No archive is fetched before selection.</p><div class="atlas-actions"><button type="button" id="atlas-sample">Analyze Vancouver sample</button></div><p class="atlas-attribution">You can also use the existing local EPW/ZIP upload above.</p></div></div>
+      <p class="atlas-attribution">Weather catalogue: <a href="https://climate.onebuilding.org/sources/default.html" target="_blank" rel="noopener noreferrer">Climate.OneBuilding.org</a>. Street-address lookup is explicit and sends the address only to the configured geocoder. No archive is fetched before selection.</p><div class="atlas-actions"><button type="button" id="atlas-sample">Analyze Vancouver sample</button></div><details><summary>Use permitted station catalogue locally</summary><p class="atlas-attribution">Only KML metadata is loaded, not weather archives.</p><input id="atlas-local-catalog" type="file" multiple accept=".kml,application/vnd.google-earth.kml+xml" aria-label="Import regional station catalogues"></details><p class="atlas-attribution">You can also use the existing local EPW/ZIP upload above.</p></div></div>
     </div>
     <div id="timeseries" class="tab-content card">
       <div class="chart-wrapper">
@@ -2954,7 +2954,7 @@
       }
       window.KQAtlas?.stopArchive();
       const request=++window.klimaUploadId;
-      window.kqCancelAnalysis?.();
+      releaseWeatherData();
       const status=document.getElementById('upload-status');
       showLoading();
       status.textContent=`Reading ${file.name} (${Number.isFinite(file.size)?file.size.toLocaleString():'unknown'} bytes reported by browser)…`;
@@ -2979,7 +2979,7 @@
       for(const id of ['parameterSelect','downloadSelectedCSV','downloadAllCSV','downloadBinCSV','downloadPDFReport']){const e=document.getElementById(id);if(e)e.disabled=true;}
       document.getElementById('weatherFileInfo').textContent='Choose a weather file to begin';
     }
-    window.kqBeginAtlasLoad=()=>{if(!currentUser)return null;const req=++window.klimaUploadId;window.kqCancelAnalysis?.();return req;};
+    window.kqBeginAtlasLoad=()=>{if(!currentUser)return null;const req=++window.klimaUploadId;releaseWeatherData();return req;};
     window.kqCancelAtlasLoad=req=>{if(req===window.klimaUploadId){++window.klimaUploadId;window.kqCancelAnalysis?.();hideLoading();}};
     window.kqAcceptAtlasWeather=(content,filename,req)=>{if(req!==window.klimaUploadId||!currentUser)return;window.KQAtlas?.close();showLoading();void analyzeWeatherContent(content,filename,req);};
     window.kqAtlasSample=()=>{window.KQAtlas?.close();window.kqCancelAnalysis?.();void loadVancouverSample();};
@@ -2987,6 +2987,8 @@
     window.addEventListener('pagehide',()=>window.kqReleaseSession());
     async function analyzeWeatherContent(content,filename,request){
       const status=document.getElementById('upload-status');
+      if(request!==window.klimaUploadId||!currentUser)return;
+      window.KQAtlas?.close();
       status.textContent='Validating hourly records and calculating climate metrics…';status.className='';
         try {
           if(request!==window.klimaUploadId)return;
@@ -3017,8 +3019,9 @@
           void load();
         } catch (error) {
           if(request!==window.klimaUploadId)return;
+          releaseWeatherData();
           status.textContent='EPW validation failed: '+error.message;status.className='upload-error';
-          hideLoading();
+          hideLoading();switchTab('weather-atlas');
         }
     }
 
@@ -5142,6 +5145,7 @@
     // Tab switching
     function switchTab(tabName) {
       if(!document.getElementById(tabName))return;
+      if(tabName!=='weather-atlas'&&!window.currentQualityResult){document.getElementById('upload-status').textContent='Select and analyze a weather file first.';return;}
       // Hide all tab contents
       document.querySelectorAll('.tab-content').forEach(content => {
         content.classList.remove('active');
@@ -9646,6 +9650,6 @@
   <script>(function(){const el=document.getElementById('kq-delete-feedback'),status=document.getElementById('kq-feedback-status'),panel=document.getElementById('kq-feedback-privacy');if(!el||!panel)return;let seq=0;const refresh=async()=>{const n=++seq;panel.hidden=true;panel.open=false;status.textContent='';const user=window.firebaseAuth?.currentUser;if(!user)return;try{const exists=await KlimaFeedback.exists();if(n!==seq||window.firebaseAuth?.currentUser?.uid!==user.uid)return;panel.hidden=!exists;}catch(e){if(n!==seq||window.firebaseAuth?.currentUser?.uid!==user.uid)return;panel.hidden=false;status.textContent='Feedback status unavailable. You can still request deletion of your own stored case.';}};window.kqRefreshFeedbackPrivacy=refresh;const attach=()=>{if(window.firebaseAuth?.onAuthStateChanged)window.firebaseAuth.onAuthStateChanged(refresh);else refresh();};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',attach);else attach();el.addEventListener('click',async()=>{if(!confirm('Delete your currently stored engineering feedback case? Previously reviewed aggregate findings cannot be undone.'))return;const uid=window.firebaseAuth?.currentUser?.uid;el.disabled=true;try{await KlimaFeedback.remove();if(window.firebaseAuth?.currentUser?.uid===uid){++seq;panel.hidden=true;panel.open=false;status.textContent='';}}catch(e){if(window.firebaseAuth?.currentUser?.uid===uid)status.textContent='Unable to delete feedback; sign in again or contact the maintainer.';}finally{el.disabled=false;}});})();</script>
   <script src="newsletter-preferences.js?v=2"></script>
   <script src="atlas-config.js?v=1"></script>
-  <script src="atlas-ui.js?v=1"></script>
+  <script src="atlas-ui.js?v=2"></script>
 </body>
 </html>
