@@ -33,5 +33,6 @@ function validateSelectedArchive(station,variant,filename,content){
  if(h[0]?.trim().toUpperCase()!=='LOCATION'||!h[6]?.trim()||!h[7]?.trim()||(station.station&&id!==station.station)||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180||Math.abs(lat-station.lat)>.3||Math.min(Math.abs(lon-station.lon),360-Math.abs(lon-station.lon))>.3)throw Error('The EPW header does not match the selected station.');
  return true;
 }
-return {catalogNames,archivePath,parseKML,merge,search,features,nearest,regions,regionOf,regionCounts,fromSnapshot,toSnapshot,validateSelectedArchive};
+function orderVariants(variants){const rank=v=>{const m=String(v.period||v.file).match(/((?:19|20)\d\d)-((?:19|20)\d\d)/);return m?[Number(m[2]),Number(m[1])]:[-1,-1];};return [...variants].sort((a,b)=>{const x=rank(a),y=rank(b);return y[0]-x[0]||y[1]-x[1]||a.file.localeCompare(b.file);});}
+return {catalogNames,archivePath,parseKML,merge,search,features,nearest,regions,regionOf,regionCounts,fromSnapshot,toSnapshot,validateSelectedArchive,orderVariants};
 });
