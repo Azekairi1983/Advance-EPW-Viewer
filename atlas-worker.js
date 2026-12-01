@@ -19,11 +19,12 @@ self.onmessage=async({data:m})=>{
   catalogAbort?.abort();catalogAbort=new AbortController();const ctl=catalogAbort;
   const page=await request(m.relay,'/catalogs',{},ctl.signal,2*1024*1024);
   const names=KQAtlasCore.catalogNames(await page.text()).filter(n=>/^Region[1-7]_.*TMYx/i.test(n));if(!names.length)throw Error('No compatible catalogue links found');
-  let rows=[],failed=0;
+  let rows=[],failed=0,preview=false;
   for(let i=0;i<names.length;i++){
    try{const kml=await request(m.relay,'/kml',{file:names[i]},ctl.signal,24*1024*1024);const batch=KQAtlasCore.parseKML(await kml.text());if(!batch.length)throw Error('Empty catalogue');if(rows.length+batch.length>150000)throw Error('Catalogue limit reached');for(const row of batch)rows.push(row);}
    catch(e){if(ctl.signal.aborted)return;failed++;}
    postMessage({type:'progress',done:i+1,total:names.length,failed});
+   if(!preview&&rows.length&&i+1<names.length){stations=KQAtlasCore.merge(rows);byId=new Map(stations.map(s=>[s.id,s]));preview=true;postMessage({type:'ready',partial:true,count:stations.length,failed,total:names.length,features:KQAtlasCore.features(stations)});}
   }
   stations=KQAtlasCore.merge(rows);rows=[];byId=new Map(stations.map(s=>[s.id,s]));
   if(!stations.length)throw Error('No usable stations returned');
