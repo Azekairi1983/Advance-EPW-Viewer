@@ -22,11 +22,11 @@ export function upstream(route,params){
 }
 // Verify signed Firebase ID tokens with Google's rotating public keys. No service-account key.
 const JWKS='https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
-let keys=[],expires=0,keyFetch=null;
+let keys=[],expires=0,keyFetch=null,lastKeyFetch=0;
 function b64(s){if(!/^[A-Za-z0-9_-]+$/.test(s))throw Error('Invalid token');return Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(s.length/4)*4,'=')),x=>x.charCodeAt(0));}
 function jsonPart(s){return JSON.parse(new TextDecoder().decode(b64(s)));}
-async function signingKeys(){if(Date.now()<expires)return keys;if(keyFetch)return keyFetch;
- keyFetch=(async()=>{const response=await fetch(JWKS,{redirect:'error',signal:AbortSignal.timeout(8000)});if(!response.ok)throw Error('Identity keys unavailable');const j=await response.json();if(!Array.isArray(j.keys)||!j.keys.length)throw Error('Identity keys unavailable');keys=j.keys;const age=Number(response.headers.get('cache-control')?.match(/max-age=(\d+)/i)?.[1]||300);expires=Date.now()+Math.max(0,Math.min(3600,age))*1000;return keys;})();try{return await keyFetch;}finally{keyFetch=null;}}
+async function signingKeys(force=false){if(keyFetch)return keyFetch;if(!force&&Date.now()<expires)return keys;if(force&&Date.now()-lastKeyFetch<30000)return keys;
+ keyFetch=(async()=>{const response=await fetch(JWKS,{redirect:'error',signal:AbortSignal.timeout(8000)});if(!response.ok)throw Error('Identity keys unavailable');const j=await response.json();if(!Array.isArray(j.keys)||!j.keys.length)throw Error('Identity keys unavailable');keys=j.keys;lastKeyFetch=Date.now();const age=Number(response.headers.get('cache-control')?.match(/max-age=(\d+)/i)?.[1]||300);expires=Date.now()+Math.max(0,Math.min(3600,age))*1000;return keys;})();try{return await keyFetch;}finally{keyFetch=null;}}
 function pilotEmails(value){const entries=typeof value==='string'?value.split(',').map(x=>x.trim().toLowerCase()):[];return entries.length>0&&entries.every(x=>/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(x))?entries:[];}
 function pilotUids(value){const entries=typeof value==='string'?value.split(',').map(x=>x.trim()):[];return entries.length&&entries.every(x=>/^[A-Za-z0-9_-]{1,128}$/.test(x))?entries:[];}
 export async function verifyIdentity(header,project='klimakoiq',pilotEmail=null,pilotUid=null){
@@ -34,8 +34,9 @@ export async function verifyIdentity(header,project='klimakoiq',pilotEmail=null,
  const parts=token.split('.');if(parts.length!==3)throw Error('Invalid token');
  const h=jsonPart(parts[0]),p=jsonPart(parts[1]),now=Math.floor(Date.now()/1000);
  if(h.alg!=='RS256'||typeof h.kid!=='string'||!h.kid||p.aud!==project||p.iss!=='https://securetoken.google.com/'+project||typeof p.sub!=='string'||!p.sub||p.sub.length>128||!Number.isInteger(p.exp)||p.exp<=now||!Number.isInteger(p.iat)||p.iat>now||!Number.isInteger(p.auth_time)||p.auth_time>now)throw Error('Invalid identity');
- const jwk=(await signingKeys()).find(k=>k.kid===h.kid&&k.kty==='RSA'&&(!k.alg||k.alg==='RS256')&&(!k.use||k.use==='sig'));if(!jwk)throw Error('Unknown signing key');
- const key=await crypto.subtle.importKey('jwk',jwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
+ const match=k=>k.kid===h.kid&&k.kty==='RSA'&&(!k.alg||k.alg==='RS256')&&(!k.use||k.use==='sig');
+ let jwk;try{jwk=(await signingKeys()).find(match);if(!jwk)jwk=(await signingKeys(true)).find(match);}catch{throw Error('Identity keys unavailable');}if(!jwk)throw Error('Unknown signing key');
+ let key;try{key=await crypto.subtle.importKey('jwk',jwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);}catch{throw Error('Identity keys unavailable');}
  if(!await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,b64(parts[2]),new TextEncoder().encode(parts[0]+'.'+parts[1])))throw Error('Invalid signature');
  if((pilotEmail!==null||pilotUid!==null)&&!pilotUids(pilotUid).includes(p.sub)&&!(p.email_verified===true&&typeof p.email==='string'&&pilotEmails(pilotEmail).includes(p.email.toLowerCase())))throw Error('Private pilot access required');
  return p.sub;
@@ -53,7 +54,7 @@ export default {async fetch(request,env){
  try{
   if(!env?.ATLAS_IP_LIMIT?.limit||!env?.ATLAS_USER_LIMIT?.limit||!env?.ATLAS_ARCHIVE_LIMIT?.limit||!env?.ATLAS_PROVIDER_LIMIT?.limit)return reply('Weather service protection is not configured',503);
   if(!(await env.ATLAS_IP_LIMIT.limit({key:request.headers.get('CF-Connecting-IP')||'unknown'})).success)return reply('Request limit reached; retry later',429);
-  let uid;try{uid=await verifyIdentity(request.headers.get('Authorization'),env.FIREBASE_PROJECT_ID||'klimakoiq',pilot?(env.ATLAS_PILOT_EMAIL||''):null,pilot?(env.ATLAS_PILOT_UID||''):null);}catch{return reply('Valid sign-in required',401);}
+  let uid;try{uid=await verifyIdentity(request.headers.get('Authorization'),env.FIREBASE_PROJECT_ID||'klimakoiq',pilot?(env.ATLAS_PILOT_EMAIL||''):null,pilot?(env.ATLAS_PILOT_UID||''):null);}catch(e){const reason=e?.message;const diagnostic=new URL(request.url).pathname==='/status';if(reason==='Identity keys unavailable')return reply(diagnostic?'identity-keys-unavailable':'Identity verification temporarily unavailable',503);if(reason==='Private pilot access required')return reply(diagnostic?'pilot-account-mismatch':'Valid sign-in required',401);if(reason==='Invalid identity')return reply(diagnostic?'token-claims-invalid':'Valid sign-in required',401);if(reason==='Unknown signing key')return reply(diagnostic?'token-key-unknown':'Valid sign-in required',401);if(reason==='Invalid signature')return reply(diagnostic?'token-signature-invalid':'Valid sign-in required',401);return reply(diagnostic?'token-invalid':'Valid sign-in required',401);}
   if(!(await env.ATLAS_USER_LIMIT.limit({key:uid})).success)return reply('Request limit reached; retry later',429);
   const u=new URL(request.url);
   // A signed-in status check never contacts the weather provider.
