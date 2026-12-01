@@ -2981,11 +2981,11 @@
     }
     window.kqBeginAtlasLoad=()=>{if(!currentUser)return null;const req=++window.klimaUploadId;releaseWeatherData();return req;};
     window.kqCancelAtlasLoad=req=>{if(req===window.klimaUploadId){++window.klimaUploadId;window.kqCancelAnalysis?.();hideLoading();}};
-    window.kqAcceptAtlasWeather=(content,filename,req)=>{if(req!==window.klimaUploadId||!currentUser)return;window.KQAtlas?.close();showLoading();void analyzeWeatherContent(content,filename,req);};
-    window.kqAtlasSample=()=>{window.KQAtlas?.close();window.kqCancelAnalysis?.();void loadVancouverSample();};
+    window.kqAcceptAtlasWeather=(content,filename,req,provenance)=>{if(req!==window.klimaUploadId||!currentUser)return;window.KQAtlas?.close();showLoading();void analyzeWeatherContent(content,filename,req,provenance);};
+    window.kqAtlasSample=()=>{window.KQAtlas?.stopArchive();window.kqCancelAnalysis?.();void loadVancouverSample();};
     window.kqReleaseSession=()=>{++window.klimaUploadId;window.KQAtlas?.close();releaseWeatherData();const paste=document.getElementById('epw-paste-text');if(paste)paste.value='';hideLoading();};
     window.addEventListener('pagehide',()=>window.kqReleaseSession());
-    async function analyzeWeatherContent(content,filename,request){
+    async function analyzeWeatherContent(content,filename,request,provenance=null){
       const status=document.getElementById('upload-status');
       if(request!==window.klimaUploadId||!currentUser)return;
       window.KQAtlas?.close();
@@ -2997,7 +2997,7 @@
           releaseWeatherData();
           window.currentEpwSource=content;window.legacyUnavailable='Preparing engineering tools…';
           for(const id of ['parameterSelect','downloadSelectedCSV','downloadAllCSV','downloadBinCSV','downloadPDFReport']) document.getElementById(id).disabled=true;
-          const summary=await renderVerifiedSummary(content,request);
+          const summary=await renderVerifiedSummary(content,request,provenance);
           if(request!==window.klimaUploadId)return;
           window.currentQualityResult=summary;
           window.currentEpwFilename=filename;
@@ -9637,7 +9637,7 @@
     });
   </script>
   <script src="engine.js?v=2.9.7.4"></script>
-  <script src="epw-upload.js?v=2.9.7"></script>
+  <script src="epw-upload.js?v=2.9.8"></script>
   <script src="local-review.js?v=7"></script>
   <script src="engineering-feedback.js?v=2"></script>
   <script src="dashboard.js?v=2.9.8"></script>
@@ -9650,6 +9650,6 @@
   <script>(function(){const el=document.getElementById('kq-delete-feedback'),status=document.getElementById('kq-feedback-status'),panel=document.getElementById('kq-feedback-privacy');if(!el||!panel)return;let seq=0;const refresh=async()=>{const n=++seq;panel.hidden=true;panel.open=false;status.textContent='';const user=window.firebaseAuth?.currentUser;if(!user)return;try{const exists=await KlimaFeedback.exists();if(n!==seq||window.firebaseAuth?.currentUser?.uid!==user.uid)return;panel.hidden=!exists;}catch(e){if(n!==seq||window.firebaseAuth?.currentUser?.uid!==user.uid)return;panel.hidden=false;status.textContent='Feedback status unavailable. You can still request deletion of your own stored case.';}};window.kqRefreshFeedbackPrivacy=refresh;const attach=()=>{if(window.firebaseAuth?.onAuthStateChanged)window.firebaseAuth.onAuthStateChanged(refresh);else refresh();};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',attach);else attach();el.addEventListener('click',async()=>{if(!confirm('Delete your currently stored engineering feedback case? Previously reviewed aggregate findings cannot be undone.'))return;const uid=window.firebaseAuth?.currentUser?.uid;el.disabled=true;try{await KlimaFeedback.remove();if(window.firebaseAuth?.currentUser?.uid===uid){++seq;panel.hidden=true;panel.open=false;status.textContent='';}}catch(e){if(window.firebaseAuth?.currentUser?.uid===uid)status.textContent='Unable to delete feedback; sign in again or contact the maintainer.';}finally{el.disabled=false;}});})();</script>
   <script src="newsletter-preferences.js?v=2"></script>
   <script src="atlas-config.js?v=1"></script>
-  <script src="atlas-ui.js?v=2"></script>
+  <script src="atlas-ui.js?v=3"></script>
 </body>
 </html>
