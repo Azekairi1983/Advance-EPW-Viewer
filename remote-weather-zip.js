@@ -51,12 +51,15 @@ async function full(b){
 }
 // get(range,validator) returns a standard Fetch Response. One strong ETag or Last-Modified
 // binds all range responses to the same archive. A 200 is reused, never downloaded twice.
-async function read(get,{signal,onProgress=()=>{}}={}){
- let transferred=0,total=0,validator=null,tail=null,tailOffset=0;
+async function read(get,{signal,onProgress=()=>{},retryDelay=750,validate=()=>{}}={}){
+ let transferred=0,total=0,validator=null,tail=null,tailOffset=0,fullStarted=false;
+ const terminal=e=>[400,401,403,404,405,410,413,429].includes(e.status)||e.name==='AbortError';
+ const retryable=e=>e instanceof TypeError||e.name==='TimeoutError'||[408,500,502,503,504].includes(e.status);
+ const pause=async()=>{check();await new Promise((resolve,reject)=>{const stop=()=>{clearTimeout(timer);signal?.removeEventListener('abort',stop);reject(new DOMException('Cancelled','AbortError'));};const timer=setTimeout(()=>{signal?.removeEventListener('abort',stop);resolve();},retryDelay);signal?.addEventListener('abort',stop,{once:true});});check();};
  const check=()=>{if(signal?.aborted)throw new DOMException('Cancelled','AbortError');};
- async function request(range,tag){
+ async function once(range,tag){
   check();const res=await get(range,tag);check();
-  if(res.status===416&&range){await res.body?.cancel().catch(()=>{});return {unsupported:true};}if(res.status!==200&&res.status!==206){await res.body?.cancel().catch(()=>{});fail('Weather HTTP '+res.status);}
+  if(res.status===416&&range){await res.body?.cancel().catch(()=>{});return {unsupported:true};}if(res.status!==200&&res.status!==206){await res.body?.cancel().catch(()=>{});const e=Error('Weather HTTP '+res.status);e.status=res.status;throw e;}
   const b=await bytes(res,MAX);transferred+=b.length;check();
   if(res.status===200)return {full:b};
   const m=res.headers.get('content-range')?.match(/^bytes (\d+)-(\d+)\/(\d+)$/i);
@@ -70,8 +73,9 @@ async function read(get,{signal,onProgress=()=>{}}={}){
   if(validator&&current!==validator)fail('Provider archive changed during retrieval');validator=current;
   return {b,start,end};
  }
- async function finishFull(b){onProgress('Temporary archive received; extracting selected EPW in memory…');const result=await full(b);check();return {...result,mode:'full-memory',transferred,archiveBytes:b.length};}
- async function fallback(){onProgress('Partial access unavailable; retrieving temporary archive…');const res=await request(null,null);if(!res.full)fail('Expected complete ZIP');return finishFull(res.full);}
+ async function request(range,tag){try{return await once(range,tag);}catch(e){check();if(!retryable(e))throw e;onProgress('Temporary connection failure; retrying selected weather request…');await pause();return once(range,tag);}}
+ async function finishFull(b){fullStarted=true;onProgress('Temporary archive received; extracting selected EPW in memory…');const result=await full(b);check();validate(result);return {...result,mode:'full-memory',transferred,archiveBytes:b.length};}
+ async function fallback(){fullStarted=true;tail=null;onProgress('Partial access unavailable; retrieving temporary archive…');const res=await request(null,null);if(!res.full)fail('Expected complete ZIP');return finishFull(res.full);}
  try{
   onProgress('Reading remote ZIP directory…');
   const first=await request('bytes=-'+TAIL,null);if(first.unsupported)return await fallback();if(first.full)return await finishFull(first.full);
@@ -89,8 +93,8 @@ async function read(get,{signal,onProgress=()=>{}}={}){
   const local=await slice(e.offset,30);if(local.unsupported)return await fallback();if(local.full)return await finishFull(local.full);
   const start=localStart(local.b,e);if(start+e.packed>d.offset)fail('Invalid ZIP member bounds');
   const packed=await slice(start,e.packed);if(packed.unsupported)return await fallback();if(packed.full)return await finishFull(packed.full);
-  const result=await inflate(e,packed.b,companions);check();return {...result,mode:'partial-range',transferred,archiveBytes:total};
- }catch(e){check();throw e;}
+  const result=await inflate(e,packed.b,companions);check();validate(result);return {...result,mode:'partial-range',transferred,archiveBytes:total};
+ }catch(e){check();if(terminal(e)||fullStarted)throw e;onProgress('Selective retrieval could not be verified; switching to complete temporary ZIP…');return fallback();}
 }
 return {read,full,crc32};
 });
