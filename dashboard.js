@@ -17,7 +17,7 @@ function analyzeOffThread(content,options={}){
  worker.onmessage=event=>{const msg=event.data;if(msg.stage){progress(msg.stage);return;}if(msg.error){finish(reject,Error(msg.error));return;}finish(resolve,full?{result:msg.result,study:msg.study}:msg.result);};worker.onerror=()=>finish(reject,Error('Background analysis failed. Retry with a current browser.'));try{worker.postMessage(full?{content,si:options.si,limits:options.limits}:content);}catch(error){finish(reject,error);}
  });
 }
-async function renderVerifiedSummary(content,request=window.klimaUploadId) {
+async function renderVerifiedSummary(content,request=window.klimaUploadId,provenance=null) {
   const panel = document.getElementById('verified-summary');
   const details=document.getElementById('verified-detail')||panel;if(details!==panel)details.replaceChildren();
   if(typeof Plotly!=='undefined')for(const chart of panel.querySelectorAll('.js-plotly-plot'))Plotly.purge(chart);
@@ -30,7 +30,7 @@ async function renderVerifiedSummary(content,request=window.klimaUploadId) {
   window.kqLoadingStage?.('render');
   await new Promise(resolve=>setTimeout(resolve,0));
   if(request!==window.klimaUploadId)return result;
-  window.currentStudyResult=result;window.currentStudyLimits=limits;renderUnifiedStudy(result,study);
+  if(provenance)result.weatherProvenance=provenance;window.currentStudyResult=result;window.currentStudyLimits=limits;renderUnifiedStudy(result,study);
   return result;
 }
 
@@ -175,7 +175,7 @@ function renderUnifiedStudy(result,prepared=null){
  const selectRows=ids=>b.rows.filter(m=>ids.includes(m.id)).map(m=>[m.label,m.display,m.n,m.method]);
  panel.replaceChildren();advanced.replaceChildren();
  const hero=add(panel,'div');hero.className='kq-hero';const over=add(hero,'small','CLIMATE INTELLIGENCE / SCIENTIFIC SITE BRIEF');over.className='kq-eyebrow';add(hero,'h2',b.location||'Climate design assessment');
- add(hero,'p',result.annual.hours.toLocaleString()+' hourly records · weather-station classification, not project-site approval');
+ add(hero,'p',result.annual.hours.toLocaleString()+' hourly records · weather-station classification, not project-site approval');if(result.weatherProvenance){add(hero,'p','Source archive: '+result.weatherProvenance.source);add(hero,'p','Companion files listed, not applied: '+(result.weatherProvenance.companions.map(x=>x.name).join(', ')||'None'));}
  const climateCards=add(hero,'div');climateCards.className='verified-grid';
  for(const x of b.classifications){
   if(x.system==='ASHRAE Standard 169'&&!x.zone&&b.classifications.some(y=>y.status==='EPW estimate'))continue;
