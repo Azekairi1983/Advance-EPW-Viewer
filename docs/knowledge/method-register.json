@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "release": "2026-11-30",
+  "notice": "Original engineering interpretations; scope is per record, not full chapter or code compliance. Test names refer to existing regression coverage, not independent engineering certification.",
+  "records": [
+    {
+      "id": "CLIM-001",
+      "source": "ASHRAE 169-2021",
+      "section": "Appendix A, A3 and Table A-2",
+      "scope": "Full A3 definition passage and thermal criteria table reviewed",
+      "interpretation": "Use long-term daily-mean degree-day totals for thermal context, monthly mean temperature and seasonal precipitation for the moisture class. Published station matches take precedence. Typical-year results must remain estimates, including overlapping hot and cold signals.",
+      "inputs": [
+        "HDD18.3",
+        "CDD10",
+        "monthly temperatures",
+        "qualified precipitation",
+        "station identity"
+      ],
+      "application": "All CZ 0–8; moisture overlay only with sufficient evidence.",
+      "limits": "Typical-year data are not official long-term normals. Conflicting thermal criteria require review. Do not infer aridity from RH.",
+      "code": [
+        "design-weather.js:thermalScreen",
+        "design-weather.js:moistureScreen",
+        "adaptive-climate.js:engineeringBasis"
+      ],
+      "validation": [
+        "reference audit verifies Sha Tin and derives provisional moisture zones only with qualified rain"
+      ],
+      "status": "implemented_with_reviewed_tests",
+      "next": "Review degree-day-only marine alternative and thermal overlap policy."
+    },
+    {
+      "id": "CODE-001",
+      "source": "ASHRAE 90.1-2022",
+      "section": "§5.1.5.1–5.1.5.2, §13, Annex 1",
+      "scope": "Climate assignment clauses and edition reference inspected",
+      "interpretation": "Separate the cited code edition's climate classification from the latest station classification. Domestic county assignment and international station assignment use different source paths. Never treat weather station proximity as proof of adopted project code.",
+      "inputs": [
+        "actual site and county",
+        "station identity",
+        "adopted code edition",
+        "approved historical data if applicable"
+      ],
+      "application": "All climates; separately report the reference classification.",
+      "limits": "Only a subset of station records has been checked; unknown code zone stays unverified.",
+      "code": [
+        "design-weather.js:energyCodeZone"
+      ],
+      "validation": [
+        "90.1-2022 reference climate is edition-specific and never silently substituted"
+      ],
+      "status": "implemented_with_reviewed_tests",
+      "next": "Expand licensed local import and verified county/station coverage."
+    },
+    {
+      "id": "CODE-002",
+      "source": "ASHRAE 90.1-2022",
+      "section": "Appendix G §G3.2.1.1–G3.2.1.2; Tables G3.1.1-3 and G3.1.1-4",
+      "scope": "Baseline selection clauses inspected; full exceptions and tables not yet audited",
+      "interpretation": "Separate area-use classification, predominant/nonpredominant areas, climate, building scale and exceptional zones from proposed HVAC selection. A station alone cannot determine a baseline system.",
+      "inputs": [
+        "zone-level use",
+        "conditioned and semiheated floor areas",
+        "stories",
+        "reference climate",
+        "proposed zoning",
+        "special loads and schedules"
+      ],
+      "application": "Generate conditional baseline alternatives by building archetype, not a single code baseline.",
+      "limits": "No definitive compliance, baseline or improvement assertion without project geometry, loads and modeling.",
+      "code": [],
+      "validation": [],
+      "status": "analyzed_not_implemented",
+      "next": "Implement versioned, licensed baseline-system decision rules; test mixed use, special spaces and boundaries."
+    },
+    {
+      "id": "CODE-003",
+      "source": "ASHRAE 90.1-2022",
+      "section": "Appendix G §G3.2.2.1–G3.2.2.6 and §G3.2.2.9",
+      "scope": "Selected baseline equipment, ventilation, economizer and recovery provisions inspected",
+      "interpretation": "Baseline performance uses prescribed rating conditions and part-load behavior. Baseline sizing comes from simulation sizing runs, with separate plant coincidence. Baseline economizer and heat recovery rules differ from proposed-system prescriptive requirements; account for exclusions before assigning either.",
+      "inputs": [
+        "baseline system type",
+        "design-day loads",
+        "equipment capacity and curves",
+        "ventilation and exhaust",
+        "code climate",
+        "applicable exceptions"
+      ],
+      "application": "Separate baseline rule gates from weather-qualified operating potential and proposed controls.",
+      "limits": "Illustrative fixed-COP ventilation comparison is not Appendix G whole-building performance.",
+      "code": [
+        "climate-study.js:designIntent"
+      ],
+      "validation": [],
+      "status": "partial_screen_only",
+      "next": "Audit system-specific provisions, tables, plant rules, fan power, performance curves, DCV exceptions and simulation verification."
+    },
+    {
+      "id": "WEATHER-001",
+      "source": "Beausoleil-Morrison, Fundamentals of Building Performance Simulation",
+      "section": "Chapter 8, §§8.1–8.3 and concluding exercises",
+      "scope": "Selected external boundary conditions, limitations and sensitivity passages inspected",
+      "interpretation": "Exterior solar absorption, convection, longwave exchange, infiltration and ground transfer are separate mechanisms. Hourly radiation is integrated while wind can miss subhourly variability. Weather choice and modeled radiation uncertainty matter; typical years cannot establish future climate or structural extremes.",
+      "inputs": [
+        "hourly weather",
+        "timestamp conventions",
+        "radiation components",
+        "geometry",
+        "weather provenance"
+      ],
+      "application": "Apply coverage and uncertainty flags to all climates; use sensitivity analysis without representing it as prediction.",
+      "limits": "No hourly peak wind interpreted as a structural gust; no whole-building envelope load without geometry and transient model.",
+      "code": [
+        "engine.js:solarOptions",
+        "climate-study.js:designIntent"
+      ],
+      "validation": [],
+      "status": "partial_screen_only",
+      "next": "Review remaining chapter passages and chapter 9–15 transfer models; validate radiation closure and surface energy balance."
+    },
+    {
+      "id": "WATER-001",
+      "source": "Cooling Tower Fundamentals, 2nd ed.",
+      "section": "Section I, water treatment and concentration balance",
+      "scope": "Water-loss and concentration passage inspected",
+      "interpretation": "Reconcile evaporative loss with drift and blowdown. For a given evaporation rate and target concentration ratio, drift contributes to purge; excessive drift can prevent attainment of the specified ratio. Relate rejected heat to evaporation only with an explicit latent heat fraction.",
+      "inputs": [
+        "rejected heat",
+        "evaporative fraction",
+        "cycles",
+        "drift",
+        "latent heat"
+      ],
+      "application": "Compare wet/hybrid rejection alternatives where water availability and heat rejection justify further study.",
+      "limits": "Normalized scenario is not actual tower sizing or annual water use; chemistry and manufacturer limits remain required.",
+      "code": [
+        "engine.js:towerWaterBalance"
+      ],
+      "validation": [
+        "cooling tower heat-water-solids balance reconciles and rejects invalid inputs"
+      ],
+      "status": "implemented_with_reviewed_tests",
+      "next": "Review tower selection, approach and range, off-design capacity and freeze operation chapters."
+    }
+  ]
+}
