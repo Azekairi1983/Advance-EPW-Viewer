@@ -1,5 +1,5 @@
 /* Dedicated catalogue and archive worker. One active archive; no persistent file cache. */
-importScripts('atlas-core.js?v=4','epw-upload.js?v=2.9.8','remote-weather-zip.js?v=2');
+importScripts('atlas-core.js?v=4','epw-upload.js?v=2.9.8','remote-weather-zip.js?v=3');
 let stations=[],byId=new Map(),catalogAbort=null,archiveAbort=null,archiveSeq=0;
 async function request(relay,route,params,signal,max,token){
  const url=new URL(route,relay);for(const [k,v] of Object.entries(params))url.searchParams.set(k,v);
@@ -49,5 +49,5 @@ self.onmessage=async({data:m})=>{
   KQAtlasCore.validateSelectedArchive(station,variant,filename,content);
   postMessage({type:'weather',content,filename,companions,source:variant.path,local,mode,transferred,archiveBytes,request:m.request});
  }
- }catch(e){if(e.name==='AbortError')return;postMessage({type:'error',operation:m.type,request:m.request,message:e.message||String(e)});}
+ }catch(e){if(e.name==='AbortError')return;postMessage({type:'error',operation:m.type,request:m.request,message:e.message||String(e),status:e.status,retryAfter:e.retryAfter});}
 };
