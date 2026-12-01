@@ -213,3 +213,14 @@ test('homepage globe has transparent frame, hidden explanatory copy and accessib
 test('public evidence layout uses wider responsive sections',()=>{const css=require('node:fs').readFileSync('professional.css','utf8');assert.match(css,/\.product-site \.product-section\{width:100%;max-width:1800px/);assert.match(css,/\.method-illustration img\{display:block;width:100%/);});
 
 test('hero globe fits 93 percent of short viewport dimension using perspective camera',()=>{const fs=require('node:fs'),vm=require('node:vm'),s=fs.readFileSync('homepage-globe.js','utf8'),a=s.slice(s.indexOf('function globeRadius('),s.indexOf('let homeZoom='));const f=vm.runInNewContext(a+';({globeRadius,fitZoom})',{homeLat:18});for(const [w,h] of [[620,680],[760,680],[320,330],[480,520]]){const z=f.fitZoom(w,h),diameter=2*f.globeRadius(z,18,h);assert.ok(Math.abs(diameter/Math.min(w,h)-.93)<.001);assert.ok(z<4.2);}assert.match(s,/ResizeObserver/);assert.match(s,/earth-depth-active/);const css=fs.readFileSync('professional.css','utf8');assert.match(css,/width:var\(--earth-diameter,0px\)/);assert.match(css,/pointer-events:none/);const video=fs.statSync('klimakoiq-background.mp4');assert.ok(video.size>0&&video.size<=24000000);});
+
+
+test('relay removes unused catalogue targets and bounds canonical redirects by one deadline',async()=>{
+ const {upstream,fetchWeather}=await import('./weather-relay/worker.mjs');
+ assert.equal(upstream('/catalogs',new URLSearchParams()),null);
+ assert.equal(upstream('/kml',new URLSearchParams()),null);
+ const original=global.fetch, signals=[];
+ const path='/WMO_Region_4_NA_CA_Caribbean/test_TMYx.zip';
+ try{global.fetch=async(_,options)=>{signals.push(options.signal);return signals.length===1?new Response(null,{status:301,headers:{Location:'https://www.climate.onebuilding.org'+path}}):new Response('fixture');};
+ assert.equal(await(await fetchWeather('https://climate.onebuilding.org'+path,{})).text(),'fixture');assert.equal(signals.length,2);assert.equal(signals[0],signals[1]);}finally{global.fetch=original;}
+});
