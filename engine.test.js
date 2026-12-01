@@ -678,3 +678,15 @@ test('cooling tower heat-water-solids balance reconciles and rejects invalid inp
  assert.equal(E.towerWaterBalance(1000,1.1,3),null);assert.equal(E.towerWaterBalance(1000,.8,1),null);
  assert.equal(E.towerWaterBalance(1000,.8,3,1000).cyclesLimitedByDrift,true);
 });
+
+test('90.1-2022 reference climate is edition-specific and never silently substituted',()=>{
+ const D=require('./design-weather'),loc={country:'HKG',station:'450070',latitude:22.309,longitude:113.922};
+ const code=D.energyCodeZone(loc,{zone:'1A'});
+ assert.equal(code.zone,'1A');assert.match(code.edition,/169-2013/);
+ assert.match(D.energyCodeZone(loc,{zone:'2A'}).reason,/differs from newer/);
+ assert.equal(D.energyCodeZone({...loc,latitude:0},{zone:'1A'}).zone,null);
+ assert.equal(D.energyCodeZone({...loc,station:'450390'},{zone:'2A'}).status,'unverified');
+ assert.match(D.energyCodeZone({country:'USA',station:'722580'},{zone:'2A'}).reason,/county/);
+ assert.match(D.energyCodeZone({country:'CAN',station:'712010'},{zone:'4C'}).reason,/Table A-5/);
+ assert.equal(D.jurisdictionRows(loc,{zone:'1A'}).find(x=>x.system.includes('90.1-2022')).zone,'1A');
+});
