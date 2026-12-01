@@ -406,10 +406,18 @@ function fullFieldAudit(rows){
     const intelligence=climateIntelligence(data),supplemental=supplementalStudy(data);for(const flag of quality.flags){const c=quality.constantFields.find(x=>x.key===flag.key);if(c&&supplemental.fields[c.key]&&/placeholder/i.test(flag.reason||flag.message||JSON.stringify(flag))){Object.assign(supplemental.fields[c.key],{suspectedPlaceholder:true,rawValue:c.value,rawN:c.n});}}for(const [k,v] of Object.entries(supplemental.fields))if(v.suspectedPlaceholder&&!quality.flags.some(q=>q.key===k))warnings.push((fieldLabel[k]||k)+': constant '+v.rawValue+' in '+v.rawN+' records; suspected placeholder. Verify provider source data.');
     return { version: '1.9.0', location, missing, quality, designHeader, comments, warnings, annual: summarize(data), monthly: Array.from({length:12},(_,i)=>({month:i+1,...summarize(data.filter(r=>r.month===i+1))})), charts:chartData(data), intelligence, solarGeometry:solarGeometry(data,location),statistics:weatherStatistics(data),fieldAudit:fullFieldAudit(data),coincident:coincidentConditions(data), supplemental, persistence:persistenceStudy(data), predesign:predesignStudy(data,location), solarOptions:solarOptions(data,location),verticalSolarOptions:solarOptions(data,location,true), exposure:exposureStudy(data,intelligence.dailyMeans) };
   }
+  // Steady-state cooling tower water/solids balance. Heat rejection and fraction
+  // transferred by evaporation must be supplied; no EPW-only plant sizing.
+  function towerWaterBalance(rejectedKWh,evaporativeFraction,cycles,driftL=0,latentKJkg=2450){
+    if(![rejectedKWh,evaporativeFraction,cycles,driftL,latentKJkg].every(finite)||rejectedKWh<0||evaporativeFraction<0||evaporativeFraction>1||cycles<=1||driftL<0||latentKJkg<=0)return null;
+    const evaporation=rejectedKWh*3600*evaporativeFraction/latentKJkg; // water density ~1 kg/L
+    const blowdown=Math.max(0,evaporation/(cycles-1)-driftL),makeup=evaporation+blowdown+driftL;
+    return {evaporation,drift:driftL,blowdown,makeup,achievedCycles:blowdown+driftL>0?makeup/(blowdown+driftL):null,cyclesLimitedByDrift:driftL>evaporation/(cycles-1)};
+  }
   function humidityRatio(tempC, rh, pressurePa) {
     if (![tempC,rh,pressurePa].every(Number.isFinite) || pressurePa<=0 || rh<0 || rh>100) return null;
     const vapor = rh/100 * 611.2*Math.exp(17.67*tempC/(tempC+243.5));
     return vapor<pressurePa ? 621.945*vapor/(pressurePa-vapor) : null;
   }
-  return {parse, analyze, humidityRatio, quantile, windFrequency, sensitivity, envelopeScreening,solarPosition,tiltedEnergy,pairedStatistics,zones,windChill,wetBulb,evaporativeOutlet,evaporativeScreen,economizerScreen,systemExposure,operationsStudy,outdoorAirComponents,persistenceStudy,solarOptions,envelopePredesign,DEFAULT_LIMITS};
+  return {parse, analyze, humidityRatio, quantile, windFrequency, sensitivity, envelopeScreening,solarPosition,tiltedEnergy,pairedStatistics,zones,windChill,wetBulb,evaporativeOutlet,evaporativeScreen,economizerScreen,systemExposure,operationsStudy,outdoorAirComponents,persistenceStudy,solarOptions,envelopePredesign,towerWaterBalance,DEFAULT_LIMITS};
 });
