@@ -1,9 +1,9 @@
 /* Dedicated catalogue and archive worker. One active archive; no persistent file cache. */
 importScripts('atlas-core.js?v=1','epw-upload.js?v=2.9.8');
 let stations=[],byId=new Map(),catalogAbort=null,archiveAbort=null,archiveSeq=0;
-async function request(relay,route,params,signal,max){
+async function request(relay,route,params,signal,max,token){
  const url=new URL(route,relay);for(const [k,v] of Object.entries(params))url.searchParams.set(k,v);
- const res=await fetch(url,{signal:AbortSignal.any?AbortSignal.any([signal,AbortSignal.timeout(35000)]):signal,cache:'no-store',credentials:'omit'});if(!res.ok)throw Error('Weather service HTTP '+res.status);
+ const res=await fetch(url,{signal:AbortSignal.any?AbortSignal.any([signal,AbortSignal.timeout(35000)]):signal,cache:'no-store',credentials:'omit',headers:{Authorization:'Bearer '+token}});if(!res.ok)throw Error('Weather service HTTP '+res.status);
  if(Number(res.headers.get('content-length'))>max)throw Error('Weather service response exceeds limit');
  if(!res.body)throw Error('No response body');
  const reader=res.body.getReader(),chunks=[];let count=0;try{for(;;){const {done,value}=await reader.read();if(done)break;count+=value.byteLength;if(count>max)throw Error('Weather response exceeds size limit');chunks.push(value);}}finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
@@ -17,11 +17,11 @@ self.onmessage=async({data:m})=>{
   postMessage({type:'ready',count:stations.length,failed:0,total:m.files.length,features:KQAtlasCore.features(stations),local:true});
  }else if(m.type==='init'){
   catalogAbort?.abort();catalogAbort=new AbortController();const ctl=catalogAbort;
-  const page=await request(m.relay,'/catalogs',{},ctl.signal,2*1024*1024);
+  const page=await request(m.relay,'/catalogs',{},ctl.signal,2*1024*1024,m.token);
   const names=KQAtlasCore.catalogNames(await page.text()).filter(n=>/^Region[1-7]_.*TMYx/i.test(n));if(!names.length)throw Error('No compatible catalogue links found');
   let rows=[],failed=0,preview=false;
   for(let i=0;i<names.length;i++){
-   try{const kml=await request(m.relay,'/kml',{file:names[i]},ctl.signal,24*1024*1024);const batch=KQAtlasCore.parseKML(await kml.text());if(!batch.length)throw Error('Empty catalogue');if(rows.length+batch.length>150000)throw Error('Catalogue limit reached');for(const row of batch)rows.push(row);}
+   try{const kml=await request(m.relay,'/kml',{file:names[i]},ctl.signal,24*1024*1024,m.token);const batch=KQAtlasCore.parseKML(await kml.text());if(!batch.length)throw Error('Empty catalogue');if(rows.length+batch.length>150000)throw Error('Catalogue limit reached');for(const row of batch)rows.push(row);}
    catch(e){if(ctl.signal.aborted)return;failed++;}
    postMessage({type:'progress',done:i+1,total:names.length,failed});
    if(!preview&&rows.length&&i+1<names.length){stations=KQAtlasCore.merge(rows);byId=new Map(stations.map(s=>[s.id,s]));preview=true;postMessage({type:'ready',partial:true,count:stations.length,failed,total:names.length,features:KQAtlasCore.features(stations)});}
@@ -36,7 +36,7 @@ self.onmessage=async({data:m})=>{
  else if(m.type==='archive'){
   archiveAbort?.abort();const n=++archiveSeq;archiveAbort=new AbortController();
   const station=byId.get(m.id),variant=station?.variants.find(v=>v.path===m.path);if(!variant)throw Error('Select an available station dataset first');
-  const blob=await request(m.relay,'/archive',{path:variant.path},archiveAbort.signal,32*1024*1024);
+  const blob=await request(m.relay,'/archive',{path:variant.path},archiveAbort.signal,32*1024*1024,m.token);
   if(n!==archiveSeq)return;const file=new File([blob],variant.file,{type:'application/zip'});const {content,filename,companions}=await readEpwArchive(file);
   if(n!==archiveSeq)return;
   const header=content.split(/\r?\n/,1)[0].split(','),id=String(header[5]||'').trim(),lat=Number(header[6]),lon=Number(header[7]);
