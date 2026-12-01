@@ -133,6 +133,7 @@
         // Authentication state listener
         firebase.auth().onAuthStateChanged(function(user) {
           currentUser = user;
+          void window.KQUsage?.auth(user);
           if (user) {
             console.log('User authenticated:', user.email);
             showMainApp();
@@ -1883,6 +1884,7 @@
         <aside id="newsletter-invitation" hidden aria-label="Optional newsletter invitation" style="margin:12px 0;padding:14px;border:1px solid #aacdc8;border-left:4px solid #087e78;border-radius:8px;background:#f3f9f8;color:#183b3a;font-size:.9rem;line-height:1.5"><strong>KlimaKoIQ Engineering Brief</strong><p style="margin:5px 0 10px">Receive illustrated climate case studies, engineering insights and product releases. Optional, free, and you can unsubscribe anytime.</p><div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" data-review style="background:#087e78;color:#fff;border:0;border-radius:5px;padding:8px 12px">Review subscription</button><button type="button" data-dismiss style="border:1px solid #aacdc8;background:transparent;color:#183b3a;border-radius:5px;padding:8px 12px">Not now</button></div></aside>
         <details id="newsletter-preferences" hidden style="margin:10px 0;font-size:.9rem"><summary>Newsletter preferences</summary><p>Optional product updates and engineering newsletters from KlimaKoIQ. You can unsubscribe here or in any newsletter. Your email will be used with Pingram to deliver the updates you request.</p><p role="status" aria-live="polite">Loading preferences…</p><button type="button" data-subscribe disabled>Subscribe</button> <button type="button" data-unsubscribe disabled>Unsubscribe</button> <button type="button" data-verify hidden>Verify my email</button></details>
         <details id="kq-feedback-privacy" hidden style="margin:8px 0;font-size:.85rem"><summary>Engineering feedback privacy</summary><p>Manage the optional feedback case you submitted. This does not affect your weather analysis.</p><button type="button" id="kq-delete-feedback">Delete submitted feedback</button><small id="kq-feedback-status" role="status" aria-live="polite"></small></details>
+        <details id="kq-usage-privacy" style="margin:12px auto;padding:12px;max-width:720px;border:1px solid #8b9ca8;border-radius:8px;font-size:.9rem;line-height:1.5"><summary>Privacy &amp; optional usage analytics</summary><p>Help improve KlimaKoIQ by allowing Google Analytics to measure visits, approximate country/city, device, active engagement and engineering feature usage. A pseudonymous account identifier may link your visits across devices. No email, weather file contents or project names are included in our custom events. Optional; change your choice here anytime. Analysis works without it. <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener noreferrer">How Google uses data</a>.</p><p data-status role="status" aria-live="polite"></p><button type="button" data-allow>Allow analytics</button> <button type="button" data-deny>Decline analytics</button></details>
         <h3 id="weatherFileInfo">Weather File: Not Loaded</h3>
       </div>
       <div class="unit-toggle-container">
@@ -2993,6 +2995,7 @@
       const status=document.getElementById('upload-status');
       if(request!==window.klimaUploadId||!currentUser)return;
       window.KQAtlas?.close();
+      const usageStarted=performance.now();
       status.textContent='Validating hourly records and calculating climate metrics…';status.className='';
         try {
           if(request!==window.klimaUploadId)return;
@@ -3005,6 +3008,7 @@
           if(request!==window.klimaUploadId)return;
           window.currentQualityResult=summary;
           window.currentEpwFilename=filename;
+          window.KQUsage?.analysis('complete',performance.now()-usageStarted);
           // Capture maps once per validated weather record, independently of chart initialization.
           void window.KlimaScientificReport?.prepareStationSnapshots(summary);
     
@@ -3026,6 +3030,7 @@
         } catch (error) {
           if(request!==window.klimaUploadId)return;
           releaseWeatherData();
+          window.KQUsage?.analysis('failed',performance.now()-usageStarted);
           status.textContent='EPW validation failed: '+error.message;status.className='upload-error';
           hideLoading();switchTab('weather-atlas');
         }
@@ -5167,6 +5172,7 @@
       
       // Add active class to clicked tab
       document.querySelector(`[data-tab="${tabName}"]`).classList.add('active');
+      window.KQUsage?.tab(tabName);
       
       if(tabName==='weather-atlas'){window.KQAtlas?.open();return;}
       window.KQAtlas?.close();
@@ -5503,6 +5509,7 @@
         const si=currentUnits==='SI',limits={...(window.currentStudyLimits||{})};
         if(typeof readCoilSettings==='function'&&document.getElementById('hour-0')){limits.coil=readCoilSettings(si);window.KlimaStudy.coilStudy(window.currentQualityResult,limits.coil);}
         window.KlimaScientificReport.open(window.currentQualityResult, window.currentEpwFilename, si, limits);
+        window.KQUsage?.export('pdf');
       } catch (error) {
         alert('Unable to generate climate report: ' + error.message);
       }
@@ -6480,6 +6487,7 @@
       a.href = url;
       a.download = filename;
       a.click();
+      window.KQUsage?.export('csv');
       window.URL.revokeObjectURL(url);
     }
 
@@ -9658,5 +9666,6 @@
   <script src="atlas-config.js?v=2"></script>
   <script src="atlas-core.js?v=4"></script>
   <script src="atlas-ui.js?v=17"></script>
+<script src="usage-analytics.js?v=1"></script>
 </body>
 </html>
