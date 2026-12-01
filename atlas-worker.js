@@ -1,5 +1,5 @@
 /* Dedicated catalogue and archive worker. One active archive; no persistent file cache. */
-importScripts('atlas-core.js?v=1','epw-upload.js?v=2.9.8');
+importScripts('atlas-core.js?v=2','epw-upload.js?v=2.9.8');
 let stations=[],byId=new Map(),catalogAbort=null,archiveAbort=null,archiveSeq=0;
 async function request(relay,route,params,signal,max,token){
  const url=new URL(route,relay);for(const [k,v] of Object.entries(params))url.searchParams.set(k,v);
@@ -11,10 +11,12 @@ async function request(relay,route,params,signal,max,token){
 }
 self.onmessage=async({data:m})=>{
  try{
- if(m.type==='localCatalog'){
+ if(m.type==='snapshot'){
+  const res=await fetch('atlas-data/stations.json',{cache:'default',credentials:'same-origin',signal:AbortSignal.timeout(30000)});if(!res.ok)throw Error('Station index unavailable (HTTP '+res.status+')');if(Number(res.headers.get('content-length'))>24*1024*1024)throw Error('Station index exceeds limit');const raw=await res.text();if(raw.length>24*1024*1024)throw Error('Station index exceeds limit');const snapshot=JSON.parse(raw);stations=KQAtlasCore.fromSnapshot(snapshot);byId=new Map(stations.map(s=>[s.id,s]));postMessage({type:'ready',count:stations.length,failed:0,total:snapshot.catalogues.length,features:KQAtlasCore.features(stations),counts:KQAtlasCore.regionCounts(stations),generatedAt:snapshot.generatedAt,snapshot:true});
+ }else if(m.type==='localCatalog'){
   let rows=[];for(const file of m.files){if(file.size>24*1024*1024)throw Error('Catalogue exceeds 24 MiB per file');const batch=KQAtlasCore.parseKML(await file.text());if(rows.length+batch.length>150000)throw Error('Catalogue limit reached');for(const row of batch)rows.push(row);}
   stations=KQAtlasCore.merge(rows);rows=[];byId=new Map(stations.map(s=>[s.id,s]));if(!stations.length)throw Error('No compatible station links in supplied catalogues');
-  postMessage({type:'ready',count:stations.length,failed:0,total:m.files.length,features:KQAtlasCore.features(stations),local:true});
+  postMessage({type:'ready',count:stations.length,failed:0,total:m.files.length,features:KQAtlasCore.features(stations),counts:KQAtlasCore.regionCounts(stations),local:true});
  }else if(m.type==='init'){
   catalogAbort?.abort();catalogAbort=new AbortController();const ctl=catalogAbort;
   const page=await request(m.relay,'/catalogs',{},ctl.signal,2*1024*1024,m.token);
@@ -24,11 +26,11 @@ self.onmessage=async({data:m})=>{
    try{const kml=await request(m.relay,'/kml',{file:names[i]},ctl.signal,24*1024*1024,m.token);const batch=KQAtlasCore.parseKML(await kml.text());if(!batch.length)throw Error('Empty catalogue');if(rows.length+batch.length>150000)throw Error('Catalogue limit reached');for(const row of batch)rows.push(row);}
    catch(e){if(ctl.signal.aborted)return;failed++;}
    postMessage({type:'progress',done:i+1,total:names.length,failed});
-   if(!preview&&rows.length&&i+1<names.length){stations=KQAtlasCore.merge(rows);byId=new Map(stations.map(s=>[s.id,s]));preview=true;postMessage({type:'ready',partial:true,count:stations.length,failed,total:names.length,features:KQAtlasCore.features(stations)});}
+   if(!preview&&rows.length&&i+1<names.length){stations=KQAtlasCore.merge(rows);byId=new Map(stations.map(s=>[s.id,s]));preview=true;postMessage({type:'ready',partial:true,count:stations.length,failed,total:names.length,features:KQAtlasCore.features(stations),counts:KQAtlasCore.regionCounts(stations)});}
   }
   stations=KQAtlasCore.merge(rows);rows=[];byId=new Map(stations.map(s=>[s.id,s]));
   if(!stations.length)throw Error('No usable stations returned');
-  postMessage({type:'ready',count:stations.length,failed,total:names.length,features:KQAtlasCore.features(stations)});
+  postMessage({type:'ready',count:stations.length,failed,total:names.length,features:KQAtlasCore.features(stations),counts:KQAtlasCore.regionCounts(stations)});
  }else if(m.type==='search')postMessage({type:'results',seq:m.seq,items:KQAtlasCore.search(stations,m.query)});
  else if(m.type==='nearest')postMessage({type:'results',seq:m.seq,items:KQAtlasCore.nearest(stations,m.lat,m.lon)});
  else if(m.type==='station'){const s=byId.get(m.id);if(s)postMessage({type:'station',station:s});}

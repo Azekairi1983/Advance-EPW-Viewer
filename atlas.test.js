@@ -45,3 +45,17 @@ test('atlas scripts compile and existing workspace remains integrated',()=>{
  assert.match(html,/function downloadSelectedCSV/);assert.match(html,/KlimaScientificReport\.open/);
  for(const id of ['atlas-local-catalog','atlas-query','atlas-map','atlas-selection','atlas-cancel','atlas-address'])assert.ok(html.includes('id="'+id+'"'));
 });
+
+test('regional colors are based on source archive paths and city search handles punctuation',()=>{
+ const a={...row(1),name:'San.Diego, California',path:path.replace('722900','100001')},b={...row(2),name:'São Paulo',path:'/WMO_Region_3_South_America/BRA/BRA_Sao.Paulo.100002_TMYx.zip'};
+ const stations=C.merge([a,b]);assert.equal(stations[0].region,4);assert.equal(stations[1].region,3);
+ assert.equal(C.search(stations,'San Diego, California')[0].region,4);assert.equal(C.search(stations,'Sao Paulo')[0].region,3);
+ assert.equal(C.features(stations).features[1].properties.region,3);
+ assert.equal(C.regionCounts(stations)[4],1);
+ assert.deepEqual(C.fromSnapshot({version:1,stations:C.toSnapshot(stations)}).map(s=>s.region),[4,3]);
+});
+test('official metadata is independently available from archive relay configuration',()=>{
+ const ui=fs.readFileSync('atlas-ui.js','utf8'),worker=fs.readFileSync('atlas-worker.js','utf8'),html=fs.readFileSync('ace.html','utf8');
+ assert.match(ui,/postMessage\(\{type:'snapshot'\}\)/);assert.match(worker,/atlas-data\/stations\.json/);assert.match(ui,/clusterProperties:clusterProps/);assert.match(html,/id="atlas-region-legend"/);
+ if(fs.existsSync('atlas-data/stations.json')){const snapshot=JSON.parse(fs.readFileSync('atlas-data/stations.json','utf8')),stations=C.fromSnapshot(snapshot);assert.equal(snapshot.catalogues.length,10);assert.ok(stations.length>=15000);assert.ok(C.regionCounts(stations).slice(1).every(n=>n>0));}
+});
