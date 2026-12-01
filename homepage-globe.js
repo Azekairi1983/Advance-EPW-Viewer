@@ -5,7 +5,13 @@ const globe=document.getElementById('hero-globe'),button=document.getElementById
 if(!globe||!button||!count||!detail||!legend)return;
 const regions=[{id:1,name:'Africa',color:'#ffd46a'},{id:2,name:'Asia',color:'#ff82a0'},{id:3,name:'South America',color:'#47e7a1'},{id:4,name:'North & Central America / Caribbean',color:'#63aaff'},{id:5,name:'Southwest Pacific',color:'#c9a1ff'},{id:6,name:'Europe',color:'#ffad65'},{id:7,name:'Antarctica',color:'#a4e9fa'},{id:0,name:'Shared / unclassified',color:'#e2e8f0'}];
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');let popup=null,selectedPoint=null,map=null,worker=null,features=null,active=false,visible=true,manualPause=reduce.matches,interacting=false,lastInput=performance.now(),lastFrame=0,raf=0,closed=false,seq=0,observer;
-const homeZoom=1.15,homeLat=18,delay=6000;
+const homeLat=18,delay=6000;
+// MapLibre v5 globe radius is worldSize/(2π cos latitude). Perspective reduces its apparent limb radius.
+function globeRadius(zoom,lat,height){const r=512*Math.pow(2,zoom)/(2*Math.PI*Math.cos(lat*Math.PI/180)),d=1.5*height;return r/Math.sqrt(1+2*r/d);}
+function fitZoom(width,height,lat=homeLat){const target=.465*Math.min(width,height),d=1.5*height,t=target*target/d,r=t+Math.hypot(target,t);return Math.max(0,Math.min(4.2,Math.log2(r*2*Math.PI*Math.cos(lat*Math.PI/180)/512)));}
+let homeZoom=fitZoom(globe.clientWidth||600,globe.clientHeight||600),resizeObserver;
+function updateShade(){if(!map)return;const w=globe.clientWidth,h=globe.clientHeight,z=map.getZoom(),r=globeRadius(z,map.getCenter().lat,h);const fits=Number.isFinite(r)&&r>0&&r<Math.min(w,h)*.51&&z<4.3;globe.style.setProperty('--earth-diameter',Math.max(0,2*r)+'px');globe.classList.toggle('earth-depth-active',fits);}
+function resizeEarth(){if(!map)return;const old=homeZoom;homeZoom=fitZoom(globe.clientWidth||600,globe.clientHeight||600);map.resize();if(!interacting&&Math.abs(map.getZoom()-old)<.15)map.jumpTo({zoom:homeZoom});updateShade();}
 const colors=['match',['get','region'],...regions.flatMap(r=>[r.id,r.color]),'#e2e8f0'];
 function updateButton(){const label=manualPause?'Play globe rotation':'Pause globe rotation';button.textContent=manualPause?'▶':'Ⅱ';button.title=label;button.setAttribute('aria-label',label);button.setAttribute('aria-pressed',String(manualPause));}
 function touch(){lastInput=performance.now();}
@@ -14,7 +20,7 @@ function resume(){interacting=false;touch();}
 function tick(now){raf=0;if(closed||!active||!visible||document.hidden)return;const dt=lastFrame?Math.min(100,now-lastFrame):0;lastFrame=now;
  if(!manualPause&&!interacting&&now-lastInput>=delay&&!map.isMoving()){
   if(popup){popup.remove();popup=null;}const c=map.getCenter(),z=map.getZoom(),step=Math.min(1,dt/1200);
-  map.jumpTo({center:[((c.lng+dt*.004+180)%360+360)%360-180,c.lat+(homeLat-c.lat)*step],zoom:z+(homeZoom-z)*step,bearing:0,pitch:0});
+  map.jumpTo({center:[((c.lng+dt*.004+180)%360+360)%360-180,c.lat+(homeLat-c.lat)*step],zoom:z+(homeZoom+Math.log2(Math.cos((c.lat+(homeLat-c.lat)*step)*Math.PI/180)/Math.cos(homeLat*Math.PI/180))-z)*step,bearing:0,pitch:0});
  }
  raf=requestAnimationFrame(tick);
 }
@@ -29,9 +35,9 @@ function install(){if(!map||!features||!map.isStyleLoaded())return;const existin
  map.on('mouseleave','hero-points',()=>map.getCanvas().style.cursor='');
 }
 function script(){return new Promise((resolve,reject)=>{if(window.maplibregl)return resolve();const link=document.createElement('link');link.rel='stylesheet';link.href='https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.1/dist/maplibre-gl.css';document.head.append(link);const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.1/dist/maplibre-gl.js';const timer=setTimeout(()=>{s.remove();reject(Error('Map library timed out'));},15000);s.onload=()=>{clearTimeout(timer);resolve();};s.onerror=()=>{clearTimeout(timer);reject(Error('Map library unavailable'));};document.head.append(s);});}
-function fallback(){count.textContent='Interactive globe unavailable';detail.textContent='Open the workspace to search the published station catalogue.';button.disabled=true;if(raf)cancelAnimationFrame(raf);active=false;worker?.terminate();worker=null;map?.remove();map=null;globe.replaceChildren();const el=document.createElement('div');el.className='hero-globe-placeholder';el.textContent='◎';el.setAttribute('aria-hidden','true');globe.append(el);}
+function fallback(){count.textContent='Interactive globe unavailable';detail.textContent='Open the workspace to search the published station catalogue.';button.disabled=true;if(raf)cancelAnimationFrame(raf);active=false;resizeObserver?.disconnect();globe.classList.remove('earth-depth-active');worker?.terminate();worker=null;map?.remove();map=null;globe.replaceChildren();const el=document.createElement('div');el.className='hero-globe-placeholder';el.textContent='◎';el.setAttribute('aria-hidden','true');globe.append(el);}
 async function start(){try{await script();if(closed)return;globe.replaceChildren();maplibregl.setWorkerCount?.(2);map=new maplibregl.Map({container:globe,style:'https://tiles.openfreemap.org/styles/liberty',center:[-20,homeLat],zoom:homeZoom,minZoom:0,maxZoom:13,maxPitch:0,pitchWithRotate:false,dragRotate:false,renderWorldCopies:false,fadeDuration:0,maxTileCacheSize:24,attributionControl:{compact:true},canvasContextAttributes:{alpha:true,antialias:true}});
- map.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-right');map.scrollZoom.disable();map.on('style.load',()=>{map.setProjection({type:'globe'});install();});map.on('load',()=>{install();active=true;lastInput=performance.now()-delay;button.disabled=false;updateButton();schedule();});map.on('idle',install);
+ map.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-right');map.scrollZoom.disable();map.on('style.load',()=>{map.setProjection({type:'globe'});install();});map.on('load',()=>{install();resizeEarth();active=true;lastInput=performance.now()-delay;button.disabled=false;updateButton();schedule();});map.on('idle',install);map.on('move',updateShade);map.on('resize',updateShade);if('ResizeObserver'in window){resizeObserver=new ResizeObserver(resizeEarth);resizeObserver.observe(globe);}
  for(const e of ['dragstart','zoomstart','rotatestart','pitchstart'])map.on(e,x=>{if(x.originalEvent)pause();});
  for(const e of ['dragend','zoomend','rotateend','pitchend'])map.on(e,x=>{if(x.originalEvent)resume();});
  // Pointer and keyboard events also handle controls, touch and interrupted gestures.
@@ -43,7 +49,7 @@ async function start(){try{await script();if(closed)return;globe.replaceChildren
 button.addEventListener('click',()=>{manualPause=!manualPause;lastInput=performance.now()-delay;updateButton();});
 reduce.addEventListener?.('change',e=>{manualPause=e.matches;updateButton();});
 document.addEventListener('visibilitychange',schedule);
-window.addEventListener('pagehide',()=>{closed=true;active=false;schedule();observer?.disconnect();worker?.terminate();map?.remove();},{once:true});
+window.addEventListener('pagehide',()=>{closed=true;active=false;schedule();observer?.disconnect();resizeObserver?.disconnect();worker?.terminate();map?.remove();},{once:true});
 if('IntersectionObserver'in window){observer=new IntersectionObserver(entries=>{visible=entries[0].isIntersecting;schedule();},{threshold:.05});observer.observe(globe);}
 void start();
 })();
