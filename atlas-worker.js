@@ -11,7 +11,11 @@ async function request(relay,route,params,signal,max){
 }
 self.onmessage=async({data:m})=>{
  try{
- if(m.type==='init'){
+ if(m.type==='localCatalog'){
+  let rows=[];for(const file of m.files){if(file.size>24*1024*1024)throw Error('Catalogue exceeds 24 MiB per file');const batch=KQAtlasCore.parseKML(await file.text());if(rows.length+batch.length>150000)throw Error('Catalogue limit reached');for(const row of batch)rows.push(row);}
+  stations=KQAtlasCore.merge(rows);rows=[];byId=new Map(stations.map(s=>[s.id,s]));if(!stations.length)throw Error('No compatible station links in supplied catalogues');
+  postMessage({type:'ready',count:stations.length,failed:0,total:m.files.length,features:KQAtlasCore.features(stations),local:true});
+ }else if(m.type==='init'){
   catalogAbort?.abort();catalogAbort=new AbortController();const ctl=catalogAbort;
   const page=await request(m.relay,'/catalogs',{},ctl.signal,2*1024*1024);
   const names=KQAtlasCore.catalogNames(await page.text()).filter(n=>/^Region[1-7]_.*TMYx/i.test(n));if(!names.length)throw Error('No compatible catalogue links found');
