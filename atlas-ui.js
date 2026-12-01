@@ -46,15 +46,18 @@ async function checkRelay(n){
   const response=await fetch(new URL('/status',configuredRelay),{headers:{Authorization:'Bearer '+token},signal:ctl.signal,credentials:'omit',cache:'no-store'});
   if(!current()||window.firebaseAuth?.currentUser?.uid!==user.uid)return;
   if(response.status===204){relay=configuredRelay;relayMessage='Automatic retrieval available.';}
-  else if(response.status===401||response.status===403)relayMessage='Weather access denied (HTTP '+response.status+'). Confirm this account UID or verified email is on the private pilot allowlist.';
-  else if(response.status===503)relayMessage='Weather relay configuration unavailable (HTTP 503). Contact the maintainer.';
+  else if([401,403,503].includes(response.status)){
+   const reason=await response.text();if(!current()||window.firebaseAuth?.currentUser?.uid!==user.uid)return;
+   const messages={'pilot-account-mismatch':'Signed Firebase account is not on the pilot allowlist. Your current UID: '+user.uid,'token-claims-invalid':'Firebase token claims were rejected (project, issuer or time).','token-key-unknown':'Firebase signing key not recognized.','token-signature-invalid':'Firebase token signature was rejected.','token-invalid':'Firebase token missing or invalid.','identity-keys-unavailable':'Google identity signing keys unavailable (HTTP 503).'};
+   relayMessage=messages[reason]||(response.status===503?'Weather relay configuration unavailable (HTTP 503).':'Weather access denied (HTTP '+response.status+'). Current account UID: '+user.uid);
+  }
   else if(response.status===429)relayMessage='Weather access rate limited (HTTP 429). Retry after a minute.';
   else relayMessage='Weather relay returned HTTP '+response.status+'. Retry weather access.';
  }catch(e){if(opened&&n===generation&&relayAbort===ctl)relayMessage=ctl.signal.aborted?'Weather access check timed out. Retry.':'Weather access check failed. Check connection, sign in again and retry.';}
  finally{clearTimeout(timer);if(opened&&n===generation&&relayAbort===ctl){relayPending=false;if(selected){updateSelectedAccess();if(relay&&activeRequest===null)void loadSelected();}else if(ready)status(relayMessage);}}
 }
 const verifyButton=document.createElement('button');verifyButton.type='button';verifyButton.className=$('atlas-load').className;verifyButton.textContent='Send verification email';verifyButton.hidden=true;$('atlas-load').insertAdjacentElement('afterend',verifyButton);
-verifyButton.onclick=async()=>{const user=window.firebaseAuth?.currentUser;if(!user||user.emailVerified)return;verifyButton.disabled=true;try{await user.sendEmailVerification();status('Verification email sent. Open its link, then select Retry weather access.');}catch(e){status('Unable to send verification email. Check your inbox or retry later.');}finally{verifyButton.disabled=false;}};
+verifyButton.onclick=async()=>{const user=window.firebaseAuth?.currentUser;if(!user||user.emailVerified)return;verifyButton.disabled=true;try{await user.sendEmailVerification();status('Verification email sent. Open its link, then select Retry weather access.');}catch(e){const code=typeof e?.code==='string'&&/^auth\/[a-z-]+$/.test(e.code)?' ('+e.code+')':'';status('Unable to send verification email'+code+'. Check your inbox or retry later.');}finally{verifyButton.disabled=false;}};
 function updateSelectedAccess(){verifyButton.hidden=relayPending||!!relay||window.firebaseAuth?.currentUser?.emailVerified!==false;const btn=$('atlas-load');btn.disabled=relayPending||!configuredRelay;btn.textContent=relay?'Analyze this weather':relayPending?'Checking weather access…':'Retry weather access';btn.title=relay?'Retrieve selected archive':relayMessage;$('atlas-manual').hidden=!!relay||relayPending;if(!relay)status(relayMessage+' Optional local import remains available.');}
 async function startWorker(n,files=null){try{worker?.terminate();const w=new Worker('atlas-worker.js?v=10');worker=w;worker.onerror=()=>{if(n===generation)status('Station catalogue worker unavailable. Retry or use local upload.');};worker.onmessage=({data:m})=>{if(!opened||n!==generation||worker!==w)return;
  if(m.type==='progress')status('Loading weather catalogue · '+m.done+'/'+m.total+' regions'+(m.failed?' · '+m.failed+' unavailable':''));

@@ -131,7 +131,8 @@ test('private relay gate verifies signed owner identity before provider traffic'
  const req=(route,t)=>new Request('https://relay.example'+route,{headers:{Origin:'https://www.klimakoiq.com',...(t?{Authorization:'Bearer '+t}:{})}});
  try{
   assert.equal((await relay.fetch(req('/status'),env)).status,401);
-  assert.equal((await relay.fetch(req('/status',await token('other@example.test')),env)).status,401);
+  const denied=await relay.fetch(req('/status',await token('other@example.test')),env);assert.equal(denied.status,401);assert.equal(await denied.text(),'pilot-account-mismatch');
+  const invalid=await relay.fetch(req('/status','a.b.c'),env);assert.equal(invalid.status,401);assert.equal(await invalid.text(),'token-invalid');
   assert.equal((await relay.fetch(req('/status',await token('owner@example.test',false)),env)).status,401);
   assert.equal((await relay.fetch(req('/status',await token('second@example.test')),env)).status,204);
   assert.equal((await relay.fetch(req('/status',await token('second@example.test',false)),env)).status,401);
