@@ -114,6 +114,7 @@
         // Authentication state listener
         firebase.auth().onAuthStateChanged(function(user) {
           currentUser = user;
+          void window.KQUsage?.auth(user);
           if (user) {
             console.log('User authenticated:', user.email);
             showMainApp();

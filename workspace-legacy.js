@@ -510,6 +510,7 @@
       const status=document.getElementById('upload-status');
       if(request!==window.klimaUploadId||!currentUser)return;
       window.KQAtlas?.close();
+      const usageStarted=performance.now();
       status.textContent='Validating hourly records and calculating climate metrics…';status.className='';
         try {
           if(request!==window.klimaUploadId)return;
@@ -522,6 +523,7 @@
           if(request!==window.klimaUploadId)return;
           window.currentQualityResult=summary;
           window.currentEpwFilename=filename;
+          window.KQUsage?.analysis('complete',performance.now()-usageStarted);
           // Capture maps once per validated weather record, independently of chart initialization.
           void window.KlimaScientificReport?.prepareStationSnapshots(summary);
     
@@ -543,6 +545,7 @@
         } catch (error) {
           if(request!==window.klimaUploadId)return;
           releaseWeatherData();
+          window.KQUsage?.analysis('failed',performance.now()-usageStarted);
           status.textContent='EPW validation failed: '+error.message;status.className='upload-error';
           hideLoading();switchTab('weather-atlas');
         }
@@ -2684,6 +2687,7 @@
       
       // Add active class to clicked tab
       document.querySelector(`[data-tab="${tabName}"]`).classList.add('active');
+      window.KQUsage?.tab(tabName);
       
       if(tabName==='weather-atlas'){window.KQAtlas?.open();return;}
       window.KQAtlas?.close();
@@ -3020,6 +3024,7 @@
         const si=currentUnits==='SI',limits={...(window.currentStudyLimits||{})};
         if(typeof readCoilSettings==='function'&&document.getElementById('hour-0')){limits.coil=readCoilSettings(si);window.KlimaStudy.coilStudy(window.currentQualityResult,limits.coil);}
         window.KlimaScientificReport.open(window.currentQualityResult, window.currentEpwFilename, si, limits);
+        window.KQUsage?.export('pdf');
       } catch (error) {
         alert('Unable to generate climate report: ' + error.message);
       }
@@ -3997,6 +4002,7 @@
       a.href = url;
       a.download = filename;
       a.click();
+      window.KQUsage?.export('csv');
       window.URL.revokeObjectURL(url);
     }
 

@@ -16,7 +16,7 @@
   
   <!-- Chart libraries are loaded on demand, not before authentication. -->
   
-  <script src="workspace-auth.js?v=210d6d86bc70"></script>
+  <script src="workspace-auth.js?v=ed8211e04703"></script>
   <link rel="stylesheet" href="workspace.css?v=c5900ca75152">
 </head>
 <body>
@@ -77,6 +77,7 @@
         <aside id="newsletter-invitation" hidden aria-label="Optional newsletter invitation" style="margin:12px 0;padding:14px;border:1px solid #aacdc8;border-left:4px solid #087e78;border-radius:8px;background:#f3f9f8;color:#183b3a;font-size:.9rem;line-height:1.5"><strong>KlimaKoIQ Engineering Brief</strong><p style="margin:5px 0 10px">Receive illustrated climate case studies, engineering insights and product releases. Optional, free, and you can unsubscribe anytime.</p><div style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" data-review style="background:#087e78;color:#fff;border:0;border-radius:5px;padding:8px 12px">Review subscription</button><button type="button" data-dismiss style="border:1px solid #aacdc8;background:transparent;color:#183b3a;border-radius:5px;padding:8px 12px">Not now</button></div></aside>
         <details id="newsletter-preferences" hidden style="margin:10px 0;font-size:.9rem"><summary>Newsletter preferences</summary><p>Optional product updates and engineering newsletters from KlimaKoIQ. You can unsubscribe here or in any newsletter. Your email will be used with Pingram to deliver the updates you request.</p><p role="status" aria-live="polite">Loading preferences…</p><button type="button" data-subscribe disabled>Subscribe</button> <button type="button" data-unsubscribe disabled>Unsubscribe</button> <button type="button" data-verify hidden>Verify my email</button></details>
         <details id="kq-feedback-privacy" hidden style="margin:8px 0;font-size:.85rem"><summary>Engineering feedback privacy</summary><p>Manage the optional feedback case you submitted. This does not affect your weather analysis.</p><button type="button" id="kq-delete-feedback">Delete submitted feedback</button><small id="kq-feedback-status" role="status" aria-live="polite"></small></details>
+        <details id="kq-usage-privacy" style="margin:12px auto;padding:12px;max-width:720px;border:1px solid #8b9ca8;border-radius:8px;font-size:.9rem;line-height:1.5"><summary>Privacy &amp; optional usage analytics</summary><p>Help improve KlimaKoIQ by allowing Google Analytics to measure visits, approximate country/city, device, active engagement and engineering feature usage. A pseudonymous account identifier may link your visits across devices. No email, weather file contents or project names are included in our custom events. Optional; change your choice here anytime. Analysis works without it. <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener noreferrer">How Google uses data</a>.</p><p data-status role="status" aria-live="polite"></p><button type="button" data-allow>Allow analytics</button> <button type="button" data-deny>Decline analytics</button></details>
         <h3 id="weatherFileInfo">Weather File: Not Loaded</h3>
       </div>
       <div class="unit-toggle-container">
@@ -674,7 +675,7 @@
     </div>
   </div>
 
-  <script src="workspace-legacy.js?v=c5f4dadf3c85"></script>
+  <script src="workspace-legacy.js?v=48b5cd742963"></script>
   <script src="engine.js?v=2.9.7.6"></script>
   <script src="epw-upload.js?v=2.9.8"></script>
   <script src="local-review.js?v=7"></script>
@@ -691,5 +692,6 @@
   <script src="atlas-config.js?v=2"></script>
   <script src="atlas-core.js?v=4"></script>
   <script src="atlas-ui.js?v=18"></script>
+  <script src="usage-analytics.js?v=2"></script>
 </body>
 </html>
