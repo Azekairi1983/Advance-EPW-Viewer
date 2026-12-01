@@ -26,5 +26,12 @@ function nearest(stations,lat,lon,limit=8){if(!Number.isFinite(lat)||!Number.isF
 function regionCounts(stations){const counts=Array(8).fill(0);for(const s of stations)counts[s.region||0]++;return counts;}
 function fromSnapshot(snapshot){if(snapshot?.version!==1||!Array.isArray(snapshot.stations)||snapshot.stations.length>MAX)throw Error('Invalid station snapshot');const out=[];for(const a of snapshot.stations){if(!Array.isArray(a)||a.length!==6||!Array.isArray(a[5])||!Number.isFinite(a[1])||!Number.isFinite(a[2])||Math.abs(a[1])>90||Math.abs(a[2])>180)throw Error('Invalid station metadata');for(const path of a[5]){if(archivePath(path)!==path)throw Error('Invalid weather source link');const file=decodeURIComponent(path.split('/').pop()),period=file.match(/(?:19|20)\d\d-(?:19|20)\d\d/)?.[0]||'Provider dataset';out.push({name:a[0],lat:a[1],lon:a[2],station:a[3],country:a[4],period,file,path});if(out.length>150000)throw Error('Station index exceeds limit');}}return merge(out);}
 function toSnapshot(stations){return stations.map(s=>[s.name,s.lat,s.lon,s.station,s.country,s.variants.map(x=>x.path)]);}
-return {catalogNames,archivePath,parseKML,merge,search,features,nearest,regions,regionOf,regionCounts,fromSnapshot,toSnapshot};
+function validateSelectedArchive(station,variant,filename,content){
+ const clean=n=>String(n||'').split(/[\\/]/).pop().replace(/\.(zip|epw)$/i,'').replace(/ \(\d+\)$/,'').toLowerCase();
+ if(clean(filename)!==clean(variant.file))throw Error('The EPW filename does not match the selected dataset and period.');
+ const h=String(content||'').split(/\r?\n/,1)[0].split(','),id=String(h[5]||'').trim(),lat=Number(h[6]),lon=Number(h[7]);
+ if(h[0]?.trim().toUpperCase()!=='LOCATION'||!h[6]?.trim()||!h[7]?.trim()||(station.station&&id!==station.station)||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180||Math.abs(lat-station.lat)>.3||Math.min(Math.abs(lon-station.lon),360-Math.abs(lon-station.lon))>.3)throw Error('The EPW header does not match the selected station.');
+ return true;
+}
+return {catalogNames,archivePath,parseKML,merge,search,features,nearest,regions,regionOf,regionCounts,fromSnapshot,toSnapshot,validateSelectedArchive};
 });
