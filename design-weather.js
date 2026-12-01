@@ -107,7 +107,7 @@ function parseZoneText(text,location,licensed=false){
 }
 function referenceZone(location,options={}){
  const supplied=options.zoneReference,id=String(location.station||'').trim(),v=zoneReferences[id];let record=null;
- if(v){const [name,latitude,longitude,zone,table]=v,edition=id==='404370'?'169-2021':addendumEdition;record={id,name,latitude,longitude,zone,edition,source:'ANSI/ASHRAE Standard '+edition+', Table '+table+(id==='404370'?'':' ('+addendumSource+')')};if(id==='722583'){record.source+='; Dallas County classification; TMY3 identifier 722583 cross-reference to listed station 722580 (NOAA Love Field / NREL TMY3 station list)';record.scope='County classification; legacy TMY3 station identifier cross-reference';}if(!zoneMatch(location,record))record=null;}
+ if(v){const [name,latitude,longitude,zone,table]=v,edition=id==='404370'||['450070','450050','450350','450390','450320','450440'].includes(id)?'169-2021':addendumEdition;record={id,name,latitude,longitude,zone,edition,source:'ANSI/ASHRAE Standard '+edition+', Table '+table+(edition==='169-2021'?'':' ('+addendumSource+')')};if(id==='722583'){record.source+='; Dallas County classification; TMY3 identifier 722583 cross-reference to listed station 722580 (NOAA Love Field / NREL TMY3 station list)';record.scope='County classification; legacy TMY3 station identifier cross-reference';}if(!zoneMatch(location,record))record=null;}
  if(zoneMatch(location,supplied)&&zoneRank(supplied.edition)>=zoneRank(record?.edition))return supplied;
  return record;
 }
