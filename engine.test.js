@@ -669,3 +669,12 @@ test('reference audit verifies Sha Tin and derives provisional moisture zones on
  assert.equal(D.moistureScreen({...make(hot,Array(12).fill(200)),predesign:{rain:null}},zone),null);
  assert.equal(D.thermalScreen({hAshrae:4500,c10:3000}).zone,'6');
 });
+
+test('cooling tower heat-water-solids balance reconciles and rejects invalid inputs',()=>{
+ const E=require('./engine'),q=E.towerWaterBalance(1000,.8,3,50),higher=E.towerWaterBalance(1000,.8,5,50);
+ assert.ok(Math.abs(q.evaporation-1000*3600*.8/2450)<1e-9);
+ assert.ok(Math.abs(q.makeup-q.evaporation-q.blowdown-q.drift)<1e-9);
+ assert.ok(Math.abs(q.achievedCycles-3)<1e-9);assert.ok(Math.abs(higher.achievedCycles-5)<1e-9);assert.ok(higher.makeup<q.makeup);
+ assert.equal(E.towerWaterBalance(1000,1.1,3),null);assert.equal(E.towerWaterBalance(1000,.8,1),null);
+ assert.equal(E.towerWaterBalance(1000,.8,3,1000).cyclesLimitedByDrift,true);
+});
