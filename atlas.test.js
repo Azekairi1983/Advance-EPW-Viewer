@@ -184,3 +184,9 @@ test('rate limit stops requests and preserves retry delay and source',async()=>{
 test('provider fetch follows only exact-resource canonical redirects',async()=>{
  const {fetchWeather}=await import('./weather-relay/worker.mjs');const original=global.fetch;let calls=0;const target='https://climate.onebuilding.org'+path;try{global.fetch=async()=>++calls===1?new Response(null,{status:301,headers:{Location:'https://www.climate.onebuilding.org'+path}}):new Response('fixture');assert.equal(await(await fetchWeather(target,{})).text(),'fixture');assert.equal(calls,2);global.fetch=async()=>new Response(null,{status:302,headers:{Location:'https://evil.test'+path}});await assert.rejects(()=>fetchWeather(target,{}),/provider-redirect-invalid/);}finally{global.fetch=original;}
 });
+
+test('public home globe uses existing station catalogue and pauses on interaction, actual visuals on all nine cards',()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),html=fs.readFileSync('index.html','utf8'),js=fs.readFileSync('homepage-globe.js','utf8');
+ new vm.Script(js);assert.match(html,/id="hero-globe"/);assert.match(html,/homepage-globe\.js\?v=1/);assert.match(js,/setProjection\(\{type:'globe'\}\)/);assert.match(js,/worker\.postMessage\(\{type:'snapshot'\}\)/);assert.doesNotMatch(js,/type:'archive'|Authorization|firebase/);assert.match(js,/delay=6000/);assert.match(js,/!manualPause&&!interacting&&now-lastInput>=delay/);assert.match(js,/prefers-reduced-motion/);assert.match(js,/visibilitychange/);assert.match(js,/webglcontextlost/);
+ const images=[...html.matchAll(/<img src="(newsletters\/2\.8\.6\/[^"]+)"[^>]*loading="lazy"/g)];assert.equal(images.length,9);for(const m of images)assert.ok(fs.existsSync(m[1]),m[1]);assert.match(html,/Colors represent catalogue regions, not measured temperature or live weather/);
+});
