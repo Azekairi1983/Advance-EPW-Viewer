@@ -14,9 +14,11 @@ function parseHeader(header,location){
  const recognized=x[0]?.toUpperCase()==='DESIGN CONDITIONS'&&x[1]==='1'&&/ASHRAE/i.test(source)&&h>=3;
  const modern=recognized&&year===2025&&c-h===17&&e-c===33&&x.length-e===28;
  const legacy=recognized&&year===2009&&c-h===16&&e-c===33&&x.length-e===17;
- const available=modern||legacy;
+ // 2021 heating/cooling blocks share the published 16/32-field schema. Do not infer extreme-field positions.
+ const hof2021=recognized&&year===2021&&c-h===17&&e-c===33;
+ const available=modern||legacy||hof2021;
  const sections=available?{heating:x.slice(h+1,c),cooling:x.slice(c+1,e),extremes:x.slice(e+1)}:{};
- return {source:source||'Not available',year:F(year)?year:null,period:null,station:{name:location.city,id:location.station,latitude:location.latitude,longitude:location.longitude,elevation:location.elevation},type:'EPW embedded design header',values:Object.fromEntries(defs.map(d=>{const index=legacy&&d.section==='extremes'?(d.id.startsWith('wind')?d.index:d.index+1):d.index;return [d.id,available?num(sections[d.section][index]):null];})),available,reason:available?'Embedded '+year+' ASHRAE source as supplied; exact study period is not stated. Verify licensing and adopted design source.':'Unsupported or missing header layout; no positional guessing.'};
+ return {source:source||'Not available',year:F(year)?year:null,period:null,station:{name:location.city,id:location.station,latitude:location.latitude,longitude:location.longitude,elevation:location.elevation},type:'EPW embedded design header',values:Object.fromEntries(defs.map(d=>{const index=legacy&&d.section==='extremes'?(d.id.startsWith('wind')?d.index:d.index+1):d.index;return [d.id,available&&!(hof2021&&d.section==='extremes')?num(sections[d.section][index]):null];})),available,reason:available?'Embedded '+year+' ASHRAE source as supplied; '+(hof2021?'Heating and cooling decoded; extremes withheld pending layout verification. ':'')+'Exact study period is not stated. Verify licensing and adopted design source.':'Unsupported or missing header layout; no positional guessing.'};
 }
 function match(a,b,limits={}){
  const id=x=>String(x??'').trim(),same=!!id(a.station)&&id(a.station)===id(b.id),mismatch=!!id(a.station)&&!!id(b.id)&&!same,rad=x=>x*Math.PI/180;
@@ -69,6 +71,8 @@ const zoneReferences={
  '722583':['Dallas Love Field TMY3 legacy identifier (Dallas County)',32.850,-96.850,'2A','A-3'],
  '945780':['Brisbane AP',-27.392,153.129,'2A','A-6'],
  '984290':['Manila Ninoy Aquino Intl',14.509,121.02,'0A','A-6'],
+ '875850':['Buenos Aires Observatorio',-34.590,-58.484,'3A','A-6'],
+ '875530':['Buenos Aires San Fernando',-34.455,-58.584,'3A','A-6'],
  '404370':['Riyadh King Khaled Intl',24.958,46.699,'1B','A-6']
 };
 const zoneCode=z=>/^(?:[0-6][ABC]|[78])$/.test(String(z||''));

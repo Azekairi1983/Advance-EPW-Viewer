@@ -433,7 +433,7 @@ test('reported Dallas TMY3 and Bjornholt station cases resolve from published re
   assert.equal(D.referenceZone(loc).zone,zone);assert.equal(D.referenceZone({...loc,latitude:latitude+5}),null);
   const r=analyze(fixture());r.location={...r.location,...loc};
   const b=S.build(r,true);assert.equal(b.design.zone,zone);assert.ok(b.zoneText.includes(zone));assert.ok(P.render(r,'test').includes(zone));
-  assert.ok(!b.classifications.some(x=>x.system.includes('California')));
+  assert.equal(b.classifications.find(x=>x.system.includes('California')).status,'Not applicable');
  }
  assert.match(D.referenceZone({station:'722583',latitude:32.85,longitude:-96.85}).source,/County classification/);
 });
@@ -612,3 +612,26 @@ test('consulting print brief uses exact weather source and keeps diagnostics opt
 test('discipline intelligence retains evidence and design deliverables without statistical dumps',()=>{const S=require('./climate-study'),P=require('./scientific-report'),r=analyze(fixture()),b=S.build(r,true),brief=P.renderBrief(r,'test.epw',true,{},b),csv=S.csv(b);assert.equal(b.disciplineBrief.length,9);assert.ok(b.disciplineBrief.every(g=>g.reference&&g.topics.length>=1&&g.topics.every(q=>q.meaning&&q.action&&q.verify&&q.tradeoff!==undefined)));for(const g of b.disciplineBrief)for(const q of g.topics){assert.ok(brief.includes(q.title.replace(/&/g,'&amp;')));for(const x of q.evidence){const m=b.rows.find(z=>z.id===x.id);assert.ok(Number.isFinite(m.value));assert.equal(x.value,m.display);}}assert.match(brief,/Trade-off \/ limitation/);assert.match(brief,/Verify \/ deliverables/);assert.match(csv,/Engineering interpretation/);assert.doesNotMatch(brief,/See ranked applicable design rules|Train n|Neural RMSE/);});
 
 test('climate optimization compares transparent scenarios and preserves discipline evidence',()=>{const S=require('./climate-study'),P=require('./scientific-report'),r=analyze(fixture()),b=S.build(r,true),q=b.optimization;assert.ok(q.length>=9);assert.ok(q.every(x=>x.rows.length&&x.interpretation&&x.application&&x.limitations));const h=q.find(x=>x.title==='Compare ventilation treatment and plant efficiency');assert.equal(h.rows.length,4);const report=P.renderBrief(r,'test.epw',true,{},b);assert.match(report,/Design application/);assert.match(report,/Scenario boundaries/);assert.match(report,/Parametric enclosure selection/);assert.match(S.csv(b),/Measure-by-measure economic ceiling/);assert.doesNotMatch(report,/Train n|Neural RMSE|>undefined<|\bNaN\b/);const missing=S.build(analyze(fixture({missing:true})),true);assert.ok(missing.optimization.some(x=>x.title==='Comparative system input withheld'));});
+
+test('2021 design weather and station-specific classification preserve unsupported extremes',()=>{
+ const D=require('./design-weather'),h=Array(16).fill(''),c=Array(32).fill(''),x=Array(16).fill('');
+ h[1]=2;h[15]=.453;c[2]=33;c[16]=22;
+ const loc={station:'875850',latitude:-34.59,longitude:-58.484,country:'ARG'};
+ const result=D.parseHeader(['DESIGN CONDITIONS',1,'2021 ASHRAE Handbook','Heating',...h,'Cooling',...c,'Extremes',...x].join(','),loc);
+ assert.equal(result.available,true);assert.equal(result.values['heat99.6'],2);assert.equal(result.values['cool0.4'],33);assert.equal(result.values['dehum0.4'],22);assert.equal(result.values.annualMin,null);assert.equal(D.referenceZone(loc).zone,'3A');
+ assert.equal(D.referenceZone({...loc,latitude:0}),null);
+});
+test('unknown rainfall duration preserves raw depth without authorizing hourly rainfall or intensity',()=>{
+ const E=require('./engine'),S=require('./climate-study'),P=require('./scientific-report'),lines=fixture().split('\n');
+ lines[0]='LOCATION,Test,BA,ARG,TMY,875850,-34.59,-58.484,-3,25';
+ for(let j=8;j<lines.length;j++){const x=lines[j].split(',');x[6]=[24.5,23,21,18,15,12,11.5,13,15,18,21,23][+x[1]-1];x[7]=Math.min(10,+x[6]);x[33]=j===8?7:j<=1208?1:0;x[34]=0;lines[j]=x.join(',');}
+ const r=E.analyze(lines.join('\n')),b=S.build(r,true),pdf=P.renderBrief(r,'test.epw',true,{},b);
+ assert.equal(r.annual.precipitationRawMM,1207);assert.equal(r.annual.precipitationMM,null);assert.equal(r.predesign.rainHours,null);assert.equal(r.predesign.rainAudit.provisional,true);assert.equal(r.predesign.rainWind.n,0);assert.equal(E.envelopePredesign(r.predesign).roofYieldProvisional,1207*.8);
+ assert.ok(b.rows.some(x=>x.id==='rainRaw'&&x.value===1207));assert.match(pdf,/unverified|unknown accumulation duration/i);assert.equal(b.classifications.find(x=>x.system==='NECB').status,'Not applicable');assert.equal(b.design.zone,'3A');
+});
+test('coincident cooling sensitivity retains influential peak and vertical irradiation is separate',()=>{
+ const E=require('./engine'),S=require('./climate-study'),lines=fixture().split('\n');
+ for(let j=8;j<lines.length;j++){const x=lines[j].split(',');x[6]=j===100?33:28;x[7]=j===100?29.5:18;x[8]=j===100?82:55;lines[j]=x.join(',');}
+ const r=E.analyze(lines.join('\n')),ops=E.operationsStudy(r.exposure.samples),b=S.build(r,true);
+ assert.equal(ops.peakAudit.review,true);assert.ok(ops.peakAudit.peak.combined>ops.peakAudit.withoutPeak.combined);assert.equal(ops.n,8760);assert.equal(r.verticalSolarOptions.length,2);assert.ok(r.verticalSolarOptions.every(x=>x.tilt===90));assert.match(b.interpretations.orientation,/Vertical façade hot-hour resource/);assert.match(b.interpretations.peakSensitivity,/Raw observation retained/);
+});
