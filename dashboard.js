@@ -7,11 +7,15 @@ function loadScriptOnce(src) {
 }
 function loadPlotly(){return typeof Plotly!=='undefined'?Promise.resolve():loadScriptOnce('https://cdn.plot.ly/plotly-2.18.0.min.js');}
 async function loadLegacyLibraries(){await Promise.all([loadPlotly(),loadScriptOnce('https://cdn.jsdelivr.net/npm/chart.js@4.4.9')]);await loadScriptOnce('https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@2.0.0');await loadScriptOnce('https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.0');}
+let kqActiveAnalysis=null;
+window.kqCancelAnalysis=()=>{kqActiveAnalysis?.();kqActiveAnalysis=null;};
 function analyzeOffThread(content,options={}){
- const full=options.full===true,progress=stage=>options.onStage?.(stage),fallback=async()=>{progress('weather');await new Promise(r=>setTimeout(r,0));const result=KlimaEngine.analyze(content);if(!full)return result;progress('science');await new Promise(r=>setTimeout(r,0));return {result,study:KlimaStudy.build(result,options.si,options.limits||{})};};
- if(typeof Worker==='undefined')return fallback();
- return new Promise((resolve,reject)=>{let worker;try{worker=new Worker('analysis-worker.js?v=2.9.7.7');}catch(error){fallback().then(resolve,reject);return;}let done=false;const finish=(fn,value)=>{if(done)return;done=true;clearTimeout(timer);worker.terminate();fn(value);};const timer=setTimeout(()=>finish(reject,Error('Analysis timed out. Try again or choose another weather file.')),180000);
- worker.onmessage=event=>{const msg=event.data;if(msg.stage){progress(msg.stage);return;}if(msg.error){finish(reject,Error(msg.error));return;}finish(resolve,full?{result:msg.result,study:msg.study}:msg.result);};worker.onerror=()=>{finish(resolve,fallback());};try{worker.postMessage(full?{content,si:options.si,limits:options.limits}:content);}catch(error){finish(resolve,fallback());}});
+ window.kqCancelAnalysis();const full=options.full===true,progress=stage=>options.onStage?.(stage);
+ if(typeof Worker==='undefined')return Promise.reject(Error('Background analysis is unavailable in this browser. Use a current browser to avoid blocking the interface.'));
+ return new Promise((resolve,reject)=>{let worker;try{worker=new Worker('analysis-worker.js?v=2.9.7.7');}catch(error){reject(Error('Background analysis could not start: '+error.message));return;}
+ let done=false,timer;const finish=(fn,value)=>{if(done)return;done=true;clearTimeout(timer);worker.terminate();if(kqActiveAnalysis===cancel)kqActiveAnalysis=null;fn(value);};const cancel=()=>finish(reject,new DOMException('Analysis cancelled','AbortError'));kqActiveAnalysis=cancel;timer=setTimeout(()=>finish(reject,Error('Analysis timed out. Try again or choose another weather file.')),180000);
+ worker.onmessage=event=>{const msg=event.data;if(msg.stage){progress(msg.stage);return;}if(msg.error){finish(reject,Error(msg.error));return;}finish(resolve,full?{result:msg.result,study:msg.study}:msg.result);};worker.onerror=()=>finish(reject,Error('Background analysis failed. Retry with a current browser.'));try{worker.postMessage(full?{content,si:options.si,limits:options.limits}:content);}catch(error){finish(reject,error);}
+ });
 }
 async function renderVerifiedSummary(content,request=window.klimaUploadId) {
   const panel = document.getElementById('verified-summary');
