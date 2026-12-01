@@ -75,7 +75,7 @@ async function read(get,{signal,onProgress=()=>{}}={}){
  try{
   onProgress('Reading remote ZIP directory…');
   const first=await request('bytes=-'+TAIL,null);if(first.unsupported)return await fallback();if(first.full)return await finishFull(first.full);
-  tail=first.b;tailOffset=first.start;if(!validator)return await fallback();
+  tail=first.b;tailOffset=first.start;if(tailOffset===0)return await finishFull(tail);if(!validator)return await fallback();
   async function slice(start,length){
    if(!Number.isSafeInteger(start)||!Number.isSafeInteger(length)||start<0||length<1||start+length>total)fail('Invalid ZIP range');
    if(start>=tailOffset&&start+length<=total)return {b:tail.subarray(start-tailOffset,start-tailOffset+length)};
