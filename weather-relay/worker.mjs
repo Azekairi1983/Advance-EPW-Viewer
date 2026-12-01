@@ -20,15 +20,39 @@ export function upstream(route,params){
  }
  return null;
 }
+// Verify signed Firebase ID tokens with Google's rotating public keys. No service-account key.
+const JWKS='https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+let keys=[],expires=0,keyFetch=null;
+function b64(s){if(!/^[A-Za-z0-9_-]+$/.test(s))throw Error('Invalid token');return Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(s.length/4)*4,'=')),x=>x.charCodeAt(0));}
+function jsonPart(s){return JSON.parse(new TextDecoder().decode(b64(s)));}
+async function signingKeys(){if(Date.now()<expires)return keys;if(keyFetch)return keyFetch;
+ keyFetch=(async()=>{const response=await fetch(JWKS,{redirect:'error',signal:AbortSignal.timeout(8000)});if(!response.ok)throw Error('Identity keys unavailable');const j=await response.json();if(!Array.isArray(j.keys)||!j.keys.length)throw Error('Identity keys unavailable');keys=j.keys;const age=Number(response.headers.get('cache-control')?.match(/max-age=(\d+)/i)?.[1]||300);expires=Date.now()+Math.max(0,Math.min(3600,age))*1000;return keys;})();try{return await keyFetch;}finally{keyFetch=null;}}
+export async function verifyIdentity(header,project='klimakoiq'){
+ const token=String(header||'').match(/^Bearer ([A-Za-z0-9_.-]{1,8192})$/)?.[1];if(!token)throw Error('Sign in required');
+ const parts=token.split('.');if(parts.length!==3)throw Error('Invalid token');
+ const h=jsonPart(parts[0]),p=jsonPart(parts[1]),now=Math.floor(Date.now()/1000);
+ if(h.alg!=='RS256'||typeof h.kid!=='string'||!h.kid||p.aud!==project||p.iss!=='https://securetoken.google.com/'+project||typeof p.sub!=='string'||!p.sub||p.sub.length>128||!Number.isInteger(p.exp)||p.exp<=now||!Number.isInteger(p.iat)||p.iat>now||!Number.isInteger(p.auth_time)||p.auth_time>now)throw Error('Invalid identity');
+ const jwk=(await signingKeys()).find(k=>k.kid===h.kid&&k.kty==='RSA'&&k.alg==='RS256'&&k.use==='sig');if(!jwk)throw Error('Unknown signing key');
+ const key=await crypto.subtle.importKey('jwk',jwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
+ if(!await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,b64(parts[2]),new TextEncoder().encode(parts[0]+'.'+parts[1])))throw Error('Invalid signature');
+ return p.sub;
+}
 export default {async fetch(request,env){
- const origin=request.headers.get('Origin'),headers={'Vary':'Origin','Access-Control-Allow-Origin':origin||'null','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
+ const origin=request.headers.get('Origin'),headers={'Vary':'Origin','Access-Control-Allow-Origin':origin||'null','Access-Control-Allow-Methods':'GET, OPTIONS','Access-Control-Allow-Headers':'Authorization','Access-Control-Max-Age':'300','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
  const reply=(s,status)=>new Response(s,{status,headers:{...headers,'Content-Type':'text/plain;charset=utf-8'}});
  if(!ORIGINS.has(origin))return new Response('Origin not permitted',{status:403});
+ if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(request.method!=='GET')return reply('GET only',405);
  // Explicit opt-in protects provider traffic until access conditions and rate limits are approved.
  if(env?.WEATHER_RELAY_ENABLED!=='true')return reply('Weather relay is not enabled',503);
  try{
+  if(!env?.ATLAS_IP_LIMIT?.limit||!env?.ATLAS_USER_LIMIT?.limit||!env?.ATLAS_ARCHIVE_LIMIT?.limit||!env?.ATLAS_PROVIDER_LIMIT?.limit)return reply('Weather service protection is not configured',503);
+  if(!(await env.ATLAS_IP_LIMIT.limit({key:request.headers.get('CF-Connecting-IP')||'unknown'})).success)return reply('Request limit reached; retry later',429);
+  let uid;try{uid=await verifyIdentity(request.headers.get('Authorization'),env.FIREBASE_PROJECT_ID||'klimakoiq');}catch{return reply('Valid sign-in required',401);}
+  if(!(await env.ATLAS_USER_LIMIT.limit({key:uid})).success)return reply('Request limit reached; retry later',429);
   const u=new URL(request.url),target=upstream(u.pathname,u.searchParams);if(!target)return reply('Unknown resource',404);
+  if(u.pathname==='/archive'&&!(await env.ATLAS_ARCHIVE_LIMIT.limit({key:uid})).success)return reply('Archive request limit reached; retry later',429);
+  if(!(await env.ATLAS_PROVIDER_LIMIT.limit({key:'provider'})).success)return reply('Provider request limit reached; retry later',429);
   const res=await fetch(target,{redirect:'error',signal:AbortSignal.timeout(25000),headers:{'Accept':'*/*'}});
   if(!res.ok)return reply('Provider HTTP '+res.status,502);
   const len=Number(res.headers.get('content-length'));if(len>MAX)return reply('Source exceeds size limit',413);
