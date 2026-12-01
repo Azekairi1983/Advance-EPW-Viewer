@@ -39,7 +39,7 @@ test('relay rejects arbitrary host and disabled service',async()=>{
 });
 test('atlas scripts compile and existing workspace remains integrated',()=>{
  for(const f of ['atlas-core.js','atlas-worker.js','atlas-ui.js','atlas-config.js','dashboard.js','epw-upload.js','scientific-report.js'])new vm.Script(fs.readFileSync(f,'utf8'),{filename:f});
- const html=fs.readFileSync('ace.html','utf8');for(const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)){if(!/\bsrc=|type="module"/i.test(m[1]))new vm.Script(m[2]);}
+ const html=require('./scripts/workspace-test-source.cjs').workspaceHtml();for(const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)){if(!/\bsrc=|type="module"/i.test(m[1]))new vm.Script(m[2]);}
  assert.match(html,/class="tab active" data-tab="weather-atlas"/);
  assert.match(html,/window\.kqAcceptAtlasWeather/);assert.match(html,/window\.kqReleaseSession/);
  assert.match(html,/function downloadSelectedCSV/);assert.match(html,/KlimaScientificReport\.open/);
