@@ -33,7 +33,7 @@ function entries(b,d){
  const e=epws[0];if(e.flags&1||![0,8].includes(e.method)||e.size>MAX||!e.packed||e.packed>MAX||e.offset+30+e.packed>d.offset)fail('Unsupported EPW member');
  return {e,companions:out.filter(x=>x!==e).map(x=>({name:x.name.split(/[\\/]/).pop(),bytes:x.size}))};
 }
-function crc32(b){let crc=0xffffffff;for(const x of b){crc^=x;for(let k=0;k<8;k++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}return (crc^0xffffffff)>>>0;}
+const crcTable=Uint32Array.from({length:256},(_,i)=>{for(let k=0;k<8;k++)i=(i>>>1)^((i&1)?0xedb88320:0);return i;});function crc32(b){let crc=0xffffffff;for(const x of b)crc=(crc>>>8)^crcTable[(crc^x)&255];return (crc^0xffffffff)>>>0;}
 async function inflate(e,packed,companions){
  if(packed.length!==e.packed)fail('ZIP member length mismatch');
  const raw=e.method===0?packed:await bytes(new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate-raw'))),e.size);
@@ -56,11 +56,11 @@ async function read(get,{signal,onProgress=()=>{}}={}){
  const check=()=>{if(signal?.aborted)throw new DOMException('Cancelled','AbortError');};
  async function request(range,tag){
   check();const res=await get(range,tag);check();
-  if(res.status!==200&&res.status!==206){await res.body?.cancel().catch(()=>{});fail('Weather HTTP '+res.status);}
+  if(res.status===416&&range){await res.body?.cancel().catch(()=>{});return {unsupported:true};}if(res.status!==200&&res.status!==206){await res.body?.cancel().catch(()=>{});fail('Weather HTTP '+res.status);}
   const b=await bytes(res,MAX);transferred+=b.length;check();
   if(res.status===200)return {full:b};
   const m=res.headers.get('content-range')?.match(/^bytes (\d+)-(\d+)\/(\d+)$/i);
-  if(!m)fail('Provider range metadata missing');
+  if(!m)return {unsupported:true};
   const [start,end,length]=m.slice(1).map(Number);
   if(!Number.isSafeInteger(length)||length>MAX||start<0||end<start||end>=length||end-start+1!==b.length||total&&total!==length)fail('Invalid provider range');
   total=length;
@@ -74,21 +74,21 @@ async function read(get,{signal,onProgress=()=>{}}={}){
  async function fallback(){onProgress('Partial access unavailable; retrieving temporary archive…');const res=await request(null,null);if(!res.full)fail('Expected complete ZIP');return finishFull(res.full);}
  try{
   onProgress('Reading remote ZIP directory…');
-  const first=await request('bytes=-'+TAIL,null);if(first.full)return await finishFull(first.full);
+  const first=await request('bytes=-'+TAIL,null);if(first.unsupported)return await fallback();if(first.full)return await finishFull(first.full);
   tail=first.b;tailOffset=first.start;if(!validator)return await fallback();
   async function slice(start,length){
    if(!Number.isSafeInteger(start)||!Number.isSafeInteger(length)||start<0||length<1||start+length>total)fail('Invalid ZIP range');
    if(start>=tailOffset&&start+length<=total)return {b:tail.subarray(start-tailOffset,start-tailOffset+length)};
    return request('bytes='+start+'-'+(start+length-1),validator);
   }
-  const d=directoryEnd(tail,total),dir=await slice(d.offset,d.size);if(dir.full)return await finishFull(dir.full);
+  const d=directoryEnd(tail,total),dir=await slice(d.offset,d.size);if(dir.unsupported)return await fallback();if(dir.full)return await finishFull(dir.full);
   const {e,companions}=entries(dir.b,d);
   // Avoid extra provider traffic when a complete transfer would be smaller.
   if(transferred+30+e.packed>=total)return await fallback();
   onProgress('Retrieving compressed EPW member only…');
-  const local=await slice(e.offset,30);if(local.full)return await finishFull(local.full);
+  const local=await slice(e.offset,30);if(local.unsupported)return await fallback();if(local.full)return await finishFull(local.full);
   const start=localStart(local.b,e);if(start+e.packed>d.offset)fail('Invalid ZIP member bounds');
-  const packed=await slice(start,e.packed);if(packed.full)return await finishFull(packed.full);
+  const packed=await slice(start,e.packed);if(packed.unsupported)return await fallback();if(packed.full)return await finishFull(packed.full);
   const result=await inflate(e,packed.b,companions);check();return {...result,mode:'partial-range',transferred,archiveBytes:total};
  }catch(e){check();throw e;}
 }
