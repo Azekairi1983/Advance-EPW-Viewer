@@ -59,3 +59,16 @@ test('official metadata is independently available from archive relay configurat
  assert.match(ui,/postMessage\(\{type:'snapshot'\}\)/);assert.match(worker,/atlas-data\/stations\.json/);assert.match(ui,/clusterProperties:clusterProps/);assert.match(html,/id="atlas-region-legend"/);
  if(fs.existsSync('atlas-data/stations.json')){const snapshot=JSON.parse(fs.readFileSync('atlas-data/stations.json','utf8')),stations=C.fromSnapshot(snapshot);assert.equal(snapshot.catalogues.length,10);assert.ok(stations.length>=15000);assert.ok(C.regionCounts(stations).slice(1).every(n=>n>0));}
 });
+
+test('selected weather intake rejects wrong period or station and accepts actual selected EPW',()=>{
+ const station={station:'647560',lat:13.85,lon:20.85},variant={file:'TCD_OD_Abeche.AP.647560_TMYx.2007-2021.zip'};
+ const content='LOCATION,Abeche,OD,TCD,TMYx,647560,13.85,20.85,1,545\n';
+ assert.equal(C.validateSelectedArchive(station,variant,variant.file.replace('.zip','.epw'),content),true);
+ assert.throws(()=>C.validateSelectedArchive(station,variant,variant.file.replace('2007-2021','2011-2025').replace('.zip','.epw'),content),/dataset/);
+ assert.throws(()=>C.validateSelectedArchive(station,variant,variant.file.replace('.zip','.epw'),content.replace('647560','647570')),/station/);
+ assert.throws(()=>C.validateSelectedArchive(station,variant,variant.file.replace('.zip','.epw'),content.replace('13.85','')),/station/);
+ const ui=fs.readFileSync('atlas-ui.js','utf8'),worker=fs.readFileSync('atlas-worker.js','utf8');
+ assert.match(ui,/type:'localArchive'/);assert.match(ui,/if\(relay\)void loadSelected\(\)/);assert.match(ui,/KQAtlasCore.orderVariants/);assert.match(worker,/KQAtlasCore.validateSelectedArchive/);
+});
+
+test('one-click station intake defaults to latest dated reference period',()=>{const v=[{file:'full.zip',period:'Provider dataset'},{file:'old.zip',period:'2007-2021'},{file:'new.zip',period:'2011-2025'}];assert.equal(C.orderVariants(v)[0].file,'new.zip');assert.equal(v[0].file,'full.zip');});

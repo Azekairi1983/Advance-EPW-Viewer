@@ -175,7 +175,7 @@ function renderUnifiedStudy(result,prepared=null){
  const selectRows=ids=>b.rows.filter(m=>ids.includes(m.id)).map(m=>[m.label,m.display,m.n,m.method]);
  panel.replaceChildren();advanced.replaceChildren();
  const hero=add(panel,'div');hero.className='kq-hero';const over=add(hero,'small','CLIMATE INTELLIGENCE / SCIENTIFIC SITE BRIEF');over.className='kq-eyebrow';add(hero,'h2',b.location||'Climate design assessment');
- add(hero,'p',result.annual.hours.toLocaleString()+' hourly records · weather-station classification, not project-site approval');if(result.weatherProvenance){add(hero,'p','Source archive: '+result.weatherProvenance.source);add(hero,'p','Companion files listed, not applied: '+(result.weatherProvenance.companions.map(x=>x.name).join(', ')||'None'));}
+ add(hero,'p',result.annual.hours.toLocaleString()+' hourly records · weather-station classification, not project-site approval');if(result.weatherProvenance){add(hero,'p',(result.weatherProvenance.localImport?'Selected provider archive (local import; source bytes not independently verified): ':'Source archive: ')+result.weatherProvenance.source);add(hero,'p','Companion files listed, not applied: '+(result.weatherProvenance.companions.map(x=>x.name).join(', ')||'None'));}
  const climateCards=add(hero,'div');climateCards.className='verified-grid';
  for(const x of b.classifications){
   if(x.system==='ASHRAE Standard 169'&&!x.zone&&b.classifications.some(y=>y.status==='EPW estimate'))continue;
