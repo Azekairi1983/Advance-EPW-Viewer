@@ -1,6 +1,8 @@
 /* Optional GA4 product telemetry. No weather, file names, email, raw UID or free text. */
 (function () {
   'use strict';
+  // Fail closed until the Analytics property owner confirms the documented privacy settings.
+  const RELEASE_APPROVED = false;
   const ID = 'G-Y5CDVM876W', KEY = 'kq_usage_consent_v1';
   const page = /\/ace\.html$/i.test(location.pathname) ? 'workspace' : 'home';
   const safePage = location.origin + (page === 'workspace' ? '/ace.html' : '/');
@@ -34,7 +36,7 @@
     } catch (_) { /* Analytics must not interrupt sign-in. */ }
   }
   function start() {
-    if (choice !== 'yes') return;
+    if (!RELEASE_APPROVED || choice !== 'yes') return;
     window['ga-disable-'+ID] = false;
     if (!loaded) {
       window.dataLayer = window.dataLayer || [];
@@ -57,7 +59,7 @@
     try { void identify(window.firebaseAuth?.currentUser || window.firebase?.auth()?.currentUser); } catch (_) {}
   }
   function choose(value) {
-    if (choice === value) return;
+    if (!RELEASE_APPROVED || choice === value) return;
     choice = value;
     try { localStorage.setItem(KEY,value); } catch (_) {}
     if (value === 'yes') start();
@@ -84,6 +86,12 @@
   function refresh() {
     const panel = document.getElementById('kq-usage-privacy');
     if (!panel) return;
+    if (!RELEASE_APPROVED) {
+      panel.querySelector('[data-status]').textContent = 'Optional analytics is not enabled yet.';
+      panel.querySelector('[data-allow]').disabled = true;
+      panel.querySelector('[data-deny]').disabled = true;
+      return;
+    }
     panel.querySelector('[data-status]').textContent = choice === 'yes' ? 'Optional analytics enabled.' : choice === 'no' ? 'Optional analytics disabled.' : 'Choose whether to share optional usage analytics.';
     panel.querySelector('[data-allow]').disabled = choice === 'yes';
     panel.querySelector('[data-deny]').disabled = choice === 'no';

@@ -1,5 +1,7 @@
 # KlimaKoIQ usage intelligence
 
+**Release gate:** `RELEASE_APPROVED` in `usage-analytics.js` defaults to `false`; no GA4 tag is loaded, and the controls remain disabled until the property-owner configuration below is confirmed. Only then change the flag and bump the script version on both HTML pages.
+
 The existing Firebase project's web measurement ID is G-Y5CDVM876W. The Google tag is loaded asynchronously only when a visitor explicitly allows optional analytics. The project uses GA4 for its built-in session, engagement, device, geography and acquisition reporting. No Firestore writes, server resources or paid analytics tier are required for this change.
 
 ## Required property-owner configuration before production rollout
