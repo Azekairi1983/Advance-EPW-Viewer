@@ -118,3 +118,27 @@ test('full-memory retrieval retries a transient upstream failure without reopeni
  const result=await Z.read(async(range)=>{calls.push(range);if(range)return new Response('',{status:416});if(calls.length===2)return new Response('',{status:502});return new Response(zip);},{retryDelay:0});
  assert.equal(result.content,content);assert.deepEqual(calls,['bytes=-65557',null,null]);
 });
+
+test('private relay gate verifies signed owner identity before provider traffic',async()=>{
+ const {default:relay}=await import('./weather-relay/worker.mjs');
+ const pair=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
+ const jwk=await crypto.subtle.exportKey('jwk',pair.publicKey);jwk.kid='pilot-test';
+ const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
+ const token=async(email,verified=true)=>{const now=Math.floor(Date.now()/1000),a=enc({alg:'RS256',kid:jwk.kid})+'.'+enc({aud:'klimakoiq',iss:'https://securetoken.google.com/klimakoiq',sub:'test-owner',email,email_verified:verified,iat:now-1,auth_time:now-1,exp:now+600});return a+'.'+Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5',pair.privateKey,new TextEncoder().encode(a))).toString('base64url');};
+ const oldFetch=global.fetch;let providerCalls=0;
+ global.fetch=async url=>{if(String(url).startsWith('https://www.googleapis.com/'))return Response.json({keys:[jwk]},{headers:{'Cache-Control':'max-age=300'}});providerCalls++;return new Response('fixture',{status:206,headers:{'Content-Range':'bytes 0-6/7',ETag:'"fixture"'}});};
+ const gate={limit:async()=>({success:true})},env={WEATHER_RELAY_ENABLED:'pilot',ATLAS_PILOT_EMAIL:'owner@example.test',FIREBASE_PROJECT_ID:'klimakoiq',ATLAS_IP_LIMIT:gate,ATLAS_USER_LIMIT:gate,ATLAS_ARCHIVE_LIMIT:gate,ATLAS_PROVIDER_LIMIT:gate};
+ const req=(route,t)=>new Request('https://relay.example'+route,{headers:{Origin:'https://www.klimakoiq.com',...(t?{Authorization:'Bearer '+t}:{})}});
+ try{
+  assert.equal((await relay.fetch(req('/status'),env)).status,401);
+  assert.equal((await relay.fetch(req('/status',await token('other@example.test')),env)).status,401);
+  assert.equal((await relay.fetch(req('/status',await token('owner@example.test',false)),env)).status,401);
+  const t=await token('owner@example.test');
+  assert.equal((await relay.fetch(req('/status',t),env)).status,204);
+  assert.equal((await relay.fetch(req('/catalogs',t),env)).status,403);
+  assert.equal(providerCalls,0);
+  const r=await relay.fetch(req('/archive?path='+encodeURIComponent(path),t),env);
+  assert.equal(r.status,206);assert.equal(await r.text(),'fixture');assert.equal(providerCalls,1);
+  assert.equal((await relay.fetch(req('/status',t),{...env,ATLAS_PILOT_EMAIL:''})).status,503);
+ }finally{global.fetch=oldFetch;}
+});
