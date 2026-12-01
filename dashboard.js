@@ -7,13 +7,17 @@ function loadScriptOnce(src) {
 }
 function loadPlotly(){return typeof Plotly!=='undefined'?Promise.resolve():loadScriptOnce('https://cdn.plot.ly/plotly-2.18.0.min.js');}
 async function loadLegacyLibraries(){await Promise.all([loadPlotly(),loadScriptOnce('https://cdn.jsdelivr.net/npm/chart.js@4.4.9')]);await loadScriptOnce('https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@2.0.0');await loadScriptOnce('https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.0');}
+let kqActiveAnalysis=null;
+window.kqCancelAnalysis=()=>{kqActiveAnalysis?.();kqActiveAnalysis=null;};
 function analyzeOffThread(content,options={}){
- const full=options.full===true,progress=stage=>options.onStage?.(stage),fallback=async()=>{progress('weather');await new Promise(r=>setTimeout(r,0));const result=KlimaEngine.analyze(content);if(!full)return result;progress('science');await new Promise(r=>setTimeout(r,0));return {result,study:KlimaStudy.build(result,options.si,options.limits||{})};};
- if(typeof Worker==='undefined')return fallback();
- return new Promise((resolve,reject)=>{let worker;try{worker=new Worker('analysis-worker.js?v=2.9.7.7');}catch(error){fallback().then(resolve,reject);return;}let done=false;const finish=(fn,value)=>{if(done)return;done=true;clearTimeout(timer);worker.terminate();fn(value);};const timer=setTimeout(()=>finish(reject,Error('Analysis timed out. Try again or choose another weather file.')),180000);
- worker.onmessage=event=>{const msg=event.data;if(msg.stage){progress(msg.stage);return;}if(msg.error){finish(reject,Error(msg.error));return;}finish(resolve,full?{result:msg.result,study:msg.study}:msg.result);};worker.onerror=()=>{finish(resolve,fallback());};try{worker.postMessage(full?{content,si:options.si,limits:options.limits}:content);}catch(error){finish(resolve,fallback());}});
+ window.kqCancelAnalysis();const full=options.full===true,progress=stage=>options.onStage?.(stage);
+ if(typeof Worker==='undefined')return Promise.reject(Error('Background analysis is unavailable in this browser. Use a current browser to avoid blocking the interface.'));
+ return new Promise((resolve,reject)=>{let worker;try{worker=new Worker('analysis-worker.js?v=2.9.7.7');}catch(error){reject(Error('Background analysis could not start: '+error.message));return;}
+ let done=false,timer;const finish=(fn,value)=>{if(done)return;done=true;clearTimeout(timer);worker.terminate();if(kqActiveAnalysis===cancel)kqActiveAnalysis=null;fn(value);};const cancel=()=>finish(reject,new DOMException('Analysis cancelled','AbortError'));kqActiveAnalysis=cancel;timer=setTimeout(()=>finish(reject,Error('Analysis timed out. Try again or choose another weather file.')),180000);
+ worker.onmessage=event=>{const msg=event.data;if(msg.stage){progress(msg.stage);return;}if(msg.error){finish(reject,Error(msg.error));return;}finish(resolve,full?{result:msg.result,study:msg.study}:msg.result);};worker.onerror=()=>finish(reject,Error('Background analysis failed. Retry with a current browser.'));try{worker.postMessage(full?{content,si:options.si,limits:options.limits}:content);}catch(error){finish(reject,error);}
+ });
 }
-async function renderVerifiedSummary(content,request=window.klimaUploadId) {
+async function renderVerifiedSummary(content,request=window.klimaUploadId,provenance=null) {
   const panel = document.getElementById('verified-summary');
   const details=document.getElementById('verified-detail')||panel;if(details!==panel)details.replaceChildren();
   if(typeof Plotly!=='undefined')for(const chart of panel.querySelectorAll('.js-plotly-plot'))Plotly.purge(chart);
@@ -26,7 +30,7 @@ async function renderVerifiedSummary(content,request=window.klimaUploadId) {
   window.kqLoadingStage?.('render');
   await new Promise(resolve=>setTimeout(resolve,0));
   if(request!==window.klimaUploadId)return result;
-  window.currentStudyResult=result;window.currentStudyLimits=limits;renderUnifiedStudy(result,study);
+  if(provenance)result.weatherProvenance=provenance;window.currentStudyResult=result;window.currentStudyLimits=limits;renderUnifiedStudy(result,study);
   return result;
 }
 
@@ -171,7 +175,7 @@ function renderUnifiedStudy(result,prepared=null){
  const selectRows=ids=>b.rows.filter(m=>ids.includes(m.id)).map(m=>[m.label,m.display,m.n,m.method]);
  panel.replaceChildren();advanced.replaceChildren();
  const hero=add(panel,'div');hero.className='kq-hero';const over=add(hero,'small','CLIMATE INTELLIGENCE / SCIENTIFIC SITE BRIEF');over.className='kq-eyebrow';add(hero,'h2',b.location||'Climate design assessment');
- add(hero,'p',result.annual.hours.toLocaleString()+' hourly records · weather-station classification, not project-site approval');
+ add(hero,'p',result.annual.hours.toLocaleString()+' hourly records · weather-station classification, not project-site approval');if(result.weatherProvenance){add(hero,'p','Source archive: '+result.weatherProvenance.source);add(hero,'p','Companion files listed, not applied: '+(result.weatherProvenance.companions.map(x=>x.name).join(', ')||'None'));}
  const climateCards=add(hero,'div');climateCards.className='verified-grid';
  for(const x of b.classifications){
   if(x.system==='ASHRAE Standard 169'&&!x.zone&&b.classifications.some(y=>y.status==='EPW estimate'))continue;
