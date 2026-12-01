@@ -68,5 +68,7 @@ test('selected weather intake rejects wrong period or station and accepts actual
  assert.throws(()=>C.validateSelectedArchive(station,variant,variant.file.replace('.zip','.epw'),content.replace('647560','647570')),/station/);
  assert.throws(()=>C.validateSelectedArchive(station,variant,variant.file.replace('.zip','.epw'),content.replace('13.85','')),/station/);
  const ui=fs.readFileSync('atlas-ui.js','utf8'),worker=fs.readFileSync('atlas-worker.js','utf8');
- assert.match(ui,/type:'localArchive'/);assert.match(ui,/if\(!relay\)\{\$\('atlas-source'\)\.click\(\)/);assert.match(worker,/KQAtlasCore.validateSelectedArchive/);
+ assert.match(ui,/type:'localArchive'/);assert.match(ui,/if\(relay\)void loadSelected\(\)/);assert.match(ui,/KQAtlasCore.orderVariants/);assert.match(worker,/KQAtlasCore.validateSelectedArchive/);
 });
+
+test('one-click station intake defaults to latest dated reference period',()=>{const v=[{file:'full.zip',period:'Provider dataset'},{file:'old.zip',period:'2007-2021'},{file:'new.zip',period:'2011-2025'}];assert.equal(C.orderVariants(v)[0].file,'new.zip');assert.equal(v[0].file,'full.zip');});
