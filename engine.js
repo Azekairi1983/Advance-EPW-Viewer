@@ -33,7 +33,7 @@
       for(const [key,[column,min,max]] of Object.entries(supplementaryFields)){const value=row[column].trim()===''?NaN:Number(row[column]);record[key]=Number.isFinite(value)&&value>=min&&value<=max?value:null;}
       data.push(record);
     }
-    const quality={windMonths:[],windAudit:[],snowSuspect:false,flags:[],constantFields:[],screening:{windMinimumCoverage:.95,windZeroShare:.995,snowPositiveHours:720,snowToFreezeRatio:10,visibilityReviewKm:200,precipitableWaterReviewMM:80},supplementalReview:{}};
+    const quality={windMonths:[],windAudit:[],snowSuspect:false,flags:[],constantFields:[],screening:{windMinimumCoverage:.95,windZeroShare:.995,snowPositiveHours:720,snowToFreezeRatio:10,visibilityReviewKm:100,visibilityWithholdKm:200,precipitableWaterReviewMM:80,elevationGapM:150},supplementalReview:{}};
     const flag=(key,reason)=>{quality.flags.push({key,reason});};
     const quarantine=(r,key)=>{if(r[key]!==null){missing[key]=(missing[key]||0)+1;r[key]=null;}};
     for(const r of data){if(Number.isFinite(r.dewPointTemp)&&Number.isFinite(r.dryBulbTemp)&&r.dewPointTemp>r.dryBulbTemp+.5){quarantine(r,'dewPointTemp');quarantine(r,'relativeHumidity');flag('dewPointTemp','Dew point above dry bulb by >0.5°C; paired moisture excluded.');}}
@@ -46,8 +46,8 @@
       const sorted=raw.slice().sort((a,b)=>a-b),suspect=raw.filter(v=>v>limit),n=suspect.length;
       quality.supplementalReview[key]={rawN:raw.length,rawMean:mean(raw),rawP95:quantile(sorted,.95),rawMax:sorted.length?sorted.at(-1):null,reviewLimit:limit,unit,reviewN:n,excludedN:0};
       if(n){const audit=quality.supplementalReview[key];
-       if(exclude){for(const r of data)if(Number.isFinite(r[key])&&r[key]>limit){quarantine(r,key);audit.excludedN++;}}
-       flag(key,n+' / '+raw.length+' source observations exceed the '+limit+' '+unit+' review threshold; raw P95 '+audit.rawP95.toFixed(2)+' '+unit+', raw maximum '+audit.rawMax+' '+unit+'. '+(exclude?'Values withheld from validated statistics; verify provider coding and units.':'Raw observations retained as provisional; verify independent column-water observations and source units. Not rainfall or a design input.'));
+       if(exclude){for(const r of data)if(Number.isFinite(r[key])&&r[key]>quality.screening.visibilityWithholdKm){quarantine(r,key);audit.excludedN++;}}
+       flag(key,n+' / '+raw.length+' source observations exceed the '+limit+' '+unit+' review threshold; raw P95 '+audit.rawP95.toFixed(2)+' '+unit+', raw maximum '+audit.rawMax+' '+unit+'. '+(exclude?audit.excludedN+' observations above '+quality.screening.visibilityWithholdKm+' km withheld from validated statistics; other flagged values retained. Verify provider coding and units.':'Raw observations retained as provisional; verify independent column-water observations and source units. Not rainfall or a design input.'));
       }
     }
     quality.flags=quality.flags.filter((v,i,a)=>a.findIndex(x=>x.key===v.key&&x.reason===v.reason)===i);
@@ -412,6 +412,13 @@ function fullFieldAudit(rows){
     const fieldLabel={visibility:'Visibility',daysSinceSnow:'Days since last snowfall',dewPointTemp:'Dew point',relativeHumidity:'Relative humidity'};const warnings=quality.flags.map(q=>(fieldLabel[q.key]||q.key)+': '+q.reason);
     for(const q of quality.windMonths)warnings.push('Wind month '+q.month+': '+q.zero+' of '+q.valid+' raw valid speeds are exactly zero; '+q.nonzero+' nonzero. Suspected source anomaly (≥99.5% exact zero, ≥95% coverage); wind results for affected periods withheld pending station verification.');
     if(quality.snowSuspect)warnings.push('Snow depth withheld: '+quality.snowRaw.positive+' positive-depth hours versus '+quality.snowRaw.freezing+' freezing-air hours. Screening anomaly, not proof of invalid snow; verify station snow observations.');
+    // Advisory pressure-altitude consistency check, not an elevation correction.
+    const stationPressure=data.map(r=>r.atmosphericPressure).filter(Number.isFinite).sort((a,b)=>a-b);
+    if(stationPressure.length&&Number.isFinite(location.elevation)){
+      const median=quantile(stationPressure,.5),implied=(1-Math.pow(median/101325,1/5.25588))/2.25577e-5,gap=Math.abs(implied-location.elevation);
+      quality.elevationPressureReview={medianPressurePa:median,headerElevationM:location.elevation,standardAtmosphereAltitudeM:implied,gapM:gap,reviewLimitM:quality.screening.elevationGapM,review:gap>quality.screening.elevationGapM};
+      if(quality.elevationPressureReview.review)warnings.push('Station elevation and pressure disagree: header elevation '+Math.round(location.elevation)+' m; median pressure '+(median/1000).toFixed(1)+' kPa corresponds to approximately '+Math.round(implied)+' m under the standard atmosphere. Weather variability can affect this comparison. Verify station metadata and pressure; values retained.');
+    }
     const dewAboveDry=data.filter(r=>r.dewPointTemp!==null&&r.dryBulbTemp!==null&&r.dewPointTemp>r.dryBulbTemp+.5).length;
     if(dewAboveDry)warnings.push(`${dewAboveDry} hours have dew point more than 0.5°C above dry bulb; inspect source observations.`);
     const rainInfo=rainAudit(data);if(rainInfo.provisional)warnings.push('Recorded precipitation depth sum '+rainInfo.raw.toFixed(1)+' mm; '+rainInfo.durationUnknown+' positive records have unknown accumulation duration. Provisional only; intensity, event timing and wind-driven rainfall withheld.');
