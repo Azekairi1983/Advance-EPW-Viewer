@@ -654,3 +654,18 @@ test('Hong Kong stations remain distinct and zone basis reaches the report and C
  assert.equal(D.referenceZone(r.location).zone,'1A');assert.equal(D.referenceZone({...r.location,station:'450050',latitude:22.302,longitude:114.174}).zone,'2A');
  assert.equal(b.climateBasis.zone,'1A');assert.equal(b.currency,'HKD');assert.match(brief,/typhoon/i);assert.match(brief,/Electricity \(Wiring\) Regulations/);assert.match(brief,/Climate-zone design response/);assert.match(S.csv(b),/Climate zone engineering basis/);assert.match(b.interpretations.orientation,/North.*|South.*/);assert.equal(r.verticalSolarOptions.length,4);
 });
+
+test('reference audit verifies Sha Tin and derives provisional moisture zones only with qualified rain',()=>{
+ const D=require('./design-weather');
+ assert.equal(D.referenceZone({station:'450390',latitude:22.402,longitude:114.21}).zone,'2A');
+ assert.equal(D.referenceZone({station:'450041',latitude:22.312,longitude:114.173}),null);
+ const make=(t,p,lat=40)=>({monthly:t.map((v,i)=>({meanTemperatureC:v,temperatureSamples:720,hours:720,precipitationMM:p[i]})),location:{latitude:lat},annual:{meanTemperatureC:t.reduce((a,b)=>a+b,0)/12},predesign:{rain:p.reduce((a,b)=>a+b,0)}});
+ const thermal=D.thermalScreen({hAshrae:2700,c10:1000});
+ const t=[4,6,9,12,15,18,20,20,17,13,9,5];
+ assert.equal(D.moistureScreen(make(t,[100,100,80,30,20,10,5,10,20,90,110,120]),thermal).zone,'4C');
+ assert.equal(D.moistureScreen(make(t,Array(12).fill(5)),thermal).zone,'4B');
+ const hot=Array(12).fill(28),zone=D.thermalScreen({hAshrae:0,c10:5500});
+ assert.equal(D.moistureScreen(make(hot,Array(12).fill(200)),zone).zone,'1A');
+ assert.equal(D.moistureScreen({...make(hot,Array(12).fill(200)),predesign:{rain:null}},zone),null);
+ assert.equal(D.thermalScreen({hAshrae:4500,c10:3000}).zone,'6');
+});
