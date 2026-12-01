@@ -1,14 +1,6 @@
-/* Dedicated catalogue and archive worker. One active archive; no persistent file cache. */
+/* Dedicated snapshot/local catalogue and archive worker. One active archive; no persistent file cache. */
 importScripts('atlas-core.js?v=4','epw-upload.js?v=2.9.8','remote-weather-zip.js?v=3');
-let stations=[],byId=new Map(),catalogAbort=null,archiveAbort=null,archiveSeq=0;
-async function request(relay,route,params,signal,max,token){
- const url=new URL(route,relay);for(const [k,v] of Object.entries(params))url.searchParams.set(k,v);
- const res=await fetch(url,{signal:AbortSignal.any?AbortSignal.any([signal,AbortSignal.timeout(35000)]):signal,cache:'no-store',credentials:'omit',headers:{Authorization:'Bearer '+token}});if(!res.ok)throw Error('Weather service HTTP '+res.status);
- if(Number(res.headers.get('content-length'))>max)throw Error('Weather service response exceeds limit');
- if(!res.body)throw Error('No response body');
- const reader=res.body.getReader(),chunks=[];let count=0;try{for(;;){const {done,value}=await reader.read();if(done)break;count+=value.byteLength;if(count>max)throw Error('Weather response exceeds size limit');chunks.push(value);}}finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
- return new Blob(chunks);
-}
+let stations=[],byId=new Map(),archiveAbort=null,archiveSeq=0;
 self.onmessage=async({data:m})=>{
  try{
  if(m.type==='snapshot'){
@@ -17,20 +9,6 @@ self.onmessage=async({data:m})=>{
   let rows=[];for(const file of m.files){if(file.size>24*1024*1024)throw Error('Catalogue exceeds 24 MiB per file');const batch=KQAtlasCore.parseKML(await file.text());if(rows.length+batch.length>150000)throw Error('Catalogue limit reached');for(const row of batch)rows.push(row);}
   stations=KQAtlasCore.merge(rows);rows=[];byId=new Map(stations.map(s=>[s.id,s]));if(!stations.length)throw Error('No compatible station links in supplied catalogues');
   postMessage({type:'ready',count:stations.length,failed:0,total:m.files.length,features:KQAtlasCore.features(stations),counts:KQAtlasCore.regionCounts(stations),local:true});
- }else if(m.type==='init'){
-  catalogAbort?.abort();catalogAbort=new AbortController();const ctl=catalogAbort;
-  const page=await request(m.relay,'/catalogs',{},ctl.signal,2*1024*1024,m.token);
-  const names=KQAtlasCore.catalogNames(await page.text()).filter(n=>/^Region[1-7]_.*TMYx/i.test(n));if(!names.length)throw Error('No compatible catalogue links found');
-  let rows=[],failed=0,preview=false;
-  for(let i=0;i<names.length;i++){
-   try{const kml=await request(m.relay,'/kml',{file:names[i]},ctl.signal,24*1024*1024,m.token);const batch=KQAtlasCore.parseKML(await kml.text());if(!batch.length)throw Error('Empty catalogue');if(rows.length+batch.length>150000)throw Error('Catalogue limit reached');for(const row of batch)rows.push(row);}
-   catch(e){if(ctl.signal.aborted)return;failed++;}
-   postMessage({type:'progress',done:i+1,total:names.length,failed});
-   if(!preview&&rows.length&&i+1<names.length){stations=KQAtlasCore.merge(rows);byId=new Map(stations.map(s=>[s.id,s]));preview=true;postMessage({type:'ready',partial:true,count:stations.length,failed,total:names.length,features:KQAtlasCore.features(stations),counts:KQAtlasCore.regionCounts(stations)});}
-  }
-  stations=KQAtlasCore.merge(rows);rows=[];byId=new Map(stations.map(s=>[s.id,s]));
-  if(!stations.length)throw Error('No usable stations returned');
-  postMessage({type:'ready',count:stations.length,failed,total:names.length,features:KQAtlasCore.features(stations),counts:KQAtlasCore.regionCounts(stations)});
  }else if(m.type==='search')postMessage({type:'results',seq:m.seq,items:KQAtlasCore.search(stations,m.query)});
  else if(m.type==='nearest')postMessage({type:'results',seq:m.seq,items:KQAtlasCore.nearest(stations,m.lat,m.lon)});
  else if(m.type==='station'){const s=byId.get(m.id);if(s)postMessage({type:'station',station:s,seq:m.seq});}

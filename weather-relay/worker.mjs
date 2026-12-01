@@ -1,15 +1,11 @@
 /* Optional stateless relay for published Climate.OneBuilding resources.
  * No database, file retention, credentials, arbitrary origins or arbitrary upstream URLs. */
 const HOST='https://climate.onebuilding.org';
-const MAX=64*1024*1024;
+const MAX=32*1024*1024;
+const PROVIDER_TIMEOUT_MS=28000;
+function logFailure(reason,status){console.warn(JSON.stringify({component:'weather-relay',reason,status}));}
 const ORIGINS=new Set(['https://www.klimakoiq.com','https://klimakoiq.com']);
 export function upstream(route,params){
- if(route==='/catalogs')return HOST+'/sources/default.html';
- if(route==='/kml'){
-  const file=params.get('file')||'';
-  if(!/^[A-Za-z0-9_.-]+_EPW_Processing_locations\.kml$/i.test(file)||file.includes('..'))throw Error('Unsupported catalogue');
-  return HOST+'/sources/'+file;
- }
  if(route==='/archive'){
   const path=params.get('path')||'';
   if(!/^\/WMO_Region_[1-7]_[A-Za-z0-9_]+\/(?:[A-Za-z0-9_.%+() -]+\/)*[A-Za-z0-9_.%+() -]+\.zip$/i.test(path))throw Error('Unsupported archive');
@@ -74,8 +70,9 @@ export async function verifyIdentity(header,project='klimakoiq',pilotEmail=null,
 // Follow only canonical provider redirects for the exact same published resource.
 export async function fetchWeather(target,headers){
  let url=new URL(target);
+ const signal=AbortSignal.timeout(PROVIDER_TIMEOUT_MS);
  for(let hop=0;hop<3;hop++){
-  const res=await fetch(url.href,{redirect:'manual',signal:AbortSignal.timeout(10000),headers});
+  const res=await fetch(url.href,{redirect:'manual',signal,headers});
   if(![301,302,303,307,308].includes(res.status))return res;
   const location=res.headers.get('location');await res.body?.cancel();
   if(!location)throw Error('provider-redirect-invalid');
@@ -106,17 +103,17 @@ export default {async fetch(request,env){
   if(u.pathname==='/status')return new Response(null,{status:204,headers});
   // Both access modes are restricted to selected TMYx archives; no catalogue crawling.
   if((pilot||registered)&&(u.pathname!=='/archive'||!/_TMYx(?:\.\d{4}-\d{4})?\.zip$/i.test(u.searchParams.get('path')||'')))return reply('Selected TMYx archives only',403);
-  const target=upstream(u.pathname,u.searchParams);if(!target)return reply('Unknown resource',404);
+  let target;try{target=upstream(u.pathname,u.searchParams);}catch{logFailure('invalid-archive-path',400);return reply('Invalid archive path',400,{'X-Weather-Error':'invalid-archive-path'});}if(!target)return reply('Unknown resource',404);
   if(u.pathname==='/archive'&&!(await env.ATLAS_ARCHIVE_LIMIT.limit({key:uid})).success)return limited('relay-archive-limit');
   if(!(await env.ATLAS_PROVIDER_LIMIT.limit({key:'provider'})).success)return limited('relay-provider-limit');
   const range=request.headers.get('Range'),validator=request.headers.get('If-Range'),upHeaders={'Accept':'*/*','Accept-Encoding':'identity'};
   if(range){if(u.pathname!=='/archive'||!/^bytes=(?:-65557|\d{1,8}-\d{1,8})$/.test(range))return reply('Unsupported byte range',400);const m=range.match(/^bytes=(\d+)-(\d+)$/);if(m&&(Number(m[2])<Number(m[1])||Number(m[2])>=32*1024*1024))return reply('Invalid byte range',400);upHeaders.Range=range;if(validator){if(validator.length>200||/[\r\n]/.test(validator))return reply('Invalid archive validator',400);upHeaders['If-Range']=validator;}}
-  let res;try{res=await fetchWeather(target,upHeaders);}catch(e){const reason=['provider-redirect-invalid','provider-redirect-limit'].includes(e?.message)?e.message:e?.name==='TimeoutError'?'provider-timeout':'provider-connection-failed';return reply('Weather provider connection failed',502,{'X-Weather-Error':reason});}
+  let res;try{res=await fetchWeather(target,upHeaders);}catch(e){const reason=['provider-redirect-invalid','provider-redirect-limit'].includes(e?.message)?e.message:e?.name==='TimeoutError'?'provider-timeout':'provider-connection-failed';const status=reason==='provider-timeout'?504:502;logFailure(reason,status);return reply(reason==='provider-timeout'?'Weather provider timed out':'Weather provider connection failed',status,{'X-Weather-Error':reason});}
   if(!res.ok){const after=res.headers.get('retry-after');await res.body?.cancel();if(res.status===429)return limited('upstream-rate-limit',after&&after.length<128?after:'60');const status=[400,403,404,410,413,416].includes(res.status)?res.status:502;return reply('Provider HTTP '+res.status,status,{'X-Weather-Error':'upstream-http-'+res.status});}
-  const len=Number(res.headers.get('content-length'));if(len>MAX)return reply('Source exceeds size limit',413);
+  const len=Number(res.headers.get('content-length'));if(len>MAX){await res.body?.cancel();logFailure('archive-too-large',413);return reply('Source exceeds 32 MiB size limit',413,{'X-Weather-Error':'archive-too-large'});}
   if(!res.body)return reply('Empty provider response',502,{'X-Weather-Error':'provider-empty-response'});
-  let bytes=0;const bounded=res.body.pipeThrough(new TransformStream({transform(chunk,controller){bytes+=chunk.byteLength;if(bytes>MAX)controller.error(Error('Source exceeds size limit'));else controller.enqueue(chunk);}}));
+  let bytes=0;const bounded=res.body.pipeThrough(new TransformStream({transform(chunk,controller){bytes+=chunk.byteLength;if(bytes>MAX){logFailure('archive-stream-too-large',413);controller.error(Error('Source exceeds size limit'));}else controller.enqueue(chunk);}}));
   const partial={};for(const name of ['Content-Range','ETag','Last-Modified']){const value=res.headers.get(name);if(value)partial[name]=value;}
-  return new Response(bounded,{status:res.status===206?206:200,headers:{...headers,...partial,'Content-Type':u.pathname==='/archive'?'application/zip':u.pathname==='/kml'?'application/vnd.google-earth.kml+xml':'text/html;charset=utf-8'}});
- }catch(e){return reply('Weather relay request failed',502,{'X-Weather-Error':'relay-request-failed'});}
+  return new Response(bounded,{status:res.status===206?206:200,headers:{...headers,...partial,'Content-Type':'application/zip'}});
+ }catch(e){logFailure('relay-request-failed',502);return reply('Weather relay request failed',502,{'X-Weather-Error':'relay-request-failed'});}
 }};
