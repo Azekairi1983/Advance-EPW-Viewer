@@ -517,7 +517,7 @@ test('shared outdoor-air component kernel and reference duration accounting are 
  const r=analyze(fixture()),b=S.build(r,true),q=b.intent,ops=E.operationsStudy(r.exposure.samples);
  for(const [j,k] of ['sensibleHeat','sensibleCool','latent'].entries())assert.equal(q.annual[j],ops.annual[k]);
  for(const x of q.bins){assert.equal(x.hours.reduce((a,b)=>a+b,0),q.hours);const expected=x.label==='Sensible heating'?q.annual[0]:q.annual[1]+q.annual[2];assert.ok(Math.abs(x.energy.reduce((a,b)=>a+b,0)-expected)<1e-6);}
- assert.ok(q.standards.length>=10);assert.ok(q.standards.every(x=>x[5].startsWith('Not evaluated')));assert.ok(q.standards.some(x=>x[0]==='recovery'&&x[2].includes('6.5.6.1')));
+ assert.ok(q.standards.length>=10);assert.ok(q.standards.every(x=>x[5].startsWith('Not evaluated')));assert.ok(q.standards.some(x=>x[0]==='recovery'&&x[2].includes('6.5.6.1')));assert.ok(q.standards.some(x=>x[0]==='prm-system'&&x[2].includes('G3.2.1.1')));assert.ok(q.standards.some(x=>x[0]==='prm-control'&&x[2].includes('G3.2.2.9')));
  assert.doesNotMatch(P.render(r,'test',true),/ASHRAE 90\.1-2022 design-development checklist|01A \/ ENERGY STANDARD REVIEW/);assert.match(S.csv(b),/Observed peak fraction/);
  const bad=S.build(analyze(fixture({missing:true})),true).intent;assert.equal(bad.bins.length,0);assert.ok(bad.standards.every(x=>x[5].startsWith('Not evaluated')));
 });
