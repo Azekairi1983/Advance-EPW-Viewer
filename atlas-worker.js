@@ -1,5 +1,5 @@
 /* Dedicated catalogue and archive worker. One active archive; no persistent file cache. */
-importScripts('atlas-core.js?v=1','epw-upload.js?v=2.9.7');
+importScripts('atlas-core.js?v=1','epw-upload.js?v=2.9.8');
 let stations=[],byId=new Map(),catalogAbort=null,archiveAbort=null,archiveSeq=0;
 async function request(relay,route,params,signal,max){
  const url=new URL(route,relay);for(const [k,v] of Object.entries(params))url.searchParams.set(k,v);
@@ -36,11 +36,11 @@ self.onmessage=async({data:m})=>{
   archiveAbort?.abort();const n=++archiveSeq;archiveAbort=new AbortController();
   const station=byId.get(m.id),variant=station?.variants.find(v=>v.path===m.path);if(!variant)throw Error('Select an available station dataset first');
   const blob=await request(m.relay,'/archive',{path:variant.path},archiveAbort.signal,32*1024*1024);
-  if(n!==archiveSeq)return;const file=new File([blob],variant.file,{type:'application/zip'});const content=await readEpwFile(file);
+  if(n!==archiveSeq)return;const file=new File([blob],variant.file,{type:'application/zip'});const {content,filename,companions}=await readEpwArchive(file);
   if(n!==archiveSeq)return;
   const header=content.split(/\r?\n/,1)[0].split(','),id=String(header[5]||'').trim(),lat=Number(header[6]),lon=Number(header[7]);
   if((station.station&&id!==station.station)||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat-station.lat)>.3||Math.min(Math.abs(lon-station.lon),360-Math.abs(lon-station.lon))>.3)throw Error('Retrieved EPW station differs from selected catalogue location');
-  postMessage({type:'weather',content,filename:variant.file.replace(/\.zip$/i,'.epw'),source:variant.path,request:m.request});
+  postMessage({type:'weather',content,filename,companions,source:variant.path,request:m.request});
  }
  }catch(e){if(e.name==='AbortError')return;postMessage({type:'error',operation:m.type,request:m.request,message:e.message||String(e)});}
 };
