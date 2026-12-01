@@ -48,7 +48,7 @@ async function checkRelay(n){
   if(response.status===204){relay=configuredRelay;relayMessage='Automatic retrieval available.';}
   else if([401,403,503].includes(response.status)){
    const reason=await response.text();if(!current()||window.firebaseAuth?.currentUser?.uid!==user.uid)return;
-   const messages={'pilot-account-mismatch':'Signed Firebase account is not on the pilot allowlist. Your current UID: '+user.uid,'token-claims-invalid':'Firebase token claims were rejected (project, issuer or time).','token-key-unknown':'Firebase signing key not recognized.','token-signature-invalid':'Firebase token signature was rejected.','token-invalid':'Firebase token missing or invalid.','identity-keys-unavailable':'Google identity signing keys unavailable (HTTP 503).'};
+   const messages={'registered-account-required':'Sign in with a registered KlimaKoIQ account to retrieve weather.','pilot-account-mismatch':'Signed Firebase account is not on the pilot allowlist. Your current UID: '+user.uid,'token-claims-invalid':'Firebase token claims were rejected (project, issuer or time).','token-key-unknown':'Firebase signing key not recognized.','token-signature-invalid':'Firebase token signature was rejected.','token-invalid':'Firebase token missing or invalid.','identity-keys-unavailable':'Google identity signing keys unavailable (HTTP 503).'};
    relayMessage=messages[reason]||(response.status===503?'Weather relay configuration unavailable (HTTP 503).':'Weather access denied (HTTP '+response.status+'). Current account UID: '+user.uid);
   }
   else if(response.status===429)relayMessage='Weather access rate limited (HTTP 429). Retry after a minute.';
