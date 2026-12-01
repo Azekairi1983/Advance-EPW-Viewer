@@ -7,10 +7,10 @@ let map=null,worker=null,opened=false,generation=0,searchSeq=0,debounce=0,geocod
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches||matchMedia('(max-width: 640px)').matches||(navigator.deviceMemory&&navigator.deviceMemory<=4);
 function status(s){$('atlas-status').textContent=s;}
 function endpoint(s){try{const u=new URL(s);return u.protocol==='https:'&&!u.username&&!u.password?u.href:null;}catch{return null;}}
-const configuredRelay=endpoint(cfg.relay),geo=endpoint(cfg.geocoder);let relay=null,relayPending=false,relayAbort=null;const regions=window.KQAtlasCore.regions,colors=['match',['get','region'],...regions.flatMap(r=>[r.id,r.color]),'#64748b'];const clusterProps=Object.fromEntries(regions.map(r=>['r'+r.id,['+',['case',['==',['get','region'],r.id],1,0]]]));const clusterColor=['case',...regions.flatMap(r=>[['==',['get','r'+r.id],['get','point_count']],r.color]),'#64748b'];
+const configuredRelay=endpoint(cfg.relay),geo=endpoint(cfg.geocoder);let relay=null,relayPending=false,relayAbort=null,relayMessage='Weather access has not been checked.';const regions=window.KQAtlasCore.regions,colors=['match',['get','region'],...regions.flatMap(r=>[r.id,r.color]),'#64748b'];const clusterProps=Object.fromEntries(regions.map(r=>['r'+r.id,['+',['case',['==',['get','region'],r.id],1,0]]]));const clusterColor=['case',...regions.flatMap(r=>[['==',['get','r'+r.id],['get','point_count']],r.color]),'#64748b'];
 function legend(counts=Array(8).fill(0)){const el=$('atlas-region-legend');if(!el)return;el.replaceChildren();for(const r of [...regions,{id:0,name:'Shared / unclassified',color:'#64748b'}]){if(r.id===0&&!counts[0])continue;const b=document.createElement('span'),dot=document.createElement('i');dot.style.background=r.color;b.append(dot,document.createTextNode(r.name+' · '+Number(counts[r.id]||0).toLocaleString()));el.append(b);}}
 function clearSelection(){selectionSeq++;selected=null;$('atlas-selection').hidden=true;$('atlas-variants').replaceChildren();$('atlas-selected-file').value='';$('atlas-manual').hidden=true;}
-function stopArchive(){if(activeRequest!==null){worker?.postMessage({type:'cancel'});window.kqCancelAtlasLoad?.(activeRequest);activeRequest=null;}$('atlas-load').disabled=relayPending||!relay;$('atlas-cancel').hidden=true;$('atlas-import').disabled=false;}
+function stopArchive(){if(activeRequest!==null){worker?.postMessage({type:'cancel'});window.kqCancelAtlasLoad?.(activeRequest);activeRequest=null;}$('atlas-load').disabled=relayPending||!configuredRelay;$('atlas-cancel').hidden=true;$('atlas-import').disabled=false;}
 function close(){opened=false;generation++;relayAbort?.abort();relayAbort=null;relay=null;relayPending=false;clearTimeout(debounce);geocode?.abort();geocode=null;stopArchive();worker?.terminate();worker=null;map?.remove();map=null;ready=false;features=null;legend();clearSelection();$('atlas-results').replaceChildren();}
 function libraryLoad(){
  if(window.maplibregl)return Promise.resolve();
@@ -31,15 +31,33 @@ function results(items){const el=$('atlas-results');el.replaceChildren();for(con
 function search(){const q=$('atlas-query').value.trim(),seq=++searchSeq;clearTimeout(debounce);if(!ready){if(q)$('atlas-results').textContent='Station index not ready. Search will run when metadata is available.';return;}debounce=setTimeout(()=>{const match=q.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);if(match){const lat=+match[1],lon=+match[2];if(Math.abs(lat)<=90&&Math.abs(lon)<=180){worker?.postMessage({type:'nearest',seq,lat,lon});map?.jumpTo({center:[lon,lat],zoom:5});return;}}worker?.postMessage({type:'search',query:q,seq});},140);}
 function open(){if(opened)return;opened=true;const n=++generation;status('Loading worldwide TMYx station locations…');legend();$('atlas-address').disabled=!geo;$('atlas-address').title=geo?'Search address via configured provider':'Address service not configured; use city, WMO or coordinates';void initMap(n);startWorker(n);void checkRelay(n);}
 async function checkRelay(n){
- relayPending=!!configuredRelay;relay=null;
- if(!configuredRelay)return;
- relayAbort?.abort();const ctl=new AbortController();relayAbort=ctl;const timer=setTimeout(()=>ctl.abort(),12000);
- try{const user=window.firebaseAuth?.currentUser;if(!user)throw Error('Sign in required');const token=await user.getIdToken();const response=await fetch(new URL('/status',configuredRelay),{headers:{Authorization:'Bearer '+token},signal:ctl.signal,credentials:'omit',cache:'no-store'});if(!opened||n!==generation||window.firebaseAuth?.currentUser?.uid!==user.uid)return;if(response.status===204)relay=configuredRelay;}catch{}finally{clearTimeout(timer);if(opened&&n===generation&&relayAbort===ctl){relayPending=false;if(selected){updateSelectedAccess();if(relay&&activeRequest===null)void loadSelected();}else if(ready)status(relay?'Station catalogue ready · automatic retrieval available':'Station catalogue ready · automatic retrieval unavailable for this session');}}
+ relayPending=!!configuredRelay;relay=null;relayMessage='Checking authenticated weather access…';
+ if(!configuredRelay){relayMessage='Weather service is not configured.';return;}
+ relayAbort?.abort();const ctl=new AbortController();relayAbort=ctl;const timer=setTimeout(()=>ctl.abort(),25000);
+ if(selected)updateSelectedAccess();
+ const current=()=>opened&&n===generation&&relayAbort===ctl&&!ctl.signal.aborted;
+ try{
+  const user=window.firebaseAuth?.currentUser;
+  if(!user){relayMessage='Sign in again, then retry weather access.';return;}
+  await user.reload();
+  if(!current()||window.firebaseAuth?.currentUser?.uid!==user.uid)return;
+  if(!user.emailVerified){relayMessage='Your Firebase email is not verified. Verify your email, then retry weather access.';return;}
+  const token=await user.getIdToken(true);
+  if(!current()||window.firebaseAuth?.currentUser?.uid!==user.uid)return;
+  const response=await fetch(new URL('/status',configuredRelay),{headers:{Authorization:'Bearer '+token},signal:ctl.signal,credentials:'omit',cache:'no-store'});
+  if(!current()||window.firebaseAuth?.currentUser?.uid!==user.uid)return;
+  if(response.status===204){relay=configuredRelay;relayMessage='Automatic retrieval available.';}
+  else if(response.status===401||response.status===403)relayMessage='Weather access denied (HTTP '+response.status+'). Confirm this verified account is on the private pilot allowlist.';
+  else if(response.status===503)relayMessage='Weather relay configuration unavailable (HTTP 503). Contact the maintainer.';
+  else if(response.status===429)relayMessage='Weather access rate limited (HTTP 429). Retry after a minute.';
+  else relayMessage='Weather relay returned HTTP '+response.status+'. Retry weather access.';
+ }catch(e){if(opened&&n===generation&&relayAbort===ctl)relayMessage=ctl.signal.aborted?'Weather access check timed out. Retry.':'Weather access check failed. Check connection, sign in again and retry.';}
+ finally{clearTimeout(timer);if(opened&&n===generation&&relayAbort===ctl){relayPending=false;if(selected){updateSelectedAccess();if(relay&&activeRequest===null)void loadSelected();}else if(ready)status(relayMessage);}}
 }
-function updateSelectedAccess(){const btn=$('atlas-load');btn.disabled=relayPending||!relay;btn.textContent=relay?'Analyze this weather':relayPending?'Checking weather access…':'Direct analysis unavailable';btn.title=relay?'Retrieve selected archive':'Weather access unavailable for this session';$('atlas-manual').hidden=!!relay||relayPending;if(!relay)status(relayPending?'Checking authenticated weather access…':'Automatic weather access unavailable for this session. Optional local import remains available.');}
+function updateSelectedAccess(){const btn=$('atlas-load');btn.disabled=relayPending||!configuredRelay;btn.textContent=relay?'Analyze this weather':relayPending?'Checking weather access…':'Retry weather access';btn.title=relay?'Retrieve selected archive':relayMessage;$('atlas-manual').hidden=!!relay||relayPending;if(!relay)status(relayMessage+' Optional local import remains available.');}
 async function startWorker(n,files=null){try{worker?.terminate();const w=new Worker('atlas-worker.js?v=10');worker=w;worker.onerror=()=>{if(n===generation)status('Station catalogue worker unavailable. Retry or use local upload.');};worker.onmessage=({data:m})=>{if(!opened||n!==generation||worker!==w)return;
  if(m.type==='progress')status('Loading weather catalogue · '+m.done+'/'+m.total+' regions'+(m.failed?' · '+m.failed+' unavailable':''));
- if(m.type==='ready'){ready=true;features=m.features;addStations();legend(m.counts);status(m.count.toLocaleString()+' station locations'+(m.local?' · supplied metadata':m.partial?' · initial region ready; more regions loading':m.failed?' · partial coverage: '+m.failed+' catalogue(s) unavailable':' · catalogue ready')+(m.generatedAt?' · index '+m.generatedAt.slice(0,10):'')+(relayPending?' · checking weather access':!relay?' · automatic weather retrieval unavailable':''));search();}
+ if(m.type==='ready'){ready=true;features=m.features;addStations();legend(m.counts);status(m.count.toLocaleString()+' station locations'+(m.local?' · supplied metadata':m.partial?' · initial region ready; more regions loading':m.failed?' · partial coverage: '+m.failed+' catalogue(s) unavailable':' · catalogue ready')+(m.generatedAt?' · index '+m.generatedAt.slice(0,10):'')+(relayPending?' · checking weather access':!relay?' · '+relayMessage:''));search();}
  if(m.type==='results'&&m.seq===searchSeq)results(m.items);
  if(m.type==='station'&&m.seq===selectionSeq){selected=m.station;updateSelectedAccess();$('atlas-import').textContent='Optional: import local ZIP / EPW';$('atlas-selection').hidden=false;$('atlas-station-name').textContent=selected.name+' · '+(selected.station||selected.country);const v=$('atlas-variants');v.replaceChildren();for(const x of KQAtlasCore.orderVariants(selected.variants)){const o=document.createElement('option');o.value=x.path;o.textContent=x.period+' · '+x.file;v.append(o);}$('atlas-source').href='https://climate.onebuilding.org'+v.value;if(relay)void loadSelected();}
  if(m.type==='archiveProgress'&&activeRequest!==null&&m.request===activeRequest)status(m.message);
@@ -48,7 +66,7 @@ async function startWorker(n,files=null){try{worker?.terminate();const w=new Wor
  };if(files)worker.postMessage({type:'localCatalog',files});else worker.postMessage({type:'snapshot'});}catch(e){status('Cannot initialize catalogue worker: '+e.message);}}
 $('atlas-query').addEventListener('input',search);$('atlas-variants').onchange=()=>{stopArchive();$('atlas-selected-file').value='';$('atlas-source').href='https://climate.onebuilding.org'+$('atlas-variants').value;if(relay)void loadSelected();};
 async function loadSelected(){if(!selected||!worker||!relay)return;stopArchive();const req=window.kqBeginAtlasLoad?.();if(req==null)return;activeRequest=req;$('atlas-load').disabled=true;$('atlas-cancel').hidden=false;status('Retrieving selected station archive…');try{const token=await window.firebaseAuth.currentUser.getIdToken();if(activeRequest!==req||!opened)return;worker?.postMessage({type:'archive',relay,id:selected.id,path:$('atlas-variants').value,request:req,token});}catch(e){if(activeRequest===req){stopArchive();$('atlas-manual').hidden=false;status('Sign in again before retrieving weather.');}}}
-$('atlas-load').onclick=()=>{if(relay)void loadSelected();else status('Direct station analysis is not enabled yet. Use local import only if needed.');};
+$('atlas-load').onclick=()=>{if(relay)void loadSelected();else if(!relayPending)void checkRelay(generation);};
 $('atlas-import').onclick=()=>{if(selected&&!activeRequest)$('atlas-selected-file').click();};
 $('atlas-selected-file').onchange=()=>{const file=$('atlas-selected-file').files?.[0];$('atlas-selected-file').value='';if(!file||!selected||!worker)return;stopArchive();const req=window.kqBeginAtlasLoad?.();if(req==null)return;activeRequest=req;$('atlas-load').disabled=true;$('atlas-import').disabled=true;$('atlas-cancel').hidden=false;status('Checking station and dataset, then analyzing selected weather…');worker.postMessage({type:'localArchive',id:selected.id,path:$('atlas-variants').value,request:req,file});};
 $('atlas-cancel').onclick=()=>{stopArchive();status('Weather retrieval cancelled.');};
