@@ -12,6 +12,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node scripts/validate-knowledge.cjs
       - run: node --test engine.test.js
       - uses: actions/setup-python@v5
         with:
