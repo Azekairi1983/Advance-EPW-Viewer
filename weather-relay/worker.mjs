@@ -21,12 +21,41 @@ export function upstream(route,params){
  return null;
 }
 // Verify signed Firebase ID tokens with Google's rotating public keys. No service-account key.
-const JWKS='https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
-let keys=[],expires=0,keyFetch=null,lastKeyFetch=0;
+const JWKS='https://www.googleapis.com/service_accounts/v1/jwk/securetoken%40system.gserviceaccount.com';
+const CERTS='https://www.googleapis.com/robot/v1/metadata/x509/securetoken%40system.gserviceaccount.com';
+let keys=[],expires=0,lastKeyFetch=0;
 function b64(s){if(!/^[A-Za-z0-9_-]+$/.test(s))throw Error('Invalid token');return Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(s.length/4)*4,'=')),x=>x.charCodeAt(0));}
 function jsonPart(s){return JSON.parse(new TextDecoder().decode(b64(s)));}
-async function signingKeys(force=false){if(keyFetch)return keyFetch;if(!force&&Date.now()<expires)return keys;if(force&&Date.now()-lastKeyFetch<30000)return keys;
- keyFetch=(async()=>{const response=await fetch(JWKS,{redirect:'error',signal:AbortSignal.timeout(8000)});if(!response.ok)throw Error('Identity keys unavailable');const j=await response.json();if(!Array.isArray(j.keys)||!j.keys.length)throw Error('Identity keys unavailable');keys=j.keys;lastKeyFetch=Date.now();const age=Number(response.headers.get('cache-control')?.match(/max-age=(\d+)/i)?.[1]||300);expires=Date.now()+Math.max(0,Math.min(3600,age))*1000;return keys;})();try{return await keyFetch;}finally{keyFetch=null;}}
+// Extract the SubjectPublicKeyInfo from a Google HTTPS-published DER certificate.
+// The endpoint is trusted; only its public RSA key is used to verify Firebase tokens.
+export function certificateSpki(pem){
+ if(typeof pem!=='string'||pem.length>20000||!/^-----BEGIN CERTIFICATE-----[\s\S]+-----END CERTIFICATE-----\s*$/.test(pem))throw Error('Invalid certificate');
+ const b=Uint8Array.from(atob(pem.replace(/-----BEGIN CERTIFICATE-----|-----END CERTIFICATE-----|\s/g,'')),c=>c.charCodeAt(0));
+ function item(p,limit){const start=p;if(p+2>limit)throw Error('Invalid DER');const tag=b[p++];let len=b[p++];if(len&128){const count=len&127;if(!count||count>3||p+count>limit)throw Error('Invalid DER length');len=0;for(let i=0;i<count;i++)len=len*256+b[p++];}if(p+len>limit)throw Error('Invalid DER bounds');return {tag,start,body:p,end:p+len};}
+ const cert=item(0,b.length);if(cert.tag!==48||cert.end!==b.length)throw Error('Invalid certificate sequence');
+ const tbs=item(cert.body,cert.end);if(tbs.tag!==48)throw Error('Invalid certificate body');
+ let p=tbs.body,field=item(p,tbs.end);if(field.tag===160)p=field.end;
+ for(const tag of [2,48,48,48,48]){field=item(p,tbs.end);if(field.tag!==tag)throw Error('Invalid certificate field');p=field.end;}
+ const spki=item(p,tbs.end);if(spki.tag!==48)throw Error('Invalid certificate key');return b.slice(spki.start,spki.end);
+}
+async function fetchKeys(url,format){
+ const response=await fetch(url,{redirect:'follow',signal:AbortSignal.timeout(6000),headers:{Accept:'application/json'}});
+ if(!response.ok||(response.url&&new URL(response.url).origin!=='https://www.googleapis.com'))throw Error('Identity key response invalid');
+ const j=await response.json();
+ const entries=format==='jwk'?(Array.isArray(j.keys)?j.keys.filter(k=>k&&k.kty==='RSA'&&typeof k.kid==='string'&&typeof k.n==='string'&&typeof k.e==='string'&&(!k.alg||k.alg==='RS256')&&(!k.use||k.use==='sig')).map(k=>({kid:k.kid,kty:'RSA',n:k.n,e:k.e})):[]):Object.entries(j).flatMap(([kid,pem])=>{try{return [{kid,kty:'RSA',spki:certificateSpki(pem)}];}catch{return [];}});
+ if(!entries.length)throw Error('Identity key response empty');
+ const age=Number(response.headers.get('cache-control')?.match(/max-age=(\d+)/i)?.[1]||300);
+ return {entries,age:Math.max(0,Math.min(3600,age))};
+}
+async function signingKeys(kid,force=false){
+ const now=Date.now();if(!force&&now<expires&&keys.some(k=>k.kid===kid))return keys;
+ if(now<expires&&now-lastKeyFetch<30000)return keys;
+ // Only immutable public-key data is cached across Worker requests, never pending I/O.
+ const results=await Promise.allSettled([fetchKeys(JWKS,'jwk'),fetchKeys(CERTS,'cert')]);
+ const available=results.filter(r=>r.status==='fulfilled').map(r=>r.value);
+ if(!available.length)throw Error('Identity keys unavailable');
+ const fresh=available.flatMap(r=>r.entries);keys=fresh;lastKeyFetch=Date.now();expires=lastKeyFetch+Math.min(...available.map(r=>r.age))*1000;return fresh;
+}
 function pilotEmails(value){const entries=typeof value==='string'?value.split(',').map(x=>x.trim().toLowerCase()):[];return entries.length>0&&entries.every(x=>/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(x))?entries:[];}
 function pilotUids(value){const entries=typeof value==='string'?value.split(',').map(x=>x.trim()):[];return entries.length&&entries.every(x=>/^[A-Za-z0-9_-]{1,128}$/.test(x))?entries:[];}
 export async function verifyIdentity(header,project='klimakoiq',pilotEmail=null,pilotUid=null){
@@ -35,9 +64,9 @@ export async function verifyIdentity(header,project='klimakoiq',pilotEmail=null,
  const h=jsonPart(parts[0]),p=jsonPart(parts[1]),now=Math.floor(Date.now()/1000);
  if(h.alg!=='RS256'||typeof h.kid!=='string'||!h.kid||p.aud!==project||p.iss!=='https://securetoken.google.com/'+project||typeof p.sub!=='string'||!p.sub||p.sub.length>128||!Number.isInteger(p.exp)||p.exp<=now||!Number.isInteger(p.iat)||p.iat>now||!Number.isInteger(p.auth_time)||p.auth_time>now)throw Error('Invalid identity');
  const match=k=>k.kid===h.kid&&k.kty==='RSA'&&(!k.alg||k.alg==='RS256')&&(!k.use||k.use==='sig');
- let jwk;try{jwk=(await signingKeys()).find(match);if(!jwk)jwk=(await signingKeys(true)).find(match);}catch{throw Error('Identity keys unavailable');}if(!jwk)throw Error('Unknown signing key');
- let key;try{key=await crypto.subtle.importKey('jwk',jwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);}catch{throw Error('Identity keys unavailable');}
- if(!await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,b64(parts[2]),new TextEncoder().encode(parts[0]+'.'+parts[1])))throw Error('Invalid signature');
+ let candidates;try{candidates=(await signingKeys(h.kid)).filter(match);}catch{throw Error('Identity keys unavailable');}if(!candidates.length)throw Error('Unknown signing key');
+ let imported=false,verified=false;for(const candidate of candidates){let key;try{key=await crypto.subtle.importKey(candidate.spki?'spki':'jwk',candidate.spki||{kty:'RSA',n:candidate.n,e:candidate.e},{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);}catch{continue;}imported=true;if(await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,b64(parts[2]),new TextEncoder().encode(parts[0]+'.'+parts[1]))){verified=true;break;}}
+ if(!imported)throw Error('Identity keys unavailable');if(!verified)throw Error('Invalid signature');
  if((pilotEmail!==null||pilotUid!==null)&&!pilotUids(pilotUid).includes(p.sub)&&!(p.email_verified===true&&typeof p.email==='string'&&pilotEmails(pilotEmail).includes(p.email.toLowerCase())))throw Error('Private pilot access required');
  return p.sub;
 }

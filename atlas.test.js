@@ -152,3 +152,28 @@ test('private relay gate verifies signed owner identity before provider traffic'
   assert.equal((await relay.fetch(req('/status',t),{...env,ATLAS_PILOT_EMAIL:'owner@example.test,invalid'})).status,503);
  }finally{global.fetch=oldFetch;}
 });
+
+test('Google X.509 fallback verifies real RSA certificates and fails closed when unavailable',async()=>{
+ const fs=require('node:fs'),os=require('node:os'),p=require('node:path'),{execFileSync}=require('node:child_process'),{sign,X509Certificate}=require('node:crypto');
+ const dir=fs.mkdtempSync(p.join(os.tmpdir(),'kq-cert-')),oldFetch=global.fetch;
+ try{
+  const key=p.join(dir,'key.pem'),cert=p.join(dir,'cert.pem');
+  execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-keyout',key,'-out',cert,'-days','1','-nodes','-subj','/CN=Atlas regression'],{stdio:'ignore'});
+  const pem=fs.readFileSync(cert,'utf8'),privateKey=fs.readFileSync(key),kid='cert-test',now=Math.floor(Date.now()/1000);
+  const {verifyIdentity,certificateSpki}=await import('./weather-relay/worker.mjs?certificate-fallback');
+  assert.deepEqual(Buffer.from(certificateSpki(pem)),new X509Certificate(pem).publicKey.export({type:'spki',format:'der'}));
+  assert.throws(()=>certificateSpki('not a certificate'));
+  const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
+  const message=enc({alg:'RS256',kid})+'.'+enc({aud:'klimakoiq',iss:'https://securetoken.google.com/klimakoiq',sub:'owner-uid',email_verified:false,iat:now-1,auth_time:now-1,exp:now+600});
+  const token=message+'.'+sign('RSA-SHA256',Buffer.from(message),privateKey).toString('base64url');
+  let certCalls=0;
+  global.fetch=async url=>{if(String(url).includes('/jwk/'))return new Response('unavailable',{status:503});if(String(url).includes('/x509/')){certCalls++;return Response.json({[kid]:pem},{headers:{'Cache-Control':'max-age=300'}});}throw Error('Unexpected upstream');};
+  assert.equal(await verifyIdentity('Bearer '+token,'klimakoiq','','owner-uid'),'owner-uid');
+  await assert.rejects(()=>verifyIdentity('Bearer '+token,'klimakoiq','','other-uid'),/Private pilot access required/);
+  await assert.rejects(()=>verifyIdentity('Bearer '+message+'.'+Buffer.alloc(256).toString('base64url'),'klimakoiq','','owner-uid'),/Invalid signature/);
+  assert.equal(certCalls,1);
+  const unavailable=await import('./weather-relay/worker.mjs?certificate-unavailable');
+  global.fetch=async()=>new Response('unavailable',{status:503});
+  await assert.rejects(()=>unavailable.verifyIdentity('Bearer '+token,'klimakoiq','','owner-uid'),/Identity keys unavailable/);
+ }finally{global.fetch=oldFetch;fs.rmSync(dir,{recursive:true,force:true});}
+});
