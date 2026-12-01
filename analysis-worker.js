@@ -5,7 +5,7 @@ self.onmessage=event=>{const input=event.data,full=typeof input==='object'&&inpu
  const result=KlimaEngine.analyze(full?input.content:input);
  if(!full){self.postMessage({result});return;}
  self.postMessage({stage:'science',hours:result.annual.hours});
- importScripts('adaptive-climate.js?v=2.9.7','design-weather.js?v=2.9.7','climate-study.js?v=2.9.7.4');
+ importScripts('adaptive-climate.js?v=2.9.7','design-weather.js?v=2.9.7','climate-study.js?v=2.9.7.7');
  const study=KlimaStudy.build(result,input.si,input.limits||{});
  self.postMessage({result,study});
  }catch(error){self.postMessage({error:error.message});}};
