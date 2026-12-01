@@ -1,5 +1,5 @@
 /* Dedicated catalogue and archive worker. One active archive; no persistent file cache. */
-importScripts('atlas-core.js?v=4','epw-upload.js?v=2.9.8','remote-weather-zip.js?v=1');
+importScripts('atlas-core.js?v=4','epw-upload.js?v=2.9.8','remote-weather-zip.js?v=2');
 let stations=[],byId=new Map(),catalogAbort=null,archiveAbort=null,archiveSeq=0;
 async function request(relay,route,params,signal,max,token){
  const url=new URL(route,relay);for(const [k,v] of Object.entries(params))url.searchParams.set(k,v);
@@ -42,7 +42,7 @@ self.onmessage=async({data:m})=>{
   if(local){const file=m.file;if(!file||file.size>32*1024*1024||!/\.(epw|zip)$/i.test(file.name))throw Error('Select a local ZIP or EPW (maximum 32 MiB).');result=/\.zip$/i.test(file.name)?await readEpwArchive(file):{content:await readEpwFile(file),filename:file.name,companions:[]};}
   else {
    const signal=archiveAbort.signal;const get=async(range,tag)=>{const url=new URL('/archive',m.relay);url.searchParams.set('path',variant.path);const headers={Authorization:'Bearer '+m.token};if(range)headers.Range=range;if(tag)headers['If-Range']=tag;return fetch(url,{signal:AbortSignal.any([signal,AbortSignal.timeout(35000)]),cache:'no-store',credentials:'omit',headers});};
-   result=await KQRemoteZip.read(get,{signal,onProgress:message=>{if(n===archiveSeq)postMessage({type:'archiveProgress',request:m.request,message});}});
+   result=await KQRemoteZip.read(get,{signal,validate:r=>KQAtlasCore.validateSelectedArchive(station,variant,r.filename,r.content),onProgress:message=>{if(n===archiveSeq)postMessage({type:'archiveProgress',request:m.request,message});}});
   }
   const {content,filename,companions,mode,transferred,archiveBytes}=result;
   if(n!==archiveSeq)return;
