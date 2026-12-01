@@ -1,5 +1,5 @@
 /* Dedicated catalogue and archive worker. One active archive; no persistent file cache. */
-importScripts('atlas-core.js?v=3','epw-upload.js?v=2.9.8');
+importScripts('atlas-core.js?v=4','epw-upload.js?v=2.9.8');
 let stations=[],byId=new Map(),catalogAbort=null,archiveAbort=null,archiveSeq=0;
 async function request(relay,route,params,signal,max,token){
  const url=new URL(route,relay);for(const [k,v] of Object.entries(params))url.searchParams.set(k,v);
@@ -33,7 +33,7 @@ self.onmessage=async({data:m})=>{
   postMessage({type:'ready',count:stations.length,failed,total:names.length,features:KQAtlasCore.features(stations),counts:KQAtlasCore.regionCounts(stations)});
  }else if(m.type==='search')postMessage({type:'results',seq:m.seq,items:KQAtlasCore.search(stations,m.query)});
  else if(m.type==='nearest')postMessage({type:'results',seq:m.seq,items:KQAtlasCore.nearest(stations,m.lat,m.lon)});
- else if(m.type==='station'){const s=byId.get(m.id);if(s)postMessage({type:'station',station:s});}
+ else if(m.type==='station'){const s=byId.get(m.id);if(s)postMessage({type:'station',station:s,seq:m.seq});}
  else if(m.type==='cancel'){++archiveSeq;archiveAbort?.abort();}
  else if(m.type==='archive'||m.type==='localArchive'){
   archiveAbort?.abort();const n=++archiveSeq;archiveAbort=new AbortController();
