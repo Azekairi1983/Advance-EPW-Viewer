@@ -243,7 +243,7 @@ function advancedScience(r,ops,sys,si,airflow,eventLimits){
   models.push([label,airflow.transform(kind,si)[2],tr.length,va.length,te.length,names[best],...test.map(x=>+x.toPrecision(4)),+((q(res,.95)-q(res,.05))*scale).toPrecision(4)]);
  }
  // Beta(1,1) posterior mean for observed event persistence, not independent trials or calibrated interval.
- for(const [name,valid,event] of [['Freezing',x=>F(x.t),x=>x.t<0],['Heat ≥35°C',x=>F(x.t),x=>x.t>=35],['Humid heat (DB ≥ '+airflow.show(eventLimits.heatC,'temperature',1)+'; DP ≥ '+airflow.show(eventLimits.humidDewC,'temperature',1)+')',x=>F(x.t)&&F(x.dp),x=>x.t>=eventLimits.heatC&&x.dp>=eventLimits.humidDewC],['High wet bulb ≥26°C',x=>F(x.wb),x=>x.wb>=26]]){
+ for(const [name,valid,event] of [[eventLimits.coldC===0?'Freezing':'Cold < '+airflow.show(eventLimits.coldC,'temperature',si,1),x=>F(x.t),x=>x.t<eventLimits.coldC],['Extreme heat ≥ '+airflow.show(eventLimits.extremeHeatC,'temperature',si,1),x=>F(x.t),x=>x.t>=eventLimits.extremeHeatC],['Humid heat (DB ≥ '+airflow.show(eventLimits.heatC,'temperature',si,1)+'; DP ≥ '+airflow.show(eventLimits.humidDewC,'temperature',si,1)+')',x=>F(x.t)&&F(x.dp),x=>x.t>=eventLimits.heatC&&x.dp>=eventLimits.humidDewC],['High wet bulb ≥ '+airflow.show(26,'temperature',si,1),x=>F(x.wb),x=>x.wb>=26]]){
   let n=0,k=0;for(let i=1;i<N;i++)if(s[i].day!==1||s[i].month===s[i-1].month){if(valid(s[i-1])&&valid(s[i])&&event(s[i-1])){n++;if(event(s[i]))k++;}}
   transitions.push([name,n,k,n?+(100*(k+1)/(n+2)).toFixed(1):null]);
  }
