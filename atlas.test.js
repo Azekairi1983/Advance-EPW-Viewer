@@ -39,7 +39,7 @@ test('relay rejects arbitrary host and disabled service',async()=>{
 });
 test('atlas scripts compile and existing workspace remains integrated',()=>{
  for(const f of ['atlas-core.js','atlas-worker.js','atlas-ui.js','atlas-config.js','dashboard.js','epw-upload.js','scientific-report.js'])new vm.Script(fs.readFileSync(f,'utf8'),{filename:f});
- const html=fs.readFileSync('ace.html','utf8');for(const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)){if(!/\bsrc=|type="module"/i.test(m[1]))new vm.Script(m[2]);}
+ const html=require('./scripts/workspace-test-source.cjs').workspaceHtml();for(const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)){if(!/\bsrc=|type="module"/i.test(m[1]))new vm.Script(m[2]);}
  assert.match(html,/class="tab active" data-tab="weather-atlas"/);
  assert.match(html,/window\.kqAcceptAtlasWeather/);assert.match(html,/window\.kqReleaseSession/);
  assert.match(html,/function downloadSelectedCSV/);assert.match(html,/KlimaScientificReport\.open/);
@@ -213,7 +213,6 @@ test('homepage globe has transparent frame, hidden explanatory copy and accessib
 test('public evidence layout uses wider responsive sections',()=>{const css=require('node:fs').readFileSync('professional.css','utf8');assert.match(css,/\.product-site \.product-section\{width:100%;max-width:1800px/);assert.match(css,/\.method-illustration img\{display:block;width:100%/);});
 
 test('hero globe fits 93 percent of short viewport dimension using perspective camera',()=>{const fs=require('node:fs'),vm=require('node:vm'),s=fs.readFileSync('homepage-globe.js','utf8'),a=s.slice(s.indexOf('function globeRadius('),s.indexOf('let homeZoom='));const f=vm.runInNewContext(a+';({globeRadius,fitZoom})',{homeLat:18});for(const [w,h] of [[620,680],[760,680],[320,330],[480,520]]){const z=f.fitZoom(w,h),diameter=2*f.globeRadius(z,18,h);assert.ok(Math.abs(diameter/Math.min(w,h)-.93)<.001);assert.ok(z<4.2);}assert.match(s,/ResizeObserver/);assert.match(s,/earth-depth-active/);const css=fs.readFileSync('professional.css','utf8');assert.match(css,/width:var\(--earth-diameter,0px\)/);assert.match(css,/pointer-events:none/);const video=fs.statSync('klimakoiq-background.mp4');assert.ok(video.size>0&&video.size<=24000000);});
-
 
 test('relay removes unused catalogue targets and bounds canonical redirects by one deadline',async()=>{
  const {upstream,fetchWeather}=await import('./weather-relay/worker.mjs');

@@ -5,6 +5,7 @@ const path = require('node:path');
 const { analyze } = require('./engine');
 const assets = {'/adaptive-climate.js':'adaptive-climate.js','/design-weather.js':'design-weather.js','/CAN_BC_Vancouver.Harbour.CS.712010_TMYx.2011-2025.epw':'CAN_BC_Vancouver.Harbour.CS.712010_TMYx.2011-2025.epw','/':'index.html','/index.html':'index.html','/ace.html':'ace.html','/engine.js':'engine.js','/dashboard.js':'dashboard.js','/analysis-worker.js':'analysis-worker.js','/epw-upload.js':'epw-upload.js','/professional.css':'professional.css','/scientific-report.js':'scientific-report.js','/climate-study.js':'climate-study.js'};
 for (const name of ["atlas.css","atlas-config.js","atlas-core.js","atlas-worker.js","atlas-ui.js","atlas-data/stations.json","remote-weather-zip.js","local-review.js","local-review-worker.js","engineering-feedback.js","newsletter-preferences.js","homepage-globe.js","homepage-video.js","klimakoiq-background.mp4","methodology-image-credits.html","newsletters/2.8.6/dallas_heatmap.png","newsletters/2.8.6/dallas_wind.png","newsletters/2.8.6/vancouver_loads.png"]) assets['/'+name]=name;
+for (const name of ['workspace-auth.js','workspace-legacy.js','workspace.css']) assets['/'+name]=name;
 const server = http.createServer(async (req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
   if (req.method==='POST' && req.url==='/api/analyze') {
