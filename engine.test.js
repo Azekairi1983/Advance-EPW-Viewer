@@ -470,7 +470,7 @@ test('advanced science preserves paired counts, deterministic uncertainty and ho
  const r=analyze(lines.join('\n')),b=S.build(r,true),s=b.science;
  assert.ok(s.models.some(x=>x[0]==='Dry bulb'));assert.ok(s.models.every(x=>x.slice(6).every(Number.isFinite)));assert.ok(s.models.every(x=>x[2]>0&&x[3]>0&&x[4]>0));
  assert.ok(s.regimes.length>=2&&s.regimes.length<=4);assert.equal(s.regimes.reduce((a,x)=>a+x[1],0),s.components[0][1]);assert.ok(s.regimes.every(x=>!/^Regime \d/.test(x[0])));assert.equal(s.regimeDetails.length,s.regimes.length);assert.deepEqual(s.regimes,S.build(r,true).science.regimes);assert.ok(s.uncertainty.every(x=>x[2]<=x[3]&&x[3]<=x[4]));
- assert.deepEqual(s.uncertainty,S.build(r,true).science.uncertainty);assert.match(S.csv(b),/Advanced science/);assert.match(P.render(r,'test',true),/Model comparison, weather regimes and uncertainty/);
+ assert.deepEqual(s.uncertainty,S.build(r,true).science.uncertainty);assert.match(S.csv(b),/Advanced science/);assert.doesNotMatch(P.render(r,'test',true),/Model comparison, weather regimes and uncertainty/);assert.match(P.render(r,'test',true,{includeResearchAppendix:true}),/Model comparison, weather regimes and uncertainty/);
  assert.equal(S.build(analyze(fixture({missing:true})),true).science.uncertainty.length,0);
 });
 test('historical forecasting requires unique consecutive real daily dates and reports holdout errors',()=>{
@@ -484,7 +484,7 @@ test('equipment comparison ranks only fully served alternatives and never extrap
 
 test('local climate profiles are validated, comparable and omit location identity',()=>{const S=require('./climate-study'),r=analyze(fixture()),p=S.researchProfile(r);assert.ok(p);assert.equal(p.vector.length,36);assert.deepEqual(Object.keys(p).sort(),['schema','vector']);assert.equal(S.researchSimilarity(p,p),0);assert.ok(S.researchSimilarity(p,{...p,vector:p.vector.map((v,i)=>i%3===0?v+1:v)})>0);assert.throws(()=>S.validateResearchProfile({...p,vector:[1]}),/Invalid/);assert.equal(S.researchProfile(analyze(fixture({missing:true}))),null);});
 
-test('automatic intelligence is visible in climate summary and release cache versions agree',()=>{const fs=require('node:fs'),p=require('node:path'),read=x=>fs.readFileSync(p.join(__dirname,x),'utf8'),dash=read('dashboard.js'),html=read('ace.html'),index=read('index.html'),worker=read('analysis-worker.js');const summary=dash.slice(dash.indexOf('function renderUnifiedStudy'),dash.indexOf('const advHero=add(advanced'));assert.match(summary,/add\(panel,'section'\)/);assert.match(summary,/Engineering decision brief/);assert.match(summary,/Climate-ranked system alternatives/);assert.match(summary,/Predictive model comparison/);assert.match(summary,/temperature-scenarios/);assert.match(index,/ace\.html\?v=2\.9\.8/);assert.match(dash,/analysis-worker\.js\?v=2\.9\.7/);assert.match(worker,/engine\.js\?v=2\.9\.7/);for(const [script,version] of Object.entries({'engine':'2.9.7.4','dashboard':'2.9.8.2','climate-study':'2.9.7.8','scientific-report':'2.9.8.5','atlas-ui':'17','atlas-core':'4','atlas-config':'2'}))assert.ok(html.includes(script+'.js?v='+version+'"'),script+' cache version');});
+test('automatic intelligence is visible in climate summary and release cache versions agree',()=>{const fs=require('node:fs'),p=require('node:path'),read=x=>fs.readFileSync(p.join(__dirname,x),'utf8'),dash=read('dashboard.js'),html=read('ace.html'),index=read('index.html'),worker=read('analysis-worker.js');const summary=dash.slice(dash.indexOf('function renderUnifiedStudy'),dash.indexOf('const advHero=add(advanced'));assert.match(summary,/add\(panel,'section'\)/);assert.match(summary,/Engineering decision brief/);assert.match(summary,/Climate-ranked system alternatives/);assert.match(summary,/Predictive model comparison/);assert.match(summary,/temperature-scenarios/);assert.match(index,/ace\.html\?v=2\.9\.8/);assert.match(dash,/analysis-worker\.js\?v=2\.9\.8/);assert.match(worker,/engine\.js\?v=2\.9\.7/);for(const [script,version] of Object.entries({'engine':'2.9.7.6','dashboard':'2.9.8.4','climate-study':'2.9.7.10','scientific-report':'2.9.8.7','atlas-ui':'17','atlas-core':'4','atlas-config':'2'}))assert.ok(html.includes(script+'.js?v='+version+'"'),script+' cache version');});
 
 test('default engineering workspace does not expose disconnected AI and research tools',()=>{const fs=require('node:fs'),p=require('node:path'),c=fs.readFileSync(p.join(__dirname,'dashboard.js'),'utf8');assert.doesNotMatch(c,/Optional on-device AI decision assistant|Historical daily temperature forecast \(separate from EPW\)|Project-specific equipment and life-cycle comparison|Opt-in local climate learning and comparison|Optional research contribution/);assert.match(c,/Persistent operating conditions/);assert.match(c,/Thermal exposure variability/);assert.match(c,/Recurring weather regimes/);});
 
@@ -503,7 +503,7 @@ test('local multi-model review strictly validates evidence IDs, risk categories 
  assert.equal(R.profiles.advanced.length,2);assert.equal(R.profiles.standard.length,2);assert.equal(R.profiles.lightweight.length,1);
 });
 
-test('climate design intent reconciles annual components, coincident peaks and complete mode accounting',()=>{const S=require('./climate-study'),P=require('./scientific-report'),r=analyze(fixture()),b=S.build(r,true),q=b.intent;assert.equal(q.complete,true);assert.equal(q.counts.reduce((a,b)=>a+b,0),8760);assert.equal(q.valid,8760);assert.ok(q.peakRows.length>0);assert.ok(q.chart);assert.match(S.csv(b),/Climate basis of design/);assert.match(P.render(r,'test',true),/Climate-driven design intent/);const missing=S.build(analyze(fixture({missing:true})),true).intent;assert.equal(missing.complete,false);assert.equal(missing.peakRows.length,0);assert.ok(missing.modeRows.every(x=>x[1]===null));});
+test('climate design intent reconciles annual components, coincident peaks and complete mode accounting',()=>{const S=require('./climate-study'),P=require('./scientific-report'),r=analyze(fixture()),b=S.build(r,true),q=b.intent;assert.equal(q.complete,true);assert.equal(q.counts.reduce((a,b)=>a+b,0),8760);assert.equal(q.valid,8760);assert.ok(q.peakRows.length>0);assert.ok(q.chart);assert.match(S.csv(b),/Climate screening — outdoor-air exposure/);assert.match(P.render(r,'test',true),/Climate-driven design opportunities/);const missing=S.build(analyze(fixture({missing:true})),true).intent;assert.equal(missing.complete,false);assert.equal(missing.peakRows.length,0);assert.ok(missing.modeRows.every(x=>x[1]===null));});
 
 test('shared reference retrieval supplies climate-relevant reviewed methods to every local model',()=>{const R=require('./local-review');const cold=R.retrieve([{id:'freeze'}]),dry=R.retrieve([{id:'heat-rejection'},{id:'indirect'}]),humid=R.retrieve([{id:'radiant'}]);assert.ok(cold.some(x=>x.id==='freeze'));assert.ok(!cold.some(x=>x.id==='plant'));assert.ok(dry.some(x=>x.id==='plant'));assert.ok(dry.some(x=>x.id==='air'));assert.ok(humid.some(x=>x.id==='moisture'));for(const a of [cold,dry,humid]){assert.ok(a.some(x=>x.id==='weather'));assert.ok(a.every(x=>x.source&&x.method));}});
 
@@ -691,7 +691,7 @@ test('90.1-2022 reference climate is edition-specific and never silently substit
  assert.equal(D.jurisdictionRows(loc,{zone:'1A'}).find(x=>x.system.includes('90.1-2022')).zone,'1A');
 });
 
-test('complete PDF contains every qualified study chart and is default print view',()=>{const S=require('./climate-study'),P=require('./scientific-report'),r=analyze(fixture()),b=S.build(r,true),html=P.render(r,'test.epw',true,{},b);for(const v of b.visuals){assert.ok(html.includes(v.title.replace(/&/g,'&amp;')),v.id+' missing visual or coverage notice');}assert.match(html,/Discipline and system priorities at a glance/);const src=require('node:fs').readFileSync('scientific-report.js','utf8');assert.match(src,/let detailed=true/);assert.match(src,/Full Report · all qualified climate, scientific and engineering evidence/);assert.match(html,/<h1>Full Report<\/h1>/);assert.match(P.renderBrief(r,'test.epw',true,{},b),/<h1>Engineering Report<\/h1>/);});
+test('complete PDF contains every qualified study chart and is default print view',()=>{const S=require('./climate-study'),P=require('./scientific-report'),r=analyze(fixture()),b=S.build(r,true),html=P.render(r,'test.epw',true,{},b);for(const v of b.visuals){assert.ok(html.includes(v.title.replace(/&/g,'&amp;')),v.id+' missing visual or coverage notice');}assert.match(html,/Discipline and system priorities at a glance/);const src=require('node:fs').readFileSync('scientific-report.js','utf8');assert.match(src,/let detailed=true/);assert.match(src,/Full Report · qualified engineering climate screening/);assert.match(html,/<h1>Full Report<\/h1>/);assert.match(P.renderBrief(r,'test.epw',true,{},b),/<h1>Engineering Report<\/h1>/);});
 
 test('report station maps are anchored to validated EPW coordinates and placed first',()=>{const P=require('./scientific-report'),r=analyze(fixture()),q=P.stationCoordinates(r),html=P.render(r,'test.epw',true),brief=P.renderBrief(r,'test.epw',true);assert.equal(q.lat,r.location.latitude);assert.equal(q.lon,r.location.longitude);for(const h of [html,brief]){assert.match(h,/data-station-map="globe"/);assert.match(h,/data-station-map="local"/);assert.ok(h.indexOf('00 / WEATHER STATION LOCATION')<h.indexOf(h===html?'Climate classification':'01 / EXECUTIVE SUMMARY'));assert.match(h,/OpenStreetMap contributors/);}assert.equal(P.stationCoordinates({location:{latitude:null,longitude:44}}),null);assert.equal(P.stationCoordinates({location:{latitude:91,longitude:44}}),null);assert.match(P.stationLocation({location:{latitude:null,longitude:44}}),/Maps withheld/);const src=require('node:fs').readFileSync('scientific-report.js','utf8');assert.match(src,/coordinates:\[q.lon,q.lat\]/);assert.match(src,/preserveDrawingBuffer:true/);assert.match(src,/Preparing station maps/);});
 
@@ -729,4 +729,47 @@ test('jurisdiction classification rows adapt across worldwide weather files and 
    assert.equal(csv.includes('"'+name+'"'),expected);
   }
  }
+});
+
+test('global climate QA/QC: source units, traceability, event thresholds, flow and jurisdiction',()=>{
+ const E=require('./engine'),S=require('./climate-study'),P=require('./scientific-report'),lines=fixture().split('\n');
+ lines[0]='LOCATION,Seoul,Seoul,KOR,TMY,471080,37.57,126.97,9,86';
+ for(let i=8;i<lines.length;i++){const x=lines[i].split(',');x[24]=i===8?9998:20;x[28]=i===8?93:25;x[30]=i===8?36:0;if(i>=8&&i<48){x[6]=29;x[7]=21;x[8]=60;}if(i>=48&&i<58){x[6]=31;x[7]=21;x[8]=55;}if(i>=58&&i<82){x[6]=-17;x[7]=-20;x[8]=65;}lines[i]=x.join(',');}
+ const r=E.analyze(lines.join('\n')),b=S.build(r,false);
+ assert.equal(r.supplemental.fields.visibility.n,8759);assert.equal(r.supplemental.fields.visibility.mean,20);
+ assert.equal(r.quality.supplementalReview.visibility.rawMax,9998);assert.equal(r.quality.supplementalReview.visibility.excludedN,1);
+ assert.equal(r.quality.supplementalReview.precipitableWater.rawMax,93);assert.equal(r.quality.supplementalReview.precipitableWater.reviewN,1);assert.equal(r.supplemental.fields.precipitableWater.n,8760);
+ assert.equal(r.quality.supplementalReview.snowDepth.rawMax,36);assert.equal(r.quality.supplementalReview.snowDepth.peak.hour,1);
+ assert.equal(b.currency,'KRW');assert.equal(b.electricPrice,null);assert.ok(b.classifications.some(x=>x.system.startsWith('Korea —')));
+ assert.equal(b.climate.events.humidHeat.hours,10);const event=b.science.transitions.find(x=>x[0].startsWith('Humid heat'));assert.equal(event[1],10);assert.equal(event[2],9);assert.match(event[0],/86(?:\.0)? °F/);
+ const flow=b.rows.find(x=>x.id==='oaHeat');assert.match(flow.method,/1,000 CFM.*lb\/s/);assert.doesNotMatch(flow.method,/Continuous 1 lb\/s/);
+ const stress=b.optimization.find(x=>x.title==='Cold-weather performance and frost-control sensitivity');assert.ok(stress);assert.match(stress.limitations,/stress test only/);
+ const econ=b.optimization.find(x=>x.title==='Measure-by-measure economic ceiling');assert.match(econ.rows[0][2],/Withheld.*KRW/);
+ const full=P.render(r,'seoul.epw',false,{},b),brief=P.renderBrief(r,'seoul.epw',false,{},b);
+ assert.match(full,/Climate screening · engineering decision support/);assert.match(brief,/Not a project Basis of Design/);assert.doesNotMatch(full,/01 \/ BASIS OF DESIGN|Continuous 1 lb\/s|A2 \/ REGRESSION ANALYSIS/);assert.match(P.render(r,'seoul.epw',false,{includeResearchAppendix:true},b),/A2 \/ REGRESSION ANALYSIS/);
+ const user=S.build(r,true,{electricPrice:150});assert.equal(user.electricPrice,150);assert.ok(user.optimization.find(x=>x.title==='Measure-by-measure economic ceiling').rows.some(row=>row[2].endsWith(' KRW')));
+});
+
+test('patch reconciliation: advisory source limits, elevation pressure and adaptive persistence',()=>{
+ const E=require('./engine'),S=require('./climate-study');
+ const edit=(elevation,fn)=>{const lines=fixture().split('\n'),header=lines[0].split(',');header[9]=String(elevation);lines[0]=header.join(',');for(let i=8;i<lines.length;i++){const row=lines[i].split(',');fn(row,i-8);lines[i]=row.join(',');}return lines.join('\n');};
+ const r=E.analyze(edit(762,(row,i)=>{row[9]=94700;row[24]=i===0?8000:i===1?150:20;row[28]=i===0?95:30;}));
+ assert.equal(r.quality.supplementalReview.visibility.reviewN,2);
+ assert.equal(r.quality.supplementalReview.visibility.excludedN,1);
+ assert.equal(r.supplemental.fields.visibility.n,8759);
+ assert.equal(r.supplemental.fields.precipitableWater.n,8760);
+ assert.equal(r.quality.elevationPressureReview.review,true);
+ assert.ok(r.warnings.some(x=>/elevation and pressure disagree/.test(x)));
+ assert.equal(E.analyze(edit(566,row=>{row[9]=94700;})).quality.elevationPressureReview.review,false);
+ const t=E.analyze(edit(100,row=>{row[6]=29;row[7]=22;row[8]=66;}));
+ const initial=S.build(t,true),changed=S.build(t,true,{heatC:28,coldC:30,extremeHeatC:29});
+ assert.equal(initial.climate.events.humidHeat.hours,0);
+ assert.equal(initial.science.transitions.find(x=>x[0].startsWith('Humid heat'))[1],0);
+ assert.equal(changed.climate.events.humidHeat.hours,8760);
+ for(const [name,n] of changed.science.transitions.slice(0,3)){assert.ok(n>8000,name);}
+ assert.match(changed.science.transitions[0][0],/Cold < 30/);
+ assert.match(changed.science.transitions[1][0],/Extreme heat ≥ 29/);
+ const ip=S.build(t,false,{heatC:28});
+ assert.match(ip.science.transitions.find(x=>x[0].startsWith('Humid heat'))[0],/82\.4 °F/);
+ for(const [si,factor] of [[true,1],[false,2.204622622]]){const b=S.build(E.analyze(fixture()),si),row=b.rows.find(x=>x.id==='oaHeat'),mass=row.method.match(/\(([\d.]+) (kg\/s|lb\/s) dry-air mass flow\)/);assert.ok(mass);assert.ok(Math.abs(+mass[1]-b.airflow.massFlow*factor)<.001);}
 });

@@ -33,12 +33,23 @@
       for(const [key,[column,min,max]] of Object.entries(supplementaryFields)){const value=row[column].trim()===''?NaN:Number(row[column]);record[key]=Number.isFinite(value)&&value>=min&&value<=max?value:null;}
       data.push(record);
     }
-    const quality={windMonths:[],windAudit:[],snowSuspect:false,flags:[],constantFields:[],screening:{windMinimumCoverage:.95,windZeroShare:.995,snowPositiveHours:720,snowToFreezeRatio:10}};
+    const quality={windMonths:[],windAudit:[],snowSuspect:false,flags:[],constantFields:[],screening:{windMinimumCoverage:.95,windZeroShare:.995,snowPositiveHours:720,snowToFreezeRatio:10,visibilityReviewKm:100,visibilityWithholdKm:200,precipitableWaterReviewMM:80,elevationGapM:150},supplementalReview:{}};
     const flag=(key,reason)=>{quality.flags.push({key,reason});};
     const quarantine=(r,key)=>{if(r[key]!==null){missing[key]=(missing[key]||0)+1;r[key]=null;}};
     for(const r of data){if(Number.isFinite(r.dewPointTemp)&&Number.isFinite(r.dryBulbTemp)&&r.dewPointTemp>r.dryBulbTemp+.5){quarantine(r,'dewPointTemp');quarantine(r,'relativeHumidity');flag('dewPointTemp','Dew point above dry bulb by >0.5°C; paired moisture excluded.');}}
     for(const key of [...Object.keys(fields),...Object.keys(supplementaryFields)]){const v=data.map(r=>r[key]).filter(Number.isFinite);if(v.length&&v.every(x=>x===v[0]))quality.constantFields.push({key,value:v[0],n:v.length});}
     for(const [key,code] of [['visibility',777.7],['daysSinceSnow',88]]){const c=quality.constantFields.find(v=>v.key===key&&v.value===code&&v.n===data.length);if(c){flag(key,'Suspected constant placeholder '+code);for(const r of data)quarantine(r,key);}}
+    // EPW dictionary: visibility km (9999 missing), precipitable water mm (999 missing), snow depth cm (999 missing).
+    // Review limits are conservative screening rules, not hard physical maxima.
+    for(const [key,limit,unit,exclude] of [['visibility',quality.screening.visibilityReviewKm,'km',true],['precipitableWater',quality.screening.precipitableWaterReviewMM,'mm',false]]){
+      const col=supplementaryFields[key][0],raw=rows.map(x=>x[col].trim()===''?null:Number(x[col])).filter(v=>Number.isFinite(v)&&v>=0&&v<=supplementaryFields[key][2]);
+      const sorted=raw.slice().sort((a,b)=>a-b),suspect=raw.filter(v=>v>limit),n=suspect.length;
+      quality.supplementalReview[key]={rawN:raw.length,rawMean:mean(raw),rawP95:quantile(sorted,.95),rawMax:sorted.length?sorted.at(-1):null,reviewLimit:limit,unit,reviewN:n,excludedN:0};
+      if(n){const audit=quality.supplementalReview[key];
+       if(exclude){for(const r of data)if(Number.isFinite(r[key])&&r[key]>quality.screening.visibilityWithholdKm){quarantine(r,key);audit.excludedN++;}}
+       flag(key,n+' / '+raw.length+' source observations exceed the '+limit+' '+unit+' review threshold; raw P95 '+audit.rawP95.toFixed(2)+' '+unit+', raw maximum '+audit.rawMax+' '+unit+'. '+(exclude?audit.excludedN+' observations above '+quality.screening.visibilityWithholdKm+' km withheld from validated statistics; other flagged values retained. Verify provider coding and units.':'Raw observations retained as provisional; verify independent column-water observations and source units. Not rainfall or a design input.'));
+      }
+    }
     quality.flags=quality.flags.filter((v,i,a)=>a.findIndex(x=>x.key===v.key&&x.reason===v.reason)===i);
     for(let m=1;m<=12;m++){
       const group=data.filter(r=>r.month===m),valid=group.filter(r=>Number.isFinite(r.windSpeed)),zero=valid.filter(r=>r.windSpeed===0).length;
@@ -51,6 +62,8 @@
       }
     }
     const snow=data.filter(r=>Number.isFinite(r.snowDepth)),positive=snow.filter(r=>r.snowDepth>0).length,freezing=data.filter(r=>Number.isFinite(r.dryBulbTemp)&&r.dryBulbTemp<0).length,completeT=data.every(r=>Number.isFinite(r.dryBulbTemp));
+    const peakSnow=snow.length?snow.reduce((a,b)=>b.snowDepth>a.snowDepth?b:a):null;quality.supplementalReview.snowDepth={rawN:snow.length,rawMax:peakSnow?.snowDepth??null,unit:'cm',peak:peakSnow?{month:peakSnow.month,day:peakSnow.day,hour:peakSnow.hour,year:peakSnow.year}:null};
+    if(peakSnow?.snowDepth>0)flag('snowDepth','Maximum recorded ground snow depth '+peakSnow.snowDepth+' cm at month '+peakSnow.month+', day '+peakSnow.day+', HE '+peakSnow.hour+' (source year '+(peakSnow.year??'not stated')+'). Ground snow depth is not fresh snowfall or structural snow load; confirm source observations before design.');
     if(completeT&&positive>=quality.screening.snowPositiveHours&&positive>quality.screening.snowToFreezeRatio*Math.max(1,freezing)){quality.snowSuspect=true;quality.snowRaw={positive,freezing,valid:snow.length};for(const r of data)quarantine(r,'snowDepth');}
     const coordinate=i=>header[i].trim()&&Number.isFinite(Number(header[i]))?Number(header[i]):null;
     return { location: { city: header[1], state: header[2], country: header[3], latitude:coordinate(6),longitude:coordinate(7),timezone:coordinate(8), elevation:coordinate(9), source:header[4], station:header[5] }, data, missing,quality, designHeader:lines[1]||'', comments:lines.slice(5,7) };
@@ -399,12 +412,19 @@ function fullFieldAudit(rows){
     const fieldLabel={visibility:'Visibility',daysSinceSnow:'Days since last snowfall',dewPointTemp:'Dew point',relativeHumidity:'Relative humidity'};const warnings=quality.flags.map(q=>(fieldLabel[q.key]||q.key)+': '+q.reason);
     for(const q of quality.windMonths)warnings.push('Wind month '+q.month+': '+q.zero+' of '+q.valid+' raw valid speeds are exactly zero; '+q.nonzero+' nonzero. Suspected source anomaly (≥99.5% exact zero, ≥95% coverage); wind results for affected periods withheld pending station verification.');
     if(quality.snowSuspect)warnings.push('Snow depth withheld: '+quality.snowRaw.positive+' positive-depth hours versus '+quality.snowRaw.freezing+' freezing-air hours. Screening anomaly, not proof of invalid snow; verify station snow observations.');
+    // Advisory pressure-altitude consistency check, not an elevation correction.
+    const stationPressure=data.map(r=>r.atmosphericPressure).filter(Number.isFinite).sort((a,b)=>a-b);
+    if(stationPressure.length&&Number.isFinite(location.elevation)){
+      const median=quantile(stationPressure,.5),implied=(1-Math.pow(median/101325,1/5.25588))/2.25577e-5,gap=Math.abs(implied-location.elevation);
+      quality.elevationPressureReview={medianPressurePa:median,headerElevationM:location.elevation,standardAtmosphereAltitudeM:implied,gapM:gap,reviewLimitM:quality.screening.elevationGapM,review:gap>quality.screening.elevationGapM};
+      if(quality.elevationPressureReview.review)warnings.push('Station elevation and pressure disagree: header elevation '+Math.round(location.elevation)+' m; median pressure '+(median/1000).toFixed(1)+' kPa corresponds to approximately '+Math.round(implied)+' m under the standard atmosphere. Weather variability can affect this comparison. Verify station metadata and pressure; values retained.');
+    }
     const dewAboveDry=data.filter(r=>r.dewPointTemp!==null&&r.dryBulbTemp!==null&&r.dewPointTemp>r.dryBulbTemp+.5).length;
     if(dewAboveDry)warnings.push(`${dewAboveDry} hours have dew point more than 0.5°C above dry bulb; inspect source observations.`);
     const rainInfo=rainAudit(data);if(rainInfo.provisional)warnings.push('Recorded precipitation depth sum '+rainInfo.raw.toFixed(1)+' mm; '+rainInfo.durationUnknown+' positive records have unknown accumulation duration. Provisional only; intensity, event timing and wind-driven rainfall withheld.');
     if(data.every(r=>r.liquidPrecipitationDepth===0))warnings.push('All precipitation depths are recorded as zero; this may indicate unavailable precipitation observations, not a dry climate.');
     const intelligence=climateIntelligence(data),supplemental=supplementalStudy(data);for(const flag of quality.flags){const c=quality.constantFields.find(x=>x.key===flag.key);if(c&&supplemental.fields[c.key]&&/placeholder/i.test(flag.reason||flag.message||JSON.stringify(flag))){Object.assign(supplemental.fields[c.key],{suspectedPlaceholder:true,rawValue:c.value,rawN:c.n});}}for(const [k,v] of Object.entries(supplemental.fields))if(v.suspectedPlaceholder&&!quality.flags.some(q=>q.key===k))warnings.push((fieldLabel[k]||k)+': constant '+v.rawValue+' in '+v.rawN+' records; suspected placeholder. Verify provider source data.');
-    return { version: '1.9.0', location, missing, quality, designHeader, comments, warnings, annual: summarize(data), monthly: Array.from({length:12},(_,i)=>({month:i+1,...summarize(data.filter(r=>r.month===i+1))})), charts:chartData(data), intelligence, solarGeometry:solarGeometry(data,location),statistics:weatherStatistics(data),fieldAudit:fullFieldAudit(data),coincident:coincidentConditions(data), supplemental, persistence:persistenceStudy(data), predesign:predesignStudy(data,location), solarOptions:solarOptions(data,location),verticalSolarOptions:solarOptions(data,location,true), exposure:exposureStudy(data,intelligence.dailyMeans) };
+    return { version: '1.9.1', location, missing, quality, designHeader, comments, warnings, annual: summarize(data), monthly: Array.from({length:12},(_,i)=>({month:i+1,...summarize(data.filter(r=>r.month===i+1))})), charts:chartData(data), intelligence, solarGeometry:solarGeometry(data,location),statistics:weatherStatistics(data),fieldAudit:fullFieldAudit(data),coincident:coincidentConditions(data), supplemental, persistence:persistenceStudy(data), predesign:predesignStudy(data,location), solarOptions:solarOptions(data,location),verticalSolarOptions:solarOptions(data,location,true), exposure:exposureStudy(data,intelligence.dailyMeans) };
   }
   // Steady-state cooling tower water/solids balance. Heat rejection and fraction
   // transferred by evaporation must be supplied; no EPW-only plant sizing.
