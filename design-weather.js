@@ -73,6 +73,13 @@ const zoneReferences={
  '984290':['Manila Ninoy Aquino Intl',14.509,121.02,'0A','A-6'],
  '875850':['Buenos Aires Observatorio',-34.590,-58.484,'3A','A-6'],
  '875530':['Buenos Aires San Fernando',-34.455,-58.584,'3A','A-6'],
+ '450070':['Hong Kong International',22.309,113.922,'1A','A-6'],
+ '450050':['Hong Kong Observatory',22.302,114.174,'2A','A-6'],
+ '450041':['Kowloon',22.312,114.173,'1A','A-6'],
+ '450350':['Lau Fau Shan',22.469,113.984,'2A','A-6'],
+ '450390':['Sha Tin',22.402,114.21,'1A','A-6'],
+ '450320':['Ta Kwu Ling',22.529,114.156,'2A','A-6'],
+ '450440':['Cheung Chau',22.201,114.027,'2A','A-6'],
  '404370':['Riyadh King Khaled Intl',24.958,46.699,'1B','A-6']
 };
 const zoneCode=z=>/^(?:[0-6][ABC]|[78])$/.test(String(z||''));
