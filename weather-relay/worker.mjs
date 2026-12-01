@@ -38,7 +38,7 @@ export async function verifyIdentity(header,project='klimakoiq'){
  return p.sub;
 }
 export default {async fetch(request,env){
- const origin=request.headers.get('Origin'),headers={'Vary':'Origin','Access-Control-Allow-Origin':origin||'null','Access-Control-Allow-Methods':'GET, OPTIONS','Access-Control-Allow-Headers':'Authorization','Access-Control-Max-Age':'300','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
+ const origin=request.headers.get('Origin'),headers={'Vary':'Origin','Access-Control-Allow-Origin':origin||'null','Access-Control-Allow-Methods':'GET, OPTIONS','Access-Control-Allow-Headers':'Authorization, Range, If-Range','Access-Control-Expose-Headers':'Content-Range, ETag, Last-Modified','Access-Control-Max-Age':'300','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
  const reply=(s,status)=>new Response(s,{status,headers:{...headers,'Content-Type':'text/plain;charset=utf-8'}});
  if(!ORIGINS.has(origin))return new Response('Origin not permitted',{status:403});
  if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
@@ -53,11 +53,14 @@ export default {async fetch(request,env){
   const u=new URL(request.url),target=upstream(u.pathname,u.searchParams);if(!target)return reply('Unknown resource',404);
   if(u.pathname==='/archive'&&!(await env.ATLAS_ARCHIVE_LIMIT.limit({key:uid})).success)return reply('Archive request limit reached; retry later',429);
   if(!(await env.ATLAS_PROVIDER_LIMIT.limit({key:'provider'})).success)return reply('Provider request limit reached; retry later',429);
-  const res=await fetch(target,{redirect:'error',signal:AbortSignal.timeout(25000),headers:{'Accept':'*/*'}});
+  const range=request.headers.get('Range'),validator=request.headers.get('If-Range'),upHeaders={'Accept':'*/*','Accept-Encoding':'identity'};
+  if(range){if(u.pathname!=='/archive'||!/^bytes=(?:-65557|\d{1,8}-\d{1,8})$/.test(range))return reply('Unsupported byte range',400);const m=range.match(/^bytes=(\d+)-(\d+)$/);if(m&&(Number(m[2])<Number(m[1])||Number(m[2])>=32*1024*1024))return reply('Invalid byte range',400);upHeaders.Range=range;if(validator){if(validator.length>200||/[\r\n]/.test(validator))return reply('Invalid archive validator',400);upHeaders['If-Range']=validator;}}
+  const res=await fetch(target,{redirect:'error',signal:AbortSignal.timeout(25000),headers:upHeaders});if(res.status===416){await res.body?.cancel();return reply('Partial archive unavailable',416);}
   if(!res.ok)return reply('Provider HTTP '+res.status,502);
   const len=Number(res.headers.get('content-length'));if(len>MAX)return reply('Source exceeds size limit',413);
   if(!res.body)return reply('Empty provider response',502);
   let bytes=0;const bounded=res.body.pipeThrough(new TransformStream({transform(chunk,controller){bytes+=chunk.byteLength;if(bytes>MAX)controller.error(Error('Source exceeds size limit'));else controller.enqueue(chunk);}}));
-  return new Response(bounded,{headers:{...headers,'Content-Type':u.pathname==='/archive'?'application/zip':u.pathname==='/kml'?'application/vnd.google-earth.kml+xml':'text/html;charset=utf-8'}});
+  const partial={};for(const name of ['Content-Range','ETag','Last-Modified']){const value=res.headers.get(name);if(value)partial[name]=value;}
+  return new Response(bounded,{status:res.status===206?206:200,headers:{...headers,...partial,'Content-Type':u.pathname==='/archive'?'application/zip':u.pathname==='/kml'?'application/vnd.google-earth.kml+xml':'text/html;charset=utf-8'}});
  }catch(e){return reply('Weather provider request failed: '+String(e.message||e),502);}
 }};
