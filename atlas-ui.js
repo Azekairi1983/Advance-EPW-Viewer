@@ -41,13 +41,12 @@ async function checkRelay(n){
   if(!user){relayMessage='Sign in again, then retry weather access.';return;}
   await user.reload();
   if(!current()||window.firebaseAuth?.currentUser?.uid!==user.uid)return;
-  if(!user.emailVerified){relayMessage='Your Firebase email is not verified. Verify your email, then retry weather access.';return;}
   const token=await user.getIdToken(true);
   if(!current()||window.firebaseAuth?.currentUser?.uid!==user.uid)return;
   const response=await fetch(new URL('/status',configuredRelay),{headers:{Authorization:'Bearer '+token},signal:ctl.signal,credentials:'omit',cache:'no-store'});
   if(!current()||window.firebaseAuth?.currentUser?.uid!==user.uid)return;
   if(response.status===204){relay=configuredRelay;relayMessage='Automatic retrieval available.';}
-  else if(response.status===401||response.status===403)relayMessage='Weather access denied (HTTP '+response.status+'). Confirm this verified account is on the private pilot allowlist.';
+  else if(response.status===401||response.status===403)relayMessage='Weather access denied (HTTP '+response.status+'). Confirm this account UID or verified email is on the private pilot allowlist.';
   else if(response.status===503)relayMessage='Weather relay configuration unavailable (HTTP 503). Contact the maintainer.';
   else if(response.status===429)relayMessage='Weather access rate limited (HTTP 429). Retry after a minute.';
   else relayMessage='Weather relay returned HTTP '+response.status+'. Retry weather access.';
