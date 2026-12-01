@@ -364,6 +364,37 @@ function climateOptimization(b,r,limits={}){
  }else{
   for(const name of ['Mechanical engineering — HVAC and central plant','Economics, ownership and lifecycle','Electrical engineering and on-site energy'])add(name,'Comparative system input withheld',['Required basis','Status'],[['Complete temperature, pressure and humidity plus valid COP, price and recovery assumptions','Not established']], 'A defensible comparable annual system scenario cannot be calculated.', 'Resolve missing paired weather and invalid assumptions; request project equipment curves and loads.','No substitution of missing weather with zero.');
  }
+ // Compare direct and indirect precooling through the existing psychrometric outlet solver.
+ if(complete&&paired.some(q=>q.cooling>0)){
+  const baseline=sum(paired.map(q=>q.combinedCooling*flow)),warm=s.filter(x=>x.t>p.indoorCoolC),wetBulbOK=warm.every(x=>F(x.wb)&&x.wb<=x.t+1e-7),gates=[p.evapEfficiency,p.indirectEvapEfficiency].every(x=>F(x)&&x>=0&&x<=1);
+  if(wetBulbOK&&gates&&F(p.evapMaxSupplyDewC)&&F(p.evapMaxSupplyW)&&F(p.indirectMinDropC)){
+   const scenarios=[];
+   for(const indirect of [false,true]){
+    let n=0,thermal=0,deltaLatent=0,sensible=0,water=0,unknown=0,moistureRejected=0;
+    for(let j=0;j<N;j++){const x=s[j],q=paired[j];if(x.t<=p.indoorCoolC||x.wb<0)continue;const out=engine.evaporativeOutlet(x,indirect?p.indirectEvapEfficiency:p.evapEfficiency,indirect);if(!out){unknown++;continue;}
+     if(indirect?out.drop<p.indirectMinDropC:out.t>p.indoorCoolC)continue;
+     if(!indirect&&(out.dp>p.evapMaxSupplyDewC||out.w>p.evapMaxSupplyW)){moistureRejected++;continue;}
+     if(out.t<p.indoorHeatC)continue; // no overcool/reheat assumed
+     const next=engine.outdoorAirComponents({...x,t:out.t,w:out.w},p);if(!next){unknown++;continue;}
+     n++;sensible+=(q.cooling-next.cooling)*flow;deltaLatent+=(next.latent-q.latent)*flow;thermal+=(q.combinedCooling-next.combinedCooling)*flow;water+=Math.max(0,out.addedW)*flow*3.6;
+    }
+    scenarios.push({indirect,n,thermal,deltaLatent,sensible,water,unknown,moistureRejected});
+   }
+   const rows=scenarios.map(x=>[x.indirect?'Indirect sensible pre-cooling':'Direct moisture-qualified cooling',x.unknown?'Withheld':round(x.n,0),x.unknown?'Withheld':energy(x.sensible),x.unknown?'Withheld':energy(x.deltaLatent),x.unknown?'Withheld':energy(x.thermal),x.indirect?'Not modeled':x.unknown?'Withheld':round(x.water,0)+' L (approx.)']);
+   const direct=scenarios[0],indirect=scenarios[1];
+   add('Mechanical engineering — HVAC and central plant','Psychrometric application: direct versus indirect evaporation',['Outdoor-air strategy','Operable reference h','Sensible exposure avoided','Added latent exposure','Net reference thermal reduction','Primary-stream evaporation'],rows,
+    (direct.unknown?'Direct comparison withheld due to unresolved outlet states. ':round(direct.moistureRejected,0)+' temperature-qualified direct-cooling hours fail the supply moisture gate. ')+(direct.unknown||indirect.unknown?'Resolve invalid outlet states before comparing strategies.':direct.thermal>indirect.thermal&&direct.thermal>0?'Direct cooling gives the larger modeled thermal reduction under these particular gates, but adds moisture and consumes water.':indirect.thermal>0?'Indirect pre-cooling provides a positive reference reduction without adding primary-air moisture; compare it with conventional cooling.':'Neither case gives positive reference thermal reduction under the current gates.'),
+    'Compare a downstream cooling coil and humidity control against standalone or staged evaporative equipment. Only consider direct operation where leaving-air temperature and moisture limits qualify, and provide mechanical fallback. Verify secondary-air requirements, water availability, hygiene, pressure drop, freeze protection and actual demand.',
+    'Uses existing direct/indirect outlet solver and outdoor-air component model at mean reference dry-air flow. Direct gate includes temperature and moisture limits; indirect pre-cooling gate uses minimum temperature drop. Overcooled hours below heating reference excluded; unchanged hours use baseline. Primary-stream water is modeled evaporated water only, not tower or total water consumption. No fan, pump, reheat, equipment performance or zone-load calculation. Thermal reductions are not electric savings.');
+  }
+  if(wetBulbOK&&warm.length){
+   const d=warm.map(x=>x.t-x.wb).sort((a,b)=>a-b),db=warm.map(x=>x.t).sort((a,b)=>a-b),wb=warm.map(x=>x.wb).sort((a,b)=>a-b),q=(x,p)=>engine.quantile(x,p);
+   add('Mechanical engineering — HVAC and central plant','Heat rejection and ambient operating envelope',['Weather-side test','Result'],[['Warm reference hours',round(warm.length,0)],['Warm-hour median coincident dry/wet-bulb depression',show(q(d,.5),'delta',si,1)],['Warm-hour P95 dry bulb (marginal)',show(q(db,.95),'temperature',si,1)],['Warm-hour P95 wet bulb (marginal)',show(q(wb,.95),'temperature',si,1)],['Selected tower + heat-exchanger approaches',show(p.towerApproachC+p.hxApproachC,'delta',si,1)]],
+    'A median coincident dry/wet-bulb depression of '+show(q(d,.5),'delta',si,1)+' indicates the weather-side temperature potential for evaporation. A low depression limits that potential; high dry bulb challenges air-cooled capacity. The separate P95 values are not coincident design points.',
+    'Request dry, wet and hybrid rejection performance at coincident adopted design conditions; compare compressor lift, tower approach, fan/pump power, water treatment and plume/recirculation. For water-constrained projects, compare dry rejection even where evaporation has a favorable temperature window.',
+    'Outdoor reference warm-hour screen, not actual condenser operation or plant sizing. The independent percentile values cannot be combined into one design state.');
+  }
+ }
  // Envelope variants: exact linear steady conduction under the existing reference assumptions.
  const temps=s.map(x=>x.t),tempOK=N>0&&temps.every(F),degree=(target,heat)=>sum(temps.map(x=>Math.max(0,heat?target-x:x-target))),hd=tempOK?degree(p.indoorHeatC,true):null,cd=tempOK?degree(p.indoorCoolC,false):null;
  if(tempOK&&valid(p.envelopeU)&&valid(p.windowU)&&valid(p.insideFilmR)){
