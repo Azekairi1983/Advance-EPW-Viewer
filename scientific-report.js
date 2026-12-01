@@ -26,7 +26,7 @@ function chart(series,unit,caption){
  return '<figure>'+svg+'<div class="legend">'+series.map(s=>'<span style="color:'+s.color+'">● '+esc(s.name)+'</span>').join('')+'</div><figcaption>'+esc(caption)+'</figcaption></figure>';
 }
 const studyAPI=typeof module==='object'&&module.exports?require('./climate-study'):root.KlimaStudy;
-function provenance(r){const p=r.weatherProvenance;if(!p)return '';return '<p class="meta source-file">Source archive: '+esc(p.source)+'</p><p class="meta">Companion files listed, not applied: '+esc((p.companions||[]).map(x=>x.name).join(', ')||'None')+'</p>';}
+function provenance(r){const p=r.weatherProvenance;if(!p)return '';return '<p class="meta source-file">'+(p.localImport?'Selected provider archive (local import; source bytes not independently verified): ':'Source archive: ')+esc(p.source)+'</p><p class="meta">Companion files listed, not applied: '+esc((p.companions||[]).map(x=>x.name).join(', ')||'None')+'</p>';}
 function render(r,source='',si=true,limits={}){
  const b=studyAPI.build(r,si,limits),m=r.monthly,i=r.intelligence,unit=kind=>studyAPI.transform(kind,si)[2],cv=(v,kind)=>studyAPI.cv(v,kind,si),metrics=ids=>table(['Metric','Value','Valid samples','Method'],b.rows.filter(v=>ids.includes(v.id)).map(v=>[v.label,v.display,v.n??'Not available',v.method]));
  const figs=ids=>b.visuals.filter(v=>ids.includes(v.id)).map(studyAPI.visualFigure).join('');
