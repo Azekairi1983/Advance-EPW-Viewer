@@ -127,12 +127,15 @@ test('private relay gate verifies signed owner identity before provider traffic'
  const token=async(email,verified=true)=>{const now=Math.floor(Date.now()/1000),a=enc({alg:'RS256',kid:jwk.kid})+'.'+enc({aud:'klimakoiq',iss:'https://securetoken.google.com/klimakoiq',sub:'test-owner',email,email_verified:verified,iat:now-1,auth_time:now-1,exp:now+600});return a+'.'+Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5',pair.privateKey,new TextEncoder().encode(a))).toString('base64url');};
  const oldFetch=global.fetch;let providerCalls=0;
  global.fetch=async url=>{if(String(url).startsWith('https://www.googleapis.com/'))return Response.json({keys:[jwk]},{headers:{'Cache-Control':'max-age=300'}});providerCalls++;return new Response('fixture',{status:206,headers:{'Content-Range':'bytes 0-6/7',ETag:'"fixture"'}});};
- const gate={limit:async()=>({success:true})},env={WEATHER_RELAY_ENABLED:'pilot',ATLAS_PILOT_EMAIL:'owner@example.test',FIREBASE_PROJECT_ID:'klimakoiq',ATLAS_IP_LIMIT:gate,ATLAS_USER_LIMIT:gate,ATLAS_ARCHIVE_LIMIT:gate,ATLAS_PROVIDER_LIMIT:gate};
+ const gate={limit:async()=>({success:true})},env={WEATHER_RELAY_ENABLED:'pilot',ATLAS_PILOT_EMAIL:'owner@example.test, SECOND@example.test ',FIREBASE_PROJECT_ID:'klimakoiq',ATLAS_IP_LIMIT:gate,ATLAS_USER_LIMIT:gate,ATLAS_ARCHIVE_LIMIT:gate,ATLAS_PROVIDER_LIMIT:gate};
  const req=(route,t)=>new Request('https://relay.example'+route,{headers:{Origin:'https://www.klimakoiq.com',...(t?{Authorization:'Bearer '+t}:{})}});
  try{
   assert.equal((await relay.fetch(req('/status'),env)).status,401);
   assert.equal((await relay.fetch(req('/status',await token('other@example.test')),env)).status,401);
   assert.equal((await relay.fetch(req('/status',await token('owner@example.test',false)),env)).status,401);
+  assert.equal((await relay.fetch(req('/status',await token('second@example.test')),env)).status,204);
+  assert.equal((await relay.fetch(req('/status',await token('second@example.test',false)),env)).status,401);
+  assert.equal((await relay.fetch(req('/status',await token('owner@example.test.evil.test')),env)).status,401);
   const t=await token('owner@example.test');
   assert.equal((await relay.fetch(req('/status',t),env)).status,204);
   assert.equal((await relay.fetch(req('/catalogs',t),env)).status,403);
@@ -140,5 +143,6 @@ test('private relay gate verifies signed owner identity before provider traffic'
   const r=await relay.fetch(req('/archive?path='+encodeURIComponent(path),t),env);
   assert.equal(r.status,206);assert.equal(await r.text(),'fixture');assert.equal(providerCalls,1);
   assert.equal((await relay.fetch(req('/status',t),{...env,ATLAS_PILOT_EMAIL:''})).status,503);
+  assert.equal((await relay.fetch(req('/status',t),{...env,ATLAS_PILOT_EMAIL:'owner@example.test,invalid'})).status,503);
  }finally{global.fetch=oldFetch;}
 });
