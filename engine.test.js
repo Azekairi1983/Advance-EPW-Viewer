@@ -633,5 +633,60 @@ test('coincident cooling sensitivity retains influential peak and vertical irrad
  const E=require('./engine'),S=require('./climate-study'),lines=fixture().split('\n');
  for(let j=8;j<lines.length;j++){const x=lines[j].split(',');x[6]=j===100?33:28;x[7]=j===100?29.5:18;x[8]=j===100?82:55;lines[j]=x.join(',');}
  const r=E.analyze(lines.join('\n')),ops=E.operationsStudy(r.exposure.samples),b=S.build(r,true);
- assert.equal(ops.peakAudit.review,true);assert.ok(ops.peakAudit.peak.combined>ops.peakAudit.withoutPeak.combined);assert.equal(ops.n,8760);assert.equal(r.verticalSolarOptions.length,2);assert.ok(r.verticalSolarOptions.every(x=>x.tilt===90));assert.match(b.interpretations.orientation,/Vertical façade hot-hour resource/);assert.match(b.interpretations.peakSensitivity,/Raw observation retained/);
+ assert.equal(ops.peakAudit.review,true);assert.ok(ops.peakAudit.peak.combined>ops.peakAudit.withoutPeak.combined);assert.equal(ops.n,8760);assert.equal(r.verticalSolarOptions.length,4);assert.ok(r.verticalSolarOptions.every(x=>x.tilt===90));assert.match(b.interpretations.orientation,/Vertical façade hot-hour resource/);assert.match(b.interpretations.peakSensitivity,/Raw observation retained/);
+});
+
+test('zone design intelligence covers 0 through 8 and honors moisture evidence',()=>{
+ const A=require('./adaptive-climate'),E=require('./engine'),r=analyze(fixture()),ops=E.operationsStudy(r.exposure.samples),cl=A.profile(r,ops),format=(x,k)=>String(x)+' '+k;
+ const summaries=[],actions=[];
+ for(let n=0;n<=8;n++){const zone=n<=6?n+'A':String(n),v=A.engineeringBasis(r,ops,cl,{zone},null,format);assert.equal(v.zone,zone);assert.equal(v.topics.length,7);assert.ok(v.topics.every(x=>x.action&&x.verify&&x.tradeoff));summaries.push(v.summary);actions.push(v.topics[0].action);}
+ assert.equal(new Set(summaries).size,9);assert.equal(new Set(actions).size,9);
+ const dry=A.engineeringBasis(r,ops,cl,{zone:'3B'},null,format),marine=A.engineeringBasis(r,ops,cl,{zone:'4C'},null,format);
+ assert.match(dry.moisture,/dry subtype/);assert.match(marine.moisture,/marine subtype/);
+ const estimate=A.engineeringBasis(r,ops,cl,{}, {zone:'4'},format);assert.match(estimate.source,/Provisional/);assert.match(estimate.moisture,/not assigned/);
+ const unknown=A.engineeringBasis(r,{...ops,annual:null},cl,{},null,format);assert.equal(unknown.zone,null);assert.equal(unknown.topics.length,0);assert.match(unknown.summary,/unavailable/);
+});
+test('Hong Kong stations remain distinct and zone basis reaches the report and CSV',()=>{
+ const D=require('./design-weather'),S=require('./climate-study'),P=require('./scientific-report'),lines=fixture().split('\n');
+ lines[0]='LOCATION,Hong Kong International,,HKG,TMY,450070,22.309,113.922,8,10';
+ for(let j=8;j<lines.length;j++){const x=lines[j].split(',');x[6]=30;x[7]=25;x[8]=75;lines[j]=x.join(',');}
+ const r=analyze(lines.join('\n')),b=S.build(r,true),brief=P.renderBrief(r,'hk.epw',true,{},b);
+ assert.equal(D.referenceZone(r.location).zone,'1A');assert.equal(D.referenceZone({...r.location,station:'450050',latitude:22.302,longitude:114.174}).zone,'2A');
+ assert.equal(b.climateBasis.zone,'1A');assert.equal(b.currency,'HKD');assert.match(brief,/typhoon/i);assert.match(brief,/Electricity \(Wiring\) Regulations/);assert.match(brief,/Climate-zone design response/);assert.match(S.csv(b),/Climate zone engineering basis/);assert.match(b.interpretations.orientation,/North.*|South.*/);assert.equal(r.verticalSolarOptions.length,4);
+});
+
+test('reference audit verifies Sha Tin and derives provisional moisture zones only with qualified rain',()=>{
+ const D=require('./design-weather');
+ assert.equal(D.referenceZone({station:'450390',latitude:22.402,longitude:114.21}).zone,'2A');
+ assert.equal(D.referenceZone({station:'450041',latitude:22.312,longitude:114.173}),null);
+ const make=(t,p,lat=40)=>({monthly:t.map((v,i)=>({meanTemperatureC:v,temperatureSamples:720,hours:720,precipitationMM:p[i]})),location:{latitude:lat},annual:{meanTemperatureC:t.reduce((a,b)=>a+b,0)/12},predesign:{rain:p.reduce((a,b)=>a+b,0)}});
+ const thermal=D.thermalScreen({hAshrae:2700,c10:1000});
+ const t=[4,6,9,12,15,18,20,20,17,13,9,5];
+ assert.equal(D.moistureScreen(make(t,[100,100,80,30,20,10,5,10,20,90,110,120]),thermal).zone,'4C');
+ assert.equal(D.moistureScreen(make(t,Array(12).fill(5)),thermal).zone,'4B');
+ const hot=Array(12).fill(28),zone=D.thermalScreen({hAshrae:0,c10:5500});
+ assert.equal(D.moistureScreen(make(hot,Array(12).fill(200)),zone).zone,'1A');
+ assert.equal(D.moistureScreen({...make(hot,Array(12).fill(200)),predesign:{rain:null}},zone),null);
+ assert.equal(D.thermalScreen({hAshrae:4500,c10:3000}).zone,'6');
+});
+
+test('cooling tower heat-water-solids balance reconciles and rejects invalid inputs',()=>{
+ const E=require('./engine'),q=E.towerWaterBalance(1000,.8,3,50),higher=E.towerWaterBalance(1000,.8,5,50);
+ assert.ok(Math.abs(q.evaporation-1000*3600*.8/2450)<1e-9);
+ assert.ok(Math.abs(q.makeup-q.evaporation-q.blowdown-q.drift)<1e-9);
+ assert.ok(Math.abs(q.achievedCycles-3)<1e-9);assert.ok(Math.abs(higher.achievedCycles-5)<1e-9);assert.ok(higher.makeup<q.makeup);
+ assert.equal(E.towerWaterBalance(1000,1.1,3),null);assert.equal(E.towerWaterBalance(1000,.8,1),null);
+ assert.equal(E.towerWaterBalance(1000,.8,3,1000).cyclesLimitedByDrift,true);
+});
+
+test('90.1-2022 reference climate is edition-specific and never silently substituted',()=>{
+ const D=require('./design-weather'),loc={country:'HKG',station:'450070',latitude:22.309,longitude:113.922};
+ const code=D.energyCodeZone(loc,{zone:'1A'});
+ assert.equal(code.zone,'1A');assert.match(code.edition,/169-2013/);
+ assert.match(D.energyCodeZone(loc,{zone:'2A'}).reason,/differs from newer/);
+ assert.equal(D.energyCodeZone({...loc,latitude:0},{zone:'1A'}).zone,null);
+ assert.equal(D.energyCodeZone({...loc,station:'450390'},{zone:'2A'}).status,'unverified');
+ assert.match(D.energyCodeZone({country:'USA',station:'722580'},{zone:'2A'}).reason,/county/);
+ assert.match(D.energyCodeZone({country:'CAN',station:'712010'},{zone:'4C'}).reason,/Table A-5/);
+ assert.equal(D.jurisdictionRows(loc,{zone:'1A'}).find(x=>x.system.includes('90.1-2022')).zone,'1A');
 });
