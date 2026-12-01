@@ -75,9 +75,8 @@ const zoneReferences={
  '875530':['Buenos Aires San Fernando',-34.455,-58.584,'3A','A-6'],
  '450070':['Hong Kong International',22.309,113.922,'1A','A-6'],
  '450050':['Hong Kong Observatory',22.302,114.174,'2A','A-6'],
- '450041':['Kowloon',22.312,114.173,'1A','A-6'],
  '450350':['Lau Fau Shan',22.469,113.984,'2A','A-6'],
- '450390':['Sha Tin',22.402,114.21,'1A','A-6'],
+ '450390':['Sha Tin',22.402,114.21,'2A','A-6'],
  '450320':['Ta Kwu Ling',22.529,114.156,'2A','A-6'],
  '450440':['Cheung Chau',22.201,114.027,'2A','A-6'],
  '404370':['Riyadh King Khaled Intl',24.958,46.699,'1B','A-6']
@@ -174,14 +173,27 @@ function compare(r,engine,format,options={}){
   const h=exposure?.hAshrae,c=exposure?.c10;
   if(![h,c].every(F)||h<0||c<0)return null;
   let z=null;
-  if(h>4000&&c<=2500)z=h>7000?'8':h>5000?'7':'6';
+  if(h>4000&&c<=3500)z=h>7000?'8':h>5000?'7':'6';
   else if(c<=3500&&h<=4000)z=h>3000?'5':h>2000?'4':'3';
   else if(h<=2000&&c>3500)z=c>6000?'0':c>5000?'1':'2';
-  return z===null?null:{system:'ASHRAE thermal-zone screening',zone:z,status:'EPW estimate',edition:'169-2013 thermal criteria (65°F and 50°F bases)',source:'https://www.nctcog.org/getContentAsset/f7cf8338-6ff5-4854-8182-fdc6532969c4/dfc3d011-8f63-43f6-9ed8-4b444333a1d0/ASHRAE-Standard-169-2013-CZ-Definition-Excerpts.pdf',reason:'HDD65°F '+Math.round(h*1.8)+'; CDD50°F '+Math.round(c*1.8)+'; typical year, not a published station classification'+(/[0-6]/.test(z)?'; moisture letter not assigned':'')};
+  return z===null?null:{system:'ASHRAE thermal-zone screening',zone:z,status:'EPW estimate',edition:'169-2021 Table A-2 thermal screening (65°F and 50°F bases)',source:'ANSI/ASHRAE Standard 169-2021, Appendix A, Table A-2',reason:'HDD65°F '+Math.round(h*1.8)+'; CDD50°F '+Math.round(c*1.8)+'; typical year, not a published station classification'+(/[0-6]/.test(z)?'; moisture letter not assigned':'')};
+ }
+ // Appendix A-3 moisture screening: EPW is a typical year, not station normals.
+ function moistureScreen(r,thermal){
+  const z=Number(thermal?.zone),months=r?.monthly,latitude=r?.location?.latitude;
+  if(!thermal||!Number.isInteger(z)||z<0||z>6||!Array.isArray(months)||months.length!==12||!F(latitude))return null;
+  const t=months.map(m=>m.temperatureSamples===m.hours?m.meanTemperatureC:null),p=months.map(m=>m.precipitationMM);
+  const sum=a=>a.reduce((x,y)=>x+y,0),annual=r.annual?.meanTemperatureC;
+  if(!t.every(F)||!p.every(v=>F(v)&&v>=0)||!F(r.predesign?.rain)||!F(annual)||sum(p)<=0)return null;
+  const summer=latitude>=0?[3,4,5,6,7,8]:[9,10,11,0,1,2],sp=summer.map(i=>p[i]),wp=p.filter((_,i)=>!summer.includes(i)),total=sum(p),fraction=sum(sp)/total,low=Math.min(...t),high=Math.max(...t);
+  const marine=z>=3&&z<=5&&low>=-3&&low<=18.3&&high<22&&t.filter(v=>v>10).length>=4&&Math.max(...wp)>0&&Math.max(...wp)>=3*Math.min(...sp);
+  const threshold=Math.max(0,20*(annual+(fraction>=.7?14:fraction<=.3?0:7)));
+  const letter=marine?'C':total<threshold?'B':'A';
+  return {...thermal,zone:String(z)+letter,system:'ASHRAE thermal and moisture screening',status:'EPW estimate',edition:'169-2021 Appendix A-3 and Table A-2',reason:thermal.reason.replace('; moisture letter not assigned','')+'; '+(marine?'monthly marine temperature and precipitation gates passed':'annual rain '+Math.round(total)+' mm; dry threshold '+Math.round(threshold)+' mm; high-sun rain share '+Math.round(fraction*100)+'%')+'; provisional typical-year result, not an adopted classification'};
  }
  function jurisdictionRows(location,design,options={}){
   const result=[{system:'ASHRAE Standard 169',zone:design.zone??null,edition:design.zoneEdition??null,source:design.zoneSource??null,status:design.zone?'published reference':'unavailable',reason:design.zone?'Published station or county reference, not adopted project code':'No qualified published station reference'}];
-  if(!design.zone){const screen=thermalScreen(options.exposure);if(screen)result.push(screen);}
+  if(!design.zone){const screen=thermalScreen(options.exposure);if(screen)result.push(moistureScreen(options.weather,screen)||screen);}
   if(isCalifornia(location)){
    const ca=options.californiaZone;
    result.push(ca?.key===coordinateKey(location)?ca:{system:'California Title 24 / CEC',source:cecSource,status:'pending',reason:'Online station-coordinate lookup not completed'});
@@ -193,5 +205,5 @@ function compare(r,engine,format,options={}){
   return result;
  }
 
-return {defs,parseHeader,parseCompanion,importStation,match,compare,parseZoneText,referenceZone,isCalifornia,coordinateKey,californiaRecord,lookupCalifornia,jurisdictionRows,isUS,ieccRecord,lookupIECC,thermalScreen};
+return {defs,parseHeader,parseCompanion,importStation,match,compare,parseZoneText,referenceZone,isCalifornia,coordinateKey,californiaRecord,lookupCalifornia,jurisdictionRows,isUS,ieccRecord,lookupIECC,thermalScreen,moistureScreen};
 });
