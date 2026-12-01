@@ -27,6 +27,7 @@ function b64(s){if(!/^[A-Za-z0-9_-]+$/.test(s))throw Error('Invalid token');retu
 function jsonPart(s){return JSON.parse(new TextDecoder().decode(b64(s)));}
 async function signingKeys(){if(Date.now()<expires)return keys;if(keyFetch)return keyFetch;
  keyFetch=(async()=>{const response=await fetch(JWKS,{redirect:'error',signal:AbortSignal.timeout(8000)});if(!response.ok)throw Error('Identity keys unavailable');const j=await response.json();if(!Array.isArray(j.keys)||!j.keys.length)throw Error('Identity keys unavailable');keys=j.keys;const age=Number(response.headers.get('cache-control')?.match(/max-age=(\d+)/i)?.[1]||300);expires=Date.now()+Math.max(0,Math.min(3600,age))*1000;return keys;})();try{return await keyFetch;}finally{keyFetch=null;}}
+function pilotEmails(value){const entries=typeof value==='string'?value.split(',').map(x=>x.trim().toLowerCase()):[];return entries.length>0&&entries.every(x=>/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(x))?entries:[];}
 export async function verifyIdentity(header,project='klimakoiq',pilotEmail=null){
  const token=String(header||'').match(/^Bearer ([A-Za-z0-9_.-]{1,8192})$/)?.[1];if(!token)throw Error('Sign in required');
  const parts=token.split('.');if(parts.length!==3)throw Error('Invalid token');
@@ -35,7 +36,7 @@ export async function verifyIdentity(header,project='klimakoiq',pilotEmail=null)
  const jwk=(await signingKeys()).find(k=>k.kid===h.kid&&k.kty==='RSA'&&(!k.alg||k.alg==='RS256')&&(!k.use||k.use==='sig'));if(!jwk)throw Error('Unknown signing key');
  const key=await crypto.subtle.importKey('jwk',jwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
  if(!await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,b64(parts[2]),new TextEncoder().encode(parts[0]+'.'+parts[1])))throw Error('Invalid signature');
- if(pilotEmail!==null&&(p.email_verified!==true||typeof p.email!=='string'||p.email.toLowerCase()!==pilotEmail.toLowerCase()))throw Error('Private pilot access required');
+ if(pilotEmail!==null&&(p.email_verified!==true||typeof p.email!=='string'||!pilotEmails(pilotEmail).includes(p.email.toLowerCase())))throw Error('Private pilot access required');
  return p.sub;
 }
 export default {async fetch(request,env){
@@ -47,7 +48,7 @@ export default {async fetch(request,env){
  // Explicit opt-in protects provider traffic until access conditions and rate limits are approved.
  const pilot=env?.WEATHER_RELAY_ENABLED==='pilot';
  if(env?.WEATHER_RELAY_ENABLED!=='true'&&!pilot)return reply('Weather relay is not enabled',503);
- if(pilot&&(!env.ATLAS_PILOT_EMAIL||!env.ATLAS_PILOT_EMAIL.includes('@')))return reply('Private pilot is not configured',503);
+ if(pilot&&!pilotEmails(env.ATLAS_PILOT_EMAIL).length)return reply('Private pilot is not configured',503);
  try{
   if(!env?.ATLAS_IP_LIMIT?.limit||!env?.ATLAS_USER_LIMIT?.limit||!env?.ATLAS_ARCHIVE_LIMIT?.limit||!env?.ATLAS_PROVIDER_LIMIT?.limit)return reply('Weather service protection is not configured',503);
   if(!(await env.ATLAS_IP_LIMIT.limit({key:request.headers.get('CF-Connecting-IP')||'unknown'})).success)return reply('Request limit reached; retry later',429);
