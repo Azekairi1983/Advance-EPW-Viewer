@@ -101,3 +101,20 @@ test('range reader rejects checksum corruption and respects cancellation',async(
  await assert.rejects(()=>Z.read(async()=>new Response(bad,{status:200})),/checksum/);
  const ctl=new AbortController();ctl.abort();await assert.rejects(()=>Z.read(async()=>{throw Error('must not fetch')},{signal:ctl.signal}),{name:'AbortError'});
 });
+
+test('transient range failures retry once, then automatically retrieve the full archive',async()=>{
+ const {zip,content}=remoteFixture(),calls=[];
+ const result=await Z.read(async(range)=>{calls.push(range);if(range)throw new TypeError('connection interrupted');return new Response(zip);},{retryDelay:0});
+ assert.equal(result.content,content);assert.equal(result.mode,'full-memory');assert.equal(calls.length,3);assert.equal(calls[2],null);
+});
+test('malformed partial response falls back to a verified full ZIP; denied and rate-limited requests stop',async()=>{
+ const {zip,content}=remoteFixture();let calls=0;
+ const result=await Z.read(async(range)=>{calls++;return range?new Response(zip.subarray(0,100),{status:206,headers:{'Content-Range':'bytes 0-99/'+zip.length}}):new Response(zip);});
+ assert.equal(result.content,content);assert.equal(result.mode,'full-memory');assert.equal(calls,2);
+ for(const status of [401,403,404,429]){calls=0;await assert.rejects(()=>Z.read(async()=>{calls++;return new Response('',{status});}),new RegExp(String(status)));assert.equal(calls,1);}
+});
+test('full-memory retrieval retries a transient upstream failure without reopening partial mode',async()=>{
+ const {zip,content}=remoteFixture(),calls=[];
+ const result=await Z.read(async(range)=>{calls.push(range);if(range)return new Response('',{status:416});if(calls.length===2)return new Response('',{status:502});return new Response(zip);},{retryDelay:0});
+ assert.equal(result.content,content);assert.deepEqual(calls,['bytes=-65557',null,null]);
+});
