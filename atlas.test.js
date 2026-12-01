@@ -177,3 +177,10 @@ test('Google X.509 fallback verifies real RSA certificates and fails closed when
   await assert.rejects(()=>unavailable.verifyIdentity('Bearer '+token,'klimakoiq','','owner-uid'),/Identity keys unavailable/);
  }finally{global.fetch=oldFetch;fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('rate limit stops requests and preserves retry delay and source',async()=>{
+ let calls=0;await assert.rejects(()=>Z.read(async()=>{calls++;return new Response('',{status:429,headers:{'Retry-After':'120','X-Weather-Error':'upstream-rate-limit'}});}),e=>e.status===429&&e.retryAfter===120&&e.message.includes('upstream-rate-limit'));assert.equal(calls,1);
+});
+test('provider fetch follows only exact-resource canonical redirects',async()=>{
+ const {fetchWeather}=await import('./weather-relay/worker.mjs');const original=global.fetch;let calls=0;const target='https://climate.onebuilding.org'+path;try{global.fetch=async()=>++calls===1?new Response(null,{status:301,headers:{Location:'https://www.climate.onebuilding.org'+path}}):new Response('fixture');assert.equal(await(await fetchWeather(target,{})).text(),'fixture');assert.equal(calls,2);global.fetch=async()=>new Response(null,{status:302,headers:{Location:'https://evil.test'+path}});await assert.rejects(()=>fetchWeather(target,{}),/provider-redirect-invalid/);}finally{global.fetch=original;}
+});
