@@ -191,6 +191,21 @@ function compare(r,engine,format,options={}){
   const letter=marine?'C':total<threshold?'B':'A';
   return {...thermal,zone:String(z)+letter,system:'ASHRAE thermal and moisture screening',status:'EPW estimate',edition:'169-2021 Appendix A-3 and Table A-2',reason:thermal.reason.replace('; moisture letter not assigned','')+'; '+(marine?'monthly marine temperature and precipitation gates passed':'annual rain '+Math.round(total)+' mm; dry threshold '+Math.round(threshold)+' mm; high-sun rain share '+Math.round(fraction*100)+'%')+'; provisional typical-year result, not an adopted classification'};
  }
+ // The supplied unamended 90.1-2022 reference list cites 169-2013.
+ // Do not silently substitute a newer station classification or an IECC polygon.
+ const annex901Stations={
+  '450070':[22.32,113.92,'1A'],
+  '450050':[22.30,114.17,'2A'],
+  '984290':[14.52,121.00,'0A'],
+  '404370':[24.93,46.72,'1B']
+ };
+ function energyCodeZone(location,design){
+  const id=String(location.station||'').trim(),v=annex901Stations[id],us=isUS(location),can=['CAN','CA','CANADA'].includes(normal(location.country));
+  const section=us?'5.1.5.1':'5.1.5.2',table=us?'B-1':can?'A-5':'A-6';
+  const base={system:'ASHRAE 90.1-2022 reference climate zone',zone:null,edition:'169-2013 (as cited in unamended 90.1-2022)',source:'ASHRAE 90.1-2022 Section '+section+'; Section 13; Annex 1 / 169-2013 Table '+table,scope:'Reference for the supplied edition only; confirm adoption, amendments and actual project location'};
+  if(!us&&!can&&v){const [latitude,longitude,zone]=v;if(zoneMatch(location,{id,latitude,longitude,zone,edition:'169-2013'}))return {...base,zone,status:'published reference',reason:'Coordinate-matched Annex 1 station'+(design.zone&&design.zone!==zone?'; differs from newer published station classification '+design.zone:'')+'; no compliance or local adoption implied'};}
+  return {...base,status:'unverified',reason:(us?'Verify actual project county in referenced Table B-1; historical site data require building-official approval.':can?'Verify referenced Table A-5 station or applicable unlisted-site classification.':'Verify referenced Table A-6 station or use A3/Table A-3 with qualified climatic data for unlisted sites.')+' Newer published zone and EPW estimates are separate engineering context.'};
+ }
  function jurisdictionRows(location,design,options={}){
   const result=[{system:'ASHRAE Standard 169',zone:design.zone??null,edition:design.zoneEdition??null,source:design.zoneSource??null,status:design.zone?'published reference':'unavailable',reason:design.zone?'Published station or county reference, not adopted project code':'No qualified published station reference'}];
   if(!design.zone){const screen=thermalScreen(options.exposure);if(screen)result.push(moistureScreen(options.weather,screen)||screen);}
@@ -202,8 +217,9 @@ function compare(r,engine,format,options={}){
    const us=options.ieccZone;
    result.push(us?.key===coordinateKey(location)?us:{...ieccBase(location),status:'pending',reason:'Online county polygon lookup not completed'});
   }
+  result.push(energyCodeZone(location,design));
   return result;
  }
 
-return {defs,parseHeader,parseCompanion,importStation,match,compare,parseZoneText,referenceZone,isCalifornia,coordinateKey,californiaRecord,lookupCalifornia,jurisdictionRows,isUS,ieccRecord,lookupIECC,thermalScreen,moistureScreen};
+return {defs,parseHeader,parseCompanion,importStation,match,compare,parseZoneText,referenceZone,isCalifornia,coordinateKey,californiaRecord,lookupCalifornia,jurisdictionRows,isUS,ieccRecord,lookupIECC,thermalScreen,moistureScreen,energyCodeZone};
 });
