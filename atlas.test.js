@@ -72,3 +72,49 @@ test('selected weather intake rejects wrong period or station and accepts actual
 });
 
 test('one-click station intake defaults to latest dated reference period',()=>{const v=[{file:'full.zip',period:'Provider dataset'},{file:'old.zip',period:'2007-2021'},{file:'new.zip',period:'2011-2025'}];assert.equal(C.orderVariants(v)[0].file,'new.zip');assert.equal(v[0].file,'full.zip');});
+
+const Z=require('./remote-weather-zip'),{deflateRawSync}=require('node:zlib');
+function remoteFixture(){
+ const parts=[],central=[];let offset=0;
+ const content='LOCATION,Test,CA,USA,TMYx,722900,32,-117,-8,0\n'+('weather\n'.repeat(2000));
+ for(const [name,data,method] of [['actual.epw',Buffer.from(content),8],['actual.wea',Buffer.alloc(250000,42),0],['actual.ddy',Buffer.from('design'),0]]){
+  const n=Buffer.from(name),packed=method===8?deflateRawSync(data):data,crc=Z.crc32(data),l=Buffer.alloc(30),c=Buffer.alloc(46);
+  l.writeUInt32LE(0x04034b50);l.writeUInt16LE(method,8);l.writeUInt32LE(crc,14);l.writeUInt32LE(packed.length,18);l.writeUInt32LE(data.length,22);l.writeUInt16LE(n.length,26);
+  c.writeUInt32LE(0x02014b50);c.writeUInt16LE(method,10);c.writeUInt32LE(crc,16);c.writeUInt32LE(packed.length,20);c.writeUInt32LE(data.length,24);c.writeUInt16LE(n.length,28);c.writeUInt32LE(offset,42);
+  parts.push(l,n,packed);central.push(c,n);offset+=l.length+n.length+packed.length;
+ }
+ const dir=Buffer.concat(central),end=Buffer.alloc(22);end.writeUInt32LE(0x06054b50);end.writeUInt16LE(3,8);end.writeUInt16LE(3,10);end.writeUInt32LE(dir.length,12);end.writeUInt32LE(offset,16);
+ return {content,zip:Buffer.concat([...parts,dir,end])};
+}
+test('range-first ZIP extraction transfers less than whole archive and preserves checksum and metadata',async()=>{
+ const {zip,content}=remoteFixture(),requests=[];
+ const get=async(range,tag)=>{requests.push({range,tag});const [start,end]=range.startsWith('bytes=-')?[Math.max(0,zip.length-Number(range.slice(7))),zip.length-1]:range.slice(6).split('-').map(Number);return new Response(zip.subarray(start,end+1),{status:206,headers:{'Content-Range':'bytes '+start+'-'+end+'/'+zip.length,ETag:'"fixture"'}});};
+ const result=await Z.read(get);assert.equal(result.mode,'partial-range');assert.equal(result.content,content);assert.equal(result.filename,'actual.epw');assert.equal(result.companions.length,2);assert.ok(result.transferred<zip.length);assert.ok(requests.slice(1).every(r=>r.tag==='"fixture"'));
+});
+test('ignored and unsupported ranges fall back automatically without duplicate full download',async()=>{
+ const {zip,content}=remoteFixture();let requests=0;
+ let r=await Z.read(async()=>{requests++;return new Response(zip,{status:200});});assert.equal(r.mode,'full-memory');assert.equal(r.content,content);assert.equal(requests,1);
+ requests=0;r=await Z.read(async(range)=>{requests++;return range?new Response('',{status:416}):new Response(zip,{status:200});});assert.equal(r.mode,'full-memory');assert.equal(r.content,content);assert.equal(requests,2);
+});
+test('range reader rejects checksum corruption and respects cancellation',async()=>{
+ const {zip}=remoteFixture(),bad=Buffer.from(zip);const offset=bad.indexOf(Buffer.from([0x50,0x4b,0x01,0x02]));bad.writeUInt32LE(0,offset+16);
+ await assert.rejects(()=>Z.read(async()=>new Response(bad,{status:200})),/checksum/);
+ const ctl=new AbortController();ctl.abort();await assert.rejects(()=>Z.read(async()=>{throw Error('must not fetch')},{signal:ctl.signal}),{name:'AbortError'});
+});
+
+test('transient range failures retry once, then automatically retrieve the full archive',async()=>{
+ const {zip,content}=remoteFixture(),calls=[];
+ const result=await Z.read(async(range)=>{calls.push(range);if(range)throw new TypeError('connection interrupted');return new Response(zip);},{retryDelay:0});
+ assert.equal(result.content,content);assert.equal(result.mode,'full-memory');assert.equal(calls.length,3);assert.equal(calls[2],null);
+});
+test('malformed partial response falls back to a verified full ZIP; denied and rate-limited requests stop',async()=>{
+ const {zip,content}=remoteFixture();let calls=0;
+ const result=await Z.read(async(range)=>{calls++;return range?new Response(zip.subarray(0,100),{status:206,headers:{'Content-Range':'bytes 0-99/'+zip.length}}):new Response(zip);});
+ assert.equal(result.content,content);assert.equal(result.mode,'full-memory');assert.equal(calls,2);
+ for(const status of [401,403,404,429]){calls=0;await assert.rejects(()=>Z.read(async()=>{calls++;return new Response('',{status});}),new RegExp(String(status)));assert.equal(calls,1);}
+});
+test('full-memory retrieval retries a transient upstream failure without reopening partial mode',async()=>{
+ const {zip,content}=remoteFixture(),calls=[];
+ const result=await Z.read(async(range)=>{calls.push(range);if(range)return new Response('',{status:416});if(calls.length===2)return new Response('',{status:502});return new Response(zip);},{retryDelay:0});
+ assert.equal(result.content,content);assert.deepEqual(calls,['bytes=-65557',null,null]);
+});

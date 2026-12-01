@@ -67,3 +67,27 @@ jobs:
             done
             echo "$(basename "$f"): $pages nonblank pages verified"
           done
+
+  selected-weather-range:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read Egg Island EPW directly from remote ZIP in memory
+        run: |
+          node <<'JS'
+          const Z=require('./remote-weather-zip'),C=require('./atlas-core'),E=require('./engine'),assert=require('node:assert/strict');
+          const url='https://climate.onebuilding.org/WMO_Region_4_North_and_Central_America/CAN_Canada/AB_Alberta/CAN_AB_Egg.Island.714040_TMYx.2009-2023.zip';
+          (async()=>{
+            const get=async(range,validator)=>{const headers={Origin:'https://www.klimakoiq.com','Accept-Encoding':'identity'};if(range)headers.Range=range;if(validator)headers['If-Range']=validator;const r=await fetch(url,{headers,redirect:'error',signal:AbortSignal.timeout(35000)});console.log('Provider response',r.status,JSON.stringify({range:r.headers.get('content-range'),allowOrigin:r.headers.get('access-control-allow-origin'),etag:r.headers.get('etag'),modified:r.headers.get('last-modified')}));return r;};
+            const result=await Z.read(get,{onProgress:console.log});
+            const h=result.content.split(/\r?\n/,1)[0].split(',');
+            assert.equal(h[5].trim(),'714040');
+            assert.match(result.filename,/Egg\.Island\.714040_TMYx\.2009-2023\.epw$/i);
+            const study=E.analyze(result.content);
+            assert.ok(study&&typeof study==='object');
+            console.log(JSON.stringify({filename:result.filename,mode:result.mode,transferred:result.transferred,archiveBytes:result.archiveBytes,companions:result.companions,lines:result.content.split(/\r?\n/).length,analysisCompleted:true}));
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS

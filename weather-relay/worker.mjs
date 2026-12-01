@@ -32,13 +32,13 @@ export async function verifyIdentity(header,project='klimakoiq'){
  const parts=token.split('.');if(parts.length!==3)throw Error('Invalid token');
  const h=jsonPart(parts[0]),p=jsonPart(parts[1]),now=Math.floor(Date.now()/1000);
  if(h.alg!=='RS256'||typeof h.kid!=='string'||!h.kid||p.aud!==project||p.iss!=='https://securetoken.google.com/'+project||typeof p.sub!=='string'||!p.sub||p.sub.length>128||!Number.isInteger(p.exp)||p.exp<=now||!Number.isInteger(p.iat)||p.iat>now||!Number.isInteger(p.auth_time)||p.auth_time>now)throw Error('Invalid identity');
- const jwk=(await signingKeys()).find(k=>k.kid===h.kid&&k.kty==='RSA'&&k.alg==='RS256'&&k.use==='sig');if(!jwk)throw Error('Unknown signing key');
+ const jwk=(await signingKeys()).find(k=>k.kid===h.kid&&k.kty==='RSA'&&(!k.alg||k.alg==='RS256')&&(!k.use||k.use==='sig'));if(!jwk)throw Error('Unknown signing key');
  const key=await crypto.subtle.importKey('jwk',jwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
  if(!await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,b64(parts[2]),new TextEncoder().encode(parts[0]+'.'+parts[1])))throw Error('Invalid signature');
  return p.sub;
 }
 export default {async fetch(request,env){
- const origin=request.headers.get('Origin'),headers={'Vary':'Origin','Access-Control-Allow-Origin':origin||'null','Access-Control-Allow-Methods':'GET, OPTIONS','Access-Control-Allow-Headers':'Authorization','Access-Control-Max-Age':'300','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
+ const origin=request.headers.get('Origin'),headers={'Vary':'Origin','Access-Control-Allow-Origin':origin||'null','Access-Control-Allow-Methods':'GET, OPTIONS','Access-Control-Allow-Headers':'Authorization, Range, If-Range','Access-Control-Expose-Headers':'Content-Range, ETag, Last-Modified','Access-Control-Max-Age':'300','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
  const reply=(s,status)=>new Response(s,{status,headers:{...headers,'Content-Type':'text/plain;charset=utf-8'}});
  if(!ORIGINS.has(origin))return new Response('Origin not permitted',{status:403});
  if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
@@ -53,11 +53,13 @@ export default {async fetch(request,env){
   const u=new URL(request.url),target=upstream(u.pathname,u.searchParams);if(!target)return reply('Unknown resource',404);
   if(u.pathname==='/archive'&&!(await env.ATLAS_ARCHIVE_LIMIT.limit({key:uid})).success)return reply('Archive request limit reached; retry later',429);
   if(!(await env.ATLAS_PROVIDER_LIMIT.limit({key:'provider'})).success)return reply('Provider request limit reached; retry later',429);
-  const res=await fetch(target,{redirect:'error',signal:AbortSignal.timeout(25000),headers:{'Accept':'*/*'}});
-  if(!res.ok)return reply('Provider HTTP '+res.status,502);
+  const range=request.headers.get('Range'),validator=request.headers.get('If-Range'),upHeaders={'Accept':'*/*','Accept-Encoding':'identity'};
+  if(range){if(u.pathname!=='/archive'||!/^bytes=(?:-65557|\d{1,8}-\d{1,8})$/.test(range))return reply('Unsupported byte range',400);const m=range.match(/^bytes=(\d+)-(\d+)$/);if(m&&(Number(m[2])<Number(m[1])||Number(m[2])>=32*1024*1024))return reply('Invalid byte range',400);upHeaders.Range=range;if(validator){if(validator.length>200||/[\r\n]/.test(validator))return reply('Invalid archive validator',400);upHeaders['If-Range']=validator;}}
+  const res=await fetch(target,{redirect:'error',signal:AbortSignal.timeout(25000),headers:upHeaders});if(!res.ok){await res.body?.cancel();const status=[400,403,404,410,413,416,429].includes(res.status)?res.status:502;return reply('Provider HTTP '+res.status,status);}
   const len=Number(res.headers.get('content-length'));if(len>MAX)return reply('Source exceeds size limit',413);
   if(!res.body)return reply('Empty provider response',502);
   let bytes=0;const bounded=res.body.pipeThrough(new TransformStream({transform(chunk,controller){bytes+=chunk.byteLength;if(bytes>MAX)controller.error(Error('Source exceeds size limit'));else controller.enqueue(chunk);}}));
-  return new Response(bounded,{headers:{...headers,'Content-Type':u.pathname==='/archive'?'application/zip':u.pathname==='/kml'?'application/vnd.google-earth.kml+xml':'text/html;charset=utf-8'}});
+  const partial={};for(const name of ['Content-Range','ETag','Last-Modified']){const value=res.headers.get(name);if(value)partial[name]=value;}
+  return new Response(bounded,{status:res.status===206?206:200,headers:{...headers,...partial,'Content-Type':u.pathname==='/archive'?'application/zip':u.pathname==='/kml'?'application/vnd.google-earth.kml+xml':'text/html;charset=utf-8'}});
  }catch(e){return reply('Weather provider request failed: '+String(e.message||e),502);}
 }};
