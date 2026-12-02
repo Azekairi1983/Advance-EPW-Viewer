@@ -47,7 +47,9 @@ function normalizeLocation(doc,study){
  const section=makeNode(doc,'section','station-location kq-unified-location');
  section.append(makeNode(doc,'div','kicker','00 / WEATHER STATION LOCATION'),makeNode(doc,'h2',null,'Weather station location'));
  const q=study?.dashboard?.station;
- const meta=makeNode(doc,'p','meta',validStation(q)?'EPW station coordinates: '+coord(q):'Valid station coordinates were not supplied in the EPW header.');
+ let validatedMetadata='';
+ if(typeof study?.full==='string'){try{const full=new doc.defaultView.DOMParser().parseFromString(study.full,'text/html');validatedMetadata=full.querySelector('.station-location p.meta')?.textContent.trim()||'';}catch{}}
+ const meta=makeNode(doc,'p','meta',validStation(q)?validatedMetadata||'EPW station coordinates: '+coord(q):'Valid station coordinates were not supplied in the EPW header.');
  section.append(meta);
  const grid=makeNode(doc,'div','station-maps');
  for(const kind of ['globe','local']){
@@ -95,6 +97,6 @@ function getMaps(study,timeout=10000){
  })();
  stationMaps.set(study,task);return task;
 }
-const api={normalizeLocation,coordinateLocator,getMaps,async prepare(frame,study,signal){const maps=await getMaps(study);if(!signal.aborted&&frame.isConnected)return apply(frame,maps);return 0;}};
+const api={normalizeLocation,coordinateLocator,getMaps,async prepare(frame,study,signal){const maps=await getMaps(study);if(!signal.aborted&&frame.isConnected){const n=apply(frame,maps);await Promise.race([Promise.allSettled(Array.from(frame.contentDocument.querySelectorAll('.kq-unified-location img'),img=>img.decode?.())),new Promise(resolve=>setTimeout(resolve,500))]);return n;}return 0;}};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportMaps=api;
 })(typeof window!=='undefined'?window:globalThis);
