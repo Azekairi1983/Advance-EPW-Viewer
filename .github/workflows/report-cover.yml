@@ -2,22 +2,25 @@ name: Report presentation validation
 on:
   pull_request:
     branches: [main]
-    paths: ['classic/report-cover-presentation.js', 'classic/original-workspace-client.js', 'classic/ace.html', 'tests/report-cover.test.cjs', '.github/workflows/report-cover.yml']
+    paths: ['classic/report-cover-presentation.js', 'classic/original-workspace-client.js', 'classic/ace.html', 'tests/report-cover.test.cjs', 'tests/report-print-browser.test.cjs', 'classic/report-map-presentation.js', '.github/workflows/report-cover.yml']
   push:
     branches: [main]
-    paths: ['classic/report-cover-presentation.js', 'classic/original-workspace-client.js', 'classic/ace.html', 'tests/report-cover.test.cjs', '.github/workflows/report-cover.yml']
+    paths: ['classic/report-cover-presentation.js', 'classic/original-workspace-client.js', 'classic/ace.html', 'tests/report-cover.test.cjs', 'tests/report-print-browser.test.cjs', 'classic/report-map-presentation.js', '.github/workflows/report-cover.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   report-cover:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: node --check classic/report-cover-presentation.js && node --check classic/original-workspace-client.js
-      - run: npm install --no-save --ignore-scripts --no-audit --no-fund jsdom@26.1.0
+      - run: npm install --no-save --ignore-scripts --no-audit --no-fund jsdom@26.1.0 playwright-core@1.51.1
       - run: node --test tests/report-cover.test.cjs
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends poppler-utils
+      - run: command -v google-chrome && command -v pdftoppm && command -v pdfinfo && command -v pdftotext
+      - run: node --test tests/report-print-browser.test.cjs
