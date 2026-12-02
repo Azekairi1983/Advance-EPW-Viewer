@@ -110,10 +110,12 @@ function prepareReportPrint(doc,snapshot){
  const header=doc.querySelector('header');
  const source=snapshot.reportSource||header?.querySelector('.source-file')?.textContent?.replace(/^Weather file:\s*/i,'')?.trim()||header?.querySelector('p.meta')?.textContent?.split(' · ')[0]?.trim()||'';
  const location=typeof snapshot.location==='string'?snapshot.location:header?.querySelector('.location')?.textContent||'Weather study';
- const stem=(/\.(epw|zip)$/i.test(source)?source:location).replace(/\.(epw|zip)$/i,'').replace(/[<>:"/\\|?*\x00-\x1f\x7f]/g,'_').replace(/[. ]+$/,'').trim().slice(0,160)||'Weather study';
+ // Keep the export name concise; the exact EPW source remains in the cover and study details.
+ const fallback=String(source).split(/[\\/]/).pop().replace(/\.(epw|zip)$/i,'').replace(/(?:[._-]\d{5,7})?(?:[._-]TMY.*)$/i,'');
+ const stem=(location==='Weather study'&&fallback?fallback:location).replace(/\.(epw|zip)$/i,'').replace(/\bCS(?=\s*,|$)/gi,'').replace(/[._]+/g,' ').replace(/[\s,]+/g,' ').replace(/[<>:"/\\|?*\x00-\x1f\x7f]/g,' ').trim().replace(/\s+/g,'_').slice(0,60).replace(/[._ ]+$/,'')||'Weather_Study';
  const originalKind=header?.querySelector('h1')?.textContent?.trim()||'Climate Report';
- const kind=originalKind==='Full Report'?'Full Technical Evidence Report':originalKind==='Engineering Report'?'Engineering Design Report':originalKind;
- const title='KlimaKoIQ climate study - '+stem+' - '+kind;
+ const kind=/^Full\b/i.test(originalKind)?'Full':/^Engineering\b/i.test(originalKind)?'Engineering':/^Executive\b/i.test(originalKind)?'Executive':'Climate';
+ const title='KlimaKoIQ_'+stem+'_'+kind;
  doc.title=title;
  const style=doc.createElement('style');style.textContent=`
  @page{size:letter;margin:0}

@@ -179,3 +179,17 @@ test('map pair is shared within the same study; unavailable tiles use honest coo
  assert.match(decodeURIComponent(pair.local.url),/geographic basemap not captured/);
  assert.deepEqual(await maps.getMaps({dashboard:{station:{lat:100,lon:0}}},5),{});
 });
+
+test('PDF export names are concise and distinguish editions while preserving source metadata',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const client=fs.readFileSync(path.join(__dirname,'../classic/original-workspace-client.js'),'utf8');
+ const formatter=new Function(client.slice(client.indexOf('function prepareReportPrint('),client.indexOf('async function boundedReportMaps'))+';return prepareReportPrint')();
+ const snapshot={location:'Vancouver.Harbour.CS, BC, CAN',reportSource:'CAN_BC_Vancouver.Harbour.CS.712010_TMYx.2011-2025.epw'};
+ for(const [kind,suffix] of [['Executive Brief','Executive'],['Engineering Report','Engineering'],['Full Report','Full']]){
+ const doc=new JSDOM('<html><head></head><body><header><h1>'+kind+'</h1></header></body></html>').window.document;
+ assert.equal(formatter(doc,snapshot),'KlimaKoIQ_Vancouver_Harbour_BC_CAN_'+suffix);
+ assert.equal(doc.title,'KlimaKoIQ_Vancouver_Harbour_BC_CAN_'+suffix);
+ }
+ const doc=new JSDOM('<html><head></head><body><header><h1>Full Report</h1></header></body></html>').window.document;
+ assert.equal(formatter(doc,{location:'São Paulo, BRA',reportSource:'BRA_station.epw'}),'KlimaKoIQ_São_Paulo_BRA_Full');
+});
