@@ -1,7 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {JSDOM}=require('jsdom');
-const {countryCode,allowedLicense,makeCover,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect,firstQualified,reuseStudyPhoto}=require('../classic/report-cover-presentation.js');
+const {countryCode,allowedLicense,makeCover,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect,firstQualified,reuseStudyPhoto,pendingPhoto,boundedResult,photoState}=require('../classic/report-cover-presentation.js');
 test('country identification is conservative, including flags for global ISO locations',()=>{
  for(const [l,s,c] of [['Jeddah, MK, SAU','SAU_MK.epw','sa'],['Vancouver, BC, CAN','CAN_BC.epw','ca'],['Tokyo, JPN','JPN_Tokyo.epw','jp'],['San Diego, CA, USA','USA_CA.epw','us'],['London, United Kingdom','GBR_London.epw','gb'],['Unknown','ZAF_station.epw','za'],['Unknown','weather.epw',null],['Tokyo, JPN','USA_CA.epw',null]])assert.equal(countryCode(l,s),c);
 });
@@ -101,4 +101,27 @@ test('same study reuses qualifying photo without provider calls; different studi
  assert.equal(await reuseStudyPhoto(study,async()=>{calls++;throw Error('must not call');}),photo);
  assert.equal(await reuseStudyPhoto(another,async()=>{calls++;return other;}),other);
  assert.equal(calls,2);
+});
+
+test('printing can proceed even if an optional photo never returns',async()=>{
+ const never=new Promise(()=>{});
+ assert.equal(await boundedResult(never,15),null);
+ assert.equal(await boundedResult(Promise.reject(Error('network')),15),null);
+ assert.deepEqual(await boundedResult(Promise.resolve({photo:true}),100),{photo:true});
+});
+test('photo preparation and export share one inflight provider search',async()=>{
+ let calls=0,finish;const snapshot={},photo={title:'HD'};
+ const first=pendingPhoto(snapshot,()=>{calls++;return new Promise(resolve=>{finish=resolve;});});
+ const second=pendingPhoto(snapshot,()=>{calls++;throw Error('duplicate search');});
+ assert.equal(first,second);assert.equal(photoState(snapshot),'preparing');
+ await Promise.resolve();assert.equal(calls,1);
+ assert.equal(await boundedResult(first,10),null);assert.equal(photoState(snapshot),'preparing');
+ finish(photo);assert.equal(await first,photo);assert.equal(await second,photo);
+ assert.equal(photoState(snapshot),'ready');assert.equal(await pendingPhoto(snapshot,()=>{throw Error('should reuse');}),photo);
+});
+test('unavailable photo searches have a cooldown, preventing repeated export requests',async()=>{
+ const snapshot={};let count=0;
+ assert.equal(await pendingPhoto(snapshot,async()=>{count++;return null;}),null);
+ assert.equal(photoState(snapshot),'unavailable');
+ assert.equal(await pendingPhoto(snapshot,async()=>{count++;return {}; }),null);assert.equal(count,1);
 });
