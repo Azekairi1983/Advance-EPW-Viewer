@@ -282,8 +282,12 @@
     .kq-load-kicker {color:#92d7d0;font-size:10px;letter-spacing:1.5px;font-weight:700;}
     .kq-load-card h2 {font-size:clamp(20px,5vw,27px);color:#f0fbff;margin:9px 0 6px;line-height:1.18;}
     .kq-load-card p {font-size:13px;color:#c7dce7;line-height:1.45;margin:8px 0;}
-    .kq-load-track {height:4px;margin:19px 0 11px;border-radius:5px;background:#ffffff20;overflow:hidden;}
-    .kq-load-track i {display:block;width:35%;height:100%;border-radius:5px;background:linear-gradient(90deg,#6bd9cd,#ffc78e);animation:kqSweep 1.5s ease-in-out infinite alternate;}
+    .kq-load-metrics {display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;margin:15px 0 4px;font-size:11px;color:#b7cbd7;text-align:left;}
+    .kq-load-metrics strong {font-size:clamp(24px,6vw,32px);font-variant-numeric:tabular-nums;color:#e9fff9;line-height:1;}
+    #kq-load-elapsed {margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap;}
+    .kq-load-track {height:5px;margin:6px 0 11px;border-radius:5px;background:#ffffff20;overflow:hidden;}
+    .kq-load-track i {display:block;width:0;height:100%;border-radius:5px;background:linear-gradient(90deg,#6bd9cd,#ffc78e);transition:width .25s ease;}
+    @media(prefers-reduced-motion:reduce){.kq-load-track i{transition:none;}}
     @keyframes kqSweep {from {transform:translateX(-100%);} to {transform:translateX(285%);}}
     .kq-load-steps {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;list-style:none;padding:0;margin:0 0 15px;font-size:11px;color:#a0b5c2;}
     .kq-load-steps li {border-top:2px solid #ffffff24;padding-top:7px;}
