@@ -148,8 +148,8 @@
             <h4>Climate intelligence report</h4><p>Professionally formatted PDF with cover, contents and engineering evidence.</p>
             <label for="pdfReportType">Report edition</label><select id="pdfReportType"><option value="brief" selected>Engineering Design Report</option><option value="executive">Executive Brief</option><option value="full">Full Technical Evidence Report</option></select>
             <label class="kq-photo-option"><input type="checkbox" id="pdfCoverPhoto" checked><span>Include architectural cover photograph<small>National architecture or local landmark. Photo providers may receive the country or approximate station coordinates.</small></span></label>
-            <div class="kq-photo-prep"><button type="button" id="preparePDFPhoto" disabled>Prepare cover photograph</button><span id="pdfPhotoStatus" role="status" aria-live="polite">Analyze a weather file first.</span></div>
             <button id="downloadPDFReport" class="accent" disabled>Download PDF report</button>
+            <div id="pdfExportProgress" class="kq-pdf-progress" hidden><div class="kq-pdf-progress-head"><span id="pdfExportLabel" role="status" aria-live="polite">Generating report…</span><strong id="pdfExportPercent">0%</strong></div><progress id="pdfExportBar" value="0" max="100" aria-label="Estimated report preparation progress"></progress></div>
           </div>
         </div>
       </div>
@@ -161,7 +161,7 @@
       .kq-export-panel h4{margin:0;color:inherit;font-size:16px;font-weight:700}.kq-export-panel p{margin:0 0 4px;font-size:13px;line-height:1.4;color:inherit;opacity:.78}
       .kq-export-panel label{display:block!important;font-size:12px;font-weight:600;margin:0;color:inherit}.kq-export-panel select{width:100%!important;max-width:none!important;box-sizing:border-box;margin:0!important;min-height:42px;font-size:14px}
       .kq-csv-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.kq-export-panel button{font-size:13px;border:1px solid #0c5365;border-radius:6px;margin:0!important;padding:10px 12px;box-shadow:none}.kq-csv-actions button{background:#e9f3f5!important;color:#143c4d!important}.kq-export-panel #downloadPDFReport{width:100%;background:#0b756f!important;color:#fff!important;margin-top:auto!important}
-      .kq-export-panel button:disabled{opacity:.45;cursor:not-allowed}.kq-export-panel .kq-photo-option{display:flex!important;align-items:flex-start;gap:8px;font-size:12px;font-weight:500;margin:2px 0 4px}.kq-photo-option input{width:15px!important;height:15px;margin:2px 0 0!important;flex:none}.kq-photo-prep{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.kq-photo-prep button{background:transparent!important;color:inherit!important;border:1px solid #87a9af!important}.kq-photo-prep span{flex:1;min-width:120px;font-size:11px;line-height:1.4;color:inherit;opacity:.8}.kq-photo-option small{display:block;font-size:11px;line-height:1.35;opacity:.78;margin-top:3px}
+      .kq-export-panel button:disabled{opacity:.45;cursor:not-allowed}.kq-export-panel .kq-photo-option{display:flex!important;align-items:flex-start;gap:8px;font-size:12px;font-weight:500;margin:2px 0 4px}.kq-photo-option input{width:15px!important;height:15px;margin:2px 0 0!important;flex:none}.kq-pdf-progress{display:flex;flex-direction:column;gap:6px}.kq-pdf-progress[hidden]{display:none!important}.kq-pdf-progress-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:12px}.kq-pdf-progress-head strong{color:inherit;font-variant-numeric:tabular-nums;white-space:nowrap}.kq-pdf-progress progress{width:100%;height:8px;accent-color:#0b756f;border:0;border-radius:5px;overflow:hidden}.kq-pdf-progress progress::-webkit-progress-bar{background:#dce9e9;border-radius:5px}.kq-pdf-progress progress::-webkit-progress-value{background:#0b756f;border-radius:5px;transition:width .2s ease}.kq-pdf-progress progress::-moz-progress-bar{background:#0b756f;border-radius:5px}.kq-photo-option small{display:block;font-size:11px;line-height:1.35;opacity:.78;margin-top:3px}
       @media(max-width:800px){.kq-export-grid{grid-template-columns:1fr}.kq-export-workspace{padding:13px}.kq-export-panel{padding:14px}}
       </style>
     </div>
@@ -741,5 +741,5 @@
   <script src="atlas-core.js?v=original-validation-20261201"></script>
   <script src="atlas-ui.js?v=map-cleanup-20261201"></script>
   <script src="../usage-analytics.js?v=3"></script>
-<script src="report-map-presentation.js"></script><script src="report-cover-presentation.js?v=photo-quality-20261202"></script><script src="original-workspace-client.js?v=photo-quality-20261202"></script></body>
+<script src="report-map-presentation.js"></script><script src="report-cover-presentation.js?v=pdf-progress-20261202"></script><script src="original-workspace-client.js?v=pdf-progress-20261202"></script></body>
 </html>
