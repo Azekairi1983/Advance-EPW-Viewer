@@ -17,9 +17,9 @@ test('all report tiers add a cover and real section links, without duplicating s
  assert.equal(d.querySelectorAll('.kq-report-cover').length,1);
  assert.equal(d.querySelectorAll('.kq-report-contents').length,1);
  assert.equal(d.querySelectorAll('.kq-report-contents li').length,2);
- for(const a of d.querySelectorAll('.kq-report-contents a'))assert.ok(d.querySelector(a.getAttribute('href')));
+ for(const a of d.querySelectorAll('.kq-report-contents li a'))assert.ok(d.querySelector(a.getAttribute('href')));
  assert.match(d.querySelector('.kq-cover-meta').textContent,/SAU_MK_test.epw/);
- assert.match(d.querySelector('.kq-cover-meta').textContent,/Climate.OneBuilding/);
+ assert.match(d.querySelector('.kq-cover-study-details').textContent,/Climate.OneBuilding/);
  assert.equal(d.querySelector('.kq-cover-credit'),null);
  assert.doesNotMatch(d.querySelector('.kq-report-cover').textContent,/illustrative artwork|photograph was not included/i);
  assert.match(d.querySelector('section').textContent,/Verified evidence/);
@@ -132,4 +132,21 @@ test('PDF export exposes a progress bar beneath its single action, without a sep
  const btn=d.querySelector('#downloadPDFReport');assert.equal(btn.nextElementSibling.id,'pdfExportProgress');
  const progress=btn.nextElementSibling.querySelector('progress');assert.equal(progress.max,100);assert.equal(progress.value,0);
  assert.equal(btn.nextElementSibling.hidden,true);
+});
+
+test('editorial cover uses selectable text, vector overlays, full-bleed page and the original photo bytes',()=>{
+ const d=new JSDOM('<html><head></head><body><header><h1>Engineering Report</h1><p class="meta">8,760 hourly records · Imperial</p></header><section><h2>Evidence</h2></section></body></html>').window.document;
+ const data='data:image/jpeg;base64,AA==';
+ makeCover(d,{location:'Vancouver.Harbour.CS, BC, CAN',reportSource:'CAN_BC_Vancouver.Harbour.CS.712010_TMYx.2011-2025.epw'},'data:image/png;base64,AA==',{data,title:'Actual Canada photograph',scope:'national',artist:'Photographer',license:'Pixabay Content License',source:'https://pixabay.com/photos/canada-1/'});
+ const cover=d.querySelector('.kq-report-cover');assert.equal(cover.querySelector('.kq-cover-hero img').getAttribute('src'),data);
+ assert.equal(cover.querySelector('svg.kq-cover-art').getAttribute('viewBox'),'0 0 1000 1294');
+ assert.ok(cover.querySelectorAll('svg.kq-cover-art path').length>=8);
+ assert.equal(cover.querySelector('h1').textContent,'Climate & Engineering Intelligence');
+ assert.match(cover.querySelector('.kq-cover-location').textContent,/Vancouver Harbour CS/);
+ assert.match(cover.querySelector('.kq-cover-meta').textContent,/8,760 hourly records · Imperial/);
+ assert.match(cover.querySelector('.kq-cover-hero-note').textContent,/National landmark/);
+ assert.match(d.querySelector('style').textContent,/@page kqCover\{size:letter;margin:0\}/);
+ assert.match(d.querySelector('style').textContent,/object-fit:cover/);
+ assert.match(d.querySelector('.kq-contents-credit').textContent,/Photographer/);
+ assert.equal(cover.querySelector('.kq-cover-credit'),null);
 });
