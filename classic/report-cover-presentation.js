@@ -111,7 +111,7 @@ function makeCover(d,snapshot,flag,photo){
  const toc=node(d,'div','kq-report-contents');toc.append(node(d,'div','kicker','REPORT NAVIGATION'),node(d,'h2',null,'Table of contents'));
  const list=node(d,'ol');const sections=[...d.querySelectorAll('section')].filter(s=>!s.parentElement?.closest('section')).map(s=>({s,heading:s.querySelector('h2')})).filter(x=>x.heading);
  const used=new Set([...d.querySelectorAll('[id]')].map(x=>x.id));
- sections.forEach(({s,heading},i)=>{let id='kq-report-section-'+(i+1);while(used.has(id))id+='x';used.add(id);heading.id=id;const li=node(d,'li'),a=node(d,'a',null,heading.textContent.trim());a.href='#'+id;li.append(a);list.append(li);});
+ sections.forEach(({s,heading},i)=>{let id=heading.id||s.id;if(!id){id='kq-report-section-'+(i+1);while(used.has(id))id+='x';used.add(id);heading.id=id;}const li=node(d,'li'),a=node(d,'a',null,heading.textContent.trim());a.href='#'+encodeURIComponent(id);li.append(a);list.append(li);});
  if(sections.length>14)list.className='kq-toc-dense';
  toc.append(list,node(d,'p','meta','Section links follow the generated report. Printed page numbers depend on paper size, browser and print settings.'));
  const st=node(d,'style');st.textContent=css;d.head.append(st);h.classList.add('kq-report-original-header');h.before(cover,toc);
@@ -122,7 +122,7 @@ async function prepare(frame,snapshot,options={}){
  const source=snapshot.reportSource||h.querySelector('p.meta')?.textContent?.split(' · ')[0]?.trim();
  const code=countryCode(location,source);
  const [flag,photo]=await Promise.all([code?timed(signal=>imageData('https://flagcdn.com/w160/'+code+'.png',signal),3500):null,options.photo?localPhoto(snapshot.dashboard?.station):null]);
- if(frame.isConnected&&frame.contentDocument===d&&!options.signal?.aborted)makeCover(d,snapshot,flag,photo);
+ if(frame.isConnected&&frame.contentDocument===d&&!options.signal?.aborted){makeCover(d,snapshot,flag,photo);await Promise.race([Promise.allSettled([...d.querySelectorAll('.kq-report-cover img')].map(img=>img.decode?.())),new Promise(resolve=>setTimeout(resolve,1500))]);}
 }
 const api={prepare,makeCover,countryCode,allowedLicense};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
 })(typeof window!=='undefined'?window:globalThis);
