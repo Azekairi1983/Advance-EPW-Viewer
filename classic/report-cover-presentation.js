@@ -189,7 +189,7 @@ const css=[
 '.kq-cover-flag{display:block;width:54pt!important;height:34pt!important;max-width:54pt!important;max-height:34pt!important;object-fit:contain;flex:none;margin:0;border:0!important}',
 '.kq-cover-hero{position:absolute;z-index:1;top:0;left:0;width:100%;height:65%;overflow:hidden;margin:0;padding:0;background:#0c4261}',
 '.kq-cover-hero img{display:block;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:cover;object-position:50% 60%;border:0!important;margin:0!important}',
-'.kq-cover-hero-note{position:absolute;z-index:3;left:6.4%;top:62.9%;max-width:84%;font-size:7pt;line-height:1.2;color:#d4e6f3;background:transparent;overflow-wrap:anywhere}',
+'.kq-cover-hero-note{position:absolute;z-index:3;left:6.4%;top:64.1%;max-width:84%;font-size:7pt;line-height:1.2;color:#d4e6f3;background:transparent;overflow-wrap:anywhere}',
 '.kq-cover-titleblock{position:absolute;z-index:3;top:65.7%;left:6.4%;right:5.8%;color:#fff;background:transparent!important;border:0!important;padding:0!important}',
 '.kq-cover-kind{display:flex;align-items:center;gap:10pt;font-size:13pt;line-height:1.1;font-weight:700;letter-spacing:2pt;text-transform:uppercase;color:#f6fbff;margin:0 0 14pt}',
 '.kq-cover-kind:before{content:"";display:inline-block;width:6pt;height:16pt;background:#16c6c5;flex:none}',
@@ -245,7 +245,7 @@ function coverArt(d,hasPhoto){
   // White highlight follows the image edge; teal and navy form a smooth layered wave.
   path('M0 782 C235 898 548 732 1000 594 L1000 1294 H0Z','#fff');
   path('M0 792 C244 903 605 756 1000 611 L1000 1294 H0Z','url(#kq-teal)');
-  path('M0 782 C251 881 671 676 1000 703 L1000 1294 H0Z','url(#kq-navy)');
+  path('M0 800 C251 902 671 739 1000 703 L1000 1294 H0Z','url(#kq-navy)');
  }else{
   path('M0 510 C298 493 634 348 1000 260 L1000 1294 H0Z','url(#kq-navy)');
   path('M0 510 C298 493 634 348 1000 260 L1000 274 C634 365 298 506 0 524Z','url(#kq-teal)');
@@ -270,7 +270,7 @@ function makeCover(d,snapshot,flag,photo){
  cover.append(coverArt(d,Boolean(photo)),top);
  if(photo&&photo.scope==='national')cover.append(node(d,'div','kq-cover-hero-note',photo.title+' · National landmark'));
  const title=node(d,'div','kq-cover-titleblock'),heading=node(d,'h1');
- heading.append(node(d,'span',null,'Climate & Engineering'),node(d,'span',null,'Intelligence'));
+ heading.append(node(d,'span',null,'Climate & Engineering '),node(d,'span',null,'Intelligence'));
  const displayLocation=location.replace(/\.(?=[A-Za-z])/g,' ');
  const place=node(d,'div','kq-cover-location'+(displayLocation.length>45?' kq-cover-long-location':''),displayLocation);
  title.append(node(d,'div','kq-cover-kind',type),heading,place);
