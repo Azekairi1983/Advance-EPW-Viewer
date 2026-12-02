@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "weatherFile": "CAN_BC_Vancouver.Harbour.CS.712010_TMYx.2011-2025.epw",
+  "sourceBlob": "f987e986eaaf466500b64a036fd389002d769890",
+  "reference": {
+    "airflow": 1000,
+    "heat": 21,
+    "cool": 24,
+    "rh": 50
+  },
+  "units": {
+    "SI": {
+      "chunks": [
+        "SI-0.b64",
+        "SI-1.b64",
+        "SI-2.b64",
+        "SI-3.b64",
+        "SI-4.b64"
+      ],
+      "bytes": 1494816,
+      "sha256": "94d1c9c514eecd7e0b9959205a2f3257babc013825cfad795f92a01c26ae48a4"
+    },
+    "IP": {
+      "chunks": [
+        "IP-0.b64",
+        "IP-1.b64",
+        "IP-2.b64",
+        "IP-3.b64",
+        "IP-4.b64"
+      ],
+      "bytes": 1573133,
+      "sha256": "9138e788da6a7e1decc452fc46eafdb81f6bbb81e9c398a8fe9b59f74392ff55"
+    }
+  }
+}

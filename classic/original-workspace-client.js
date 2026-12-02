@@ -1,0 +1,238 @@
+/* Original interface API transport. The original engineering calculations and dashboard renderer execute privately. */
+'use strict';
+let isSignUp=false;
+    function showLogin() {
+      isSignUp = false;
+      document.getElementById('loginTab').classList.add('active');
+      document.getElementById('signupTab').classList.remove('active');
+      document.getElementById('authSubmit').textContent = 'Sign In';
+      const option = document.getElementById('newsletter-signup-option');
+      option.hidden = !isSignUp; option.style.display = isSignUp ? 'flex' : 'none';
+      if (!isSignUp) document.getElementById('newsletter-signup-optin').checked = false;
+    }
+
+    function showSignup() {
+      isSignUp = true;
+      document.getElementById('loginTab').classList.remove('active');
+      document.getElementById('signupTab').classList.add('active');
+      document.getElementById('authSubmit').textContent = 'Sign Up';
+      const option = document.getElementById('newsletter-signup-option');
+      option.hidden = !isSignUp; option.style.display = isSignUp ? 'flex' : 'none';
+      if (!isSignUp) document.getElementById('newsletter-signup-optin').checked = false;
+    }
+
+
+
+    async function handleAuthSubmit(event) {
+      event.preventDefault();
+      
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+      const authMessage = document.getElementById('authMessage');
+      const authSubmit = document.getElementById('authSubmit');
+      
+      if (!window.firebaseAuth || typeof firebase === 'undefined' || !firebase.auth) {
+        console.error('Firebase auth check failed:', {
+          firebaseAuth: !!window.firebaseAuth,
+          firebase: typeof firebase !== 'undefined',
+          firebaseAuthMethod: typeof firebase !== 'undefined' && !!firebase.auth
+        });
+        authMessage.innerHTML = '<div class="auth-message error">Authentication system loading. Please wait a moment and try again.</div>';
+        // Retry initialization if needed
+        setTimeout(() => {
+          if (typeof firebase !== 'undefined' && firebase.auth) {
+            window.firebaseAuth = firebase.auth();
+            console.log('Firebase auth retry successful');
+          }
+        }, 1000);
+        return;
+      }
+
+      authSubmit.disabled = true;
+      authSubmit.textContent = isSignUp ? 'Creating Account...' : 'Signing In...';
+
+      try {
+        if (isSignUp) {
+          const wantsNewsletter = document.getElementById('newsletter-signup-optin').checked;
+          const result = await window.createUserWithEmailAndPassword(window.firebaseAuth, email, password);
+          if (wantsNewsletter && result.user) {
+            const preferences = document.getElementById('newsletter-preferences');
+            if (preferences) preferences.open = true;
+            try { await Promise.race([result.user.sendEmailVerification(),new Promise(resolve=>setTimeout(resolve,5000))]); } catch {}
+          }
+          authMessage.innerHTML = '<div class="auth-message success">Account created successfully!</div>';
+        } else {
+          await window.signInWithEmailAndPassword(window.firebaseAuth, email, password);
+          authMessage.innerHTML = '<div class="auth-message success">Signed in successfully!</div>';
+        }
+      } catch (error) {
+        authMessage.className='auth-message error'; authMessage.textContent=error.message;
+      } finally {
+        authSubmit.disabled = false;
+        authSubmit.textContent = isSignUp ? 'Sign Up' : 'Sign In';
+      }
+    }
+
+    async function handleLogout() {
+      const button = document.querySelector('.logout-btn');
+      if (button) button.disabled = true;
+      try {
+        if (!window.firebaseAuth) throw new Error('Authentication is unavailable. Reload this page and try again.');
+        await window.firebaseAuth.signOut();
+        window.kqReleaseSession?.();
+        currentUser = null;
+        showAuthOverlay();
+        window.location.replace(new URL('../index.html?v=2.9.7#signin', window.location.href).href);
+      } catch (error) {
+        console.error('Logout error:', error);
+        alert('Sign-out did not complete: ' + error.message);
+        if (button) button.disabled = false;
+      }
+    }
+
+    // Initialize authentication form
+    document.addEventListener('DOMContentLoaded', function() {
+      const authForm = document.getElementById('authForm');
+      if (authForm) {
+        authForm.addEventListener('submit', handleAuthSubmit);
+      }
+    });
+
+const $=id=>document.getElementById(id);
+const endpoint='https://klimakoiq-skin-pilot.cutiehunk17.workers.dev/v1/analyze',sample='CAN_BC_Vancouver.Harbour.CS.712010_TMYx.2011-2025.epw';
+let publicWeather=false,selectedStation=null,selectedFile=null,study=null,activeTab='climate',unit='IP',controller=null,epoch=0,lastUid=null,plotLib=null,chartLib=null,charts=new Map(),frame=null,settings={};
+const selection={tab:'climate',parameter:'dryBulbTemp',bins:20,series:'hourly',distribution:'frequency',wind:'annual',daylight:'annual',solar:'irradiance',heatmap:'temperature',heatview:'hourly',heatrange:'robust',band:true,humidityLines:true,degreeHeat:18.3333333333,degreeCool:18.3333333333};
+const status=x=>{$('upload-status').textContent=x;};
+const getAuth=()=>window.firebaseAuth?.currentUser;
+function safeHTML(el,html){const doc=new DOMParser().parseFromString(html,'text/html');for(const x of doc.querySelectorAll('script,iframe,object,embed'))x.remove();for(const x of doc.querySelectorAll('*'))for(const a of [...x.attributes])if(/^on/i.test(a.name))x.removeAttribute(a.name);el.replaceChildren(...[...doc.body.childNodes].map(n=>document.importNode(n,true)));}
+// Print presentation only: the report's validated weather source controls its filename.
+function prepareReportPrint(doc,snapshot){
+ const header=doc.querySelector('header');
+ const source=header?.querySelector('p.meta')?.textContent?.split(' · ')[0]?.trim()||'';
+ const location=typeof snapshot.location==='string'?snapshot.location:header?.querySelector('.location')?.textContent||'Weather study';
+ const stem=(/\.(epw|zip)$/i.test(source)?source:location).replace(/\.(epw|zip)$/i,'').replace(/[<>:"/\\|?*\x00-\x1f\x7f]/g,'_').replace(/[. ]+$/,'').trim().slice(0,160)||'Weather study';
+ const title='KlimaKoIQ climate study - '+stem;
+ doc.title=title;
+ const style=doc.createElement('style');style.textContent=`
+ @page{size:letter;margin:15mm 12mm 16mm}
+ @media print{
+ body{margin:0!important;padding:0!important;max-width:none!important}
+ figure.kq-figure{display:block;width:100%;max-width:100%;margin:12pt 0;padding:6pt;break-inside:avoid;page-break-inside:avoid}
+ figure.kq-figure svg{display:block;width:100%;height:auto;max-height:5.8in;overflow:visible}
+ figure.kq-figure svg[viewBox="0 0 760 300"] text{font-size:12.5px}
+ figure.kq-figure figcaption strong{font-size:12pt}
+ figure.kq-figure figcaption span,figure.kq-figure small,.kq-legend{font-size:9.5pt}
+ .kq-interpretation{font-size:9.5pt;line-height:1.4}
+ }
+ `;doc.head.append(style);return title;
+}
+function printWeatherReport(pdfFrame,snapshot){
+ const doc=pdfFrame.contentDocument;if(!doc)throw Error('Report preview unavailable.');
+ const title=prepareReportPrint(doc,snapshot),previousTitle=document.title;
+ const restore=()=>{if(document.title===title)document.title=previousTitle;};
+ document.title=title;
+ try{pdfFrame.contentWindow.print();}finally{restore();}
+}
+function downloadCSVFile(content,name){const url=URL.createObjectURL(new Blob([content],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+function library(src){return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=src;s.onload=resolve;s.onerror=()=>reject(Error('Chart library unavailable'));document.head.append(s);});}
+
+function windCoverage(data){
+ const d=data?.dashboard,wind=d?.series?.find(s=>s.id==='wind');
+ return (d?.periods||[]).slice(1).map((p,i)=>({month:['January','February','March','April','May','June','July','August','September','October','November','December'][i],key:['january','february','march','april','may','june','july','august','september','october','november','december'][i],n:wind?.statistics?.[i+1]?.n??null,total:p.start>=0&&p.end>p.start?p.end-p.start:0}));
+}
+function presentWindAvailability(data){
+ const select=$('windrosePeriod');if(!select)return;
+ const months=windCoverage(data);
+ for(const month of months){const opt=[...select.options].find(o=>o.value===month.key);if(opt)opt.textContent=month.month+(month.n===0?' · unavailable':month.n===null?'':(' · '+month.n.toLocaleString()+' valid hours'));}
+ const period=months.find(m=>m.key===select.value);
+ const label=$('strong-wind-hours')?.nextElementSibling;if(label)label.textContent=data.originalWorkspace.units==='IP'?'Hours ≥17.9 mph':'Hours ≥8 m/s';
+ $('wind-coverage-note')?.remove();
+ const note=document.createElement('p');note.id='wind-coverage-note';note.className='analysis-note';
+ const known=months.length===12&&months.every(m=>m.n!==null),total=months.reduce((n,m)=>n+m.total,0),valid=months.reduce((n,m)=>n+(m.n||0),0);
+ if(known&&total){note.textContent='Weather-file wind coverage: '+valid.toLocaleString()+' / '+total.toLocaleString()+' hours ('+(100*valid/total).toFixed(2)+'%).'+(period?' Selected month: '+period.n.toLocaleString()+' / '+period.total.toLocaleString()+' hours.':'')+' Suspect whole months are excluded, not replaced with calm observations.';select.closest('.controls-group')?.after(note);}
+}
+function showWindUnavailable(el,data,reason){
+ el.replaceChildren();el.classList.add('kq-wind-empty');const box=document.createElement('div');box.className='kq-wind-message';box.setAttribute('role','status');
+ const title=document.createElement('h3');title.textContent='Wind rose unavailable for this period';box.append(title);
+ const p=document.createElement('p');p.textContent=reason||$('wind-recommendations')?.textContent?.trim()||'No qualified wind direction and speed observations were returned.';box.append(p);
+ const available=windCoverage(data).filter(m=>m.n>0);if(available.length){const intro=document.createElement('p');intro.textContent='View a month with qualified wind records:';box.append(intro);const actions=document.createElement('div');actions.className='kq-wind-months';for(const m of available){const b=document.createElement('button');b.type='button';b.textContent=m.month+' · '+m.n.toLocaleString()+' h';b.onclick=()=>{const select=$('windrosePeriod');select.value=m.key;selection.wind=m.key;title.textContent='Analyzing '+m.month+' wind observations…';for(const button of actions.querySelectorAll('button'))button.disabled=true;void analyze();};actions.append(b);}box.append(actions);}
+ el.append(box);
+}
+function showZoneClassification(data){
+ const title=$('ashrae-zone'),desc=$('zone-description'),badges=$('climate-badges');if(!title||!desc||!badges)return;
+ const full=data.originalWorkspace.metrics?.zone||'Climate zone not available',summary=$('verified-summary');
+ const records=[...summary.querySelectorAll('.kq-hero .verified-grid article')].map(a=>({system:a.querySelector('small')?.textContent?.trim(),zone:a.querySelector('strong')?.textContent?.trim(),status:[...a.querySelectorAll(':scope > small')][1]?.textContent?.trim()})).filter(x=>x.system&&x.zone);
+ const ashrae=records.find(x=>/ASHRAE Standard 169/.test(x.system)&&x.zone!=='Not available');
+ title.textContent=ashrae?'ASHRAE climate zone: '+ashrae.zone:'Climate zone screening';desc.textContent='Weather-station classification · confirm the adopted code edition and actual project site.';
+ badges.replaceChildren();for(const item of records){const div=document.createElement('div');div.className='kq-zone-item';const k=document.createElement('small');k.textContent=item.system;const v=document.createElement('strong');v.textContent=item.zone;const meta=document.createElement('small');meta.textContent=item.status||'';div.append(k,v,meta);badges.append(div);}
+ const evidence=document.createElement('details');evidence.className='kq-zone-evidence';const label=document.createElement('summary');label.textContent='Classification references and limitations';const p=document.createElement('p');p.textContent=full;evidence.append(label,p);badges.append(evidence);
+}
+
+async function draw(){if(!study?.originalWorkspace)return;const snapshot=study,dto=study.originalWorkspace;for(const [id,c] of Object.entries(dto.charts)){const el=$(id);if(!el||el.closest('.tab-content')?.id!==activeTab)continue;try{if(c.library==='plotly'){if(id==='windrose-chart'&&!c.data?.length){showWindUnavailable(el,snapshot);continue;}if(!plotLib)plotLib=library('https://cdn.plot.ly/plotly-2.18.0.min.js').catch(e=>{plotLib=null;throw e;});await plotLib;if(study===snapshot&&el.isConnected&&el.closest('.tab-content')?.id===activeTab){if(el.classList.contains('kq-wind-empty')){el.classList.remove('kq-wind-empty');el.replaceChildren();}await Plotly.react(el,c.data,c.layout,c.config);}}else{if(!chartLib)chartLib=(async()=>{await library('https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js');try{await library('https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js');await library('https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.2.0/dist/chartjs-plugin-zoom.min.js');}catch{}})();await chartLib;if(study===snapshot&&el.isConnected){charts.get(id)?.destroy();charts.set(id,new Chart(el,c.config));}}}catch(e){status(e.message);if(id==='windrose-chart'&&study===snapshot&&el.isConnected)showWindUnavailable(el,snapshot,'Chart rendering failed: '+e.message+'. Select a qualified month to retry.');}}}
+function switchTab(tab){const node=$(tab);if(!node)return;activeTab=tab;for(const t of document.querySelectorAll('.tab-content'))t.classList.toggle('active',t===node);for(const t of document.querySelectorAll('.tabs .tab')){t.classList.toggle('active',t.dataset.tab===tab);t.setAttribute('aria-selected',String(t.dataset.tab===tab));}if(tab==='weather-atlas'){if(getAuth())window.KQAtlas?.open();}else{window.KQAtlas?.close();void draw();}}
+function toggleToSI(){void changeUnits('SI');}function toggleToImperial(){void changeUnits('IP');}
+async function changeUnits(next){if(unit===next)return;// Saved operating assumptions are in the previous display units. Reset those form values rather than reinterpret them in a different unit system.
+ if(settings.workspaceLimits){delete settings.workspaceLimits;status('Operating assumptions will return to their defaults for the new unit system.');}
+ unit=next;try{localStorage.setItem('epw-units',unit==='IP'?'Imperial':'SI');}catch{}$('siButton').classList.toggle('active',unit==='SI');$('imperialButton').classList.toggle('active',unit==='IP');if(selectedFile?.name===sample&&publicWeather&&!Object.keys(settings).length&&selection.parameter==='dryBulbTemp'&&selection.series==='hourly'&&selection.bins===20)await loadSample();else if(selectedFile)await analyze();}
+function bindControls(){const bindings={kqDistributionMode:'distribution',binCount:'bins',windrosePeriod:'wind','daylighting-period':'daylight','analysis-metric':'solar',heatmapParameter:'heatmap',heatmapView:'heatview',heatmapRange:'heatrange'};for(const [id,key] of Object.entries(bindings)){const el=$(id);if(!el)continue;el.value=String(selection[key]);el.onchange=()=>{selection[key]=key==='bins'?Number(el.value):el.value;if(key==='bins')$('binCountValue').textContent=el.value;void analyze();};}
+ for(const [id,key] of [['toggleComfortZone','band'],['toggleHumidityLines','humidityLines']])if($(id))$(id).onclick=()=>{selection[key]=!selection[key];void analyze();};
+ $('toggleDaily').onclick=()=>{selection.series=selection.series==='daily'?'hourly':'daily';void analyze();};$('toggleMonthly').onclick=()=>{selection.series=selection.series==='monthly'?'hourly':'monthly';void analyze();};
+ $('resetZoom').onclick=()=>{const chart=charts.get('weatherChart');if(chart?.resetZoom)chart.resetZoom();else void draw();status('Time series zoom reset.');};
+ for(const [id,key] of [['hddBase','degreeHeat'],['cddBase','degreeCool']])$(id).onchange=()=>{const v=Number($(id).value);selection[key]=unit==='SI'?v:(v-32)/1.8;void analyze();};
+ $('calculate-condensate').onclick=()=>{const f=Number($('airflow-input').value),u=$('airflow-units').value,t=Number($('supply-temp').value);settings={...settings,coilCFM:u==='cfm'?f:u==='cmh'?f/3600/.00047194745:f/.00047194745,coilSupplyC:unit==='SI'?t:(t-32)/1.8,coilEffectiveness:Number($('coil-effectiveness').value),coilBypass:Number($('bypass-factor').value),coilSchedule:Array.from({length:24},(_,i)=>$('hour-'+i)?.checked??true)};void analyze();};
+ const schedule=$('hourly-schedule');if(schedule&&!schedule.querySelector('label')){schedule.replaceChildren();for(let i=0;i<24;i++){const l=document.createElement('label'),input=document.createElement('input');input.id='hour-'+i;input.type='checkbox';input.checked=settings.coilSchedule?.[i]??true;l.append(input,String(i).padStart(2,'0')+':00');input.onchange=updateHourCount;schedule.append(l);}}updateHourCount();
+ for(const [id,valueId] of [['coil-effectiveness','coil-effectiveness-value'],['bypass-factor','bypass-factor-value']]){$(id).oninput=()=>{$(valueId).textContent=Math.round(Number($(id).value)*100)+'%';};$(id).oninput();}
+ const water=$('water');if(water){const buttons=[...water.querySelectorAll('button')];for(const b of buttons){if(b.textContent.includes('All On'))b.onclick=()=>setAllHours(true);else if(b.textContent.includes('All Off'))b.onclick=()=>setAllHours(false);else if(b.textContent.includes('Business Hours'))b.onclick=setBusinessHours;}}
+ const advanced=$('verified-detail');const summary=$('verified-summary');for(const b of summary.querySelectorAll('button'))if(b.textContent.trim()==='View complete engineering evidence')b.onclick=()=>switchTab('advanced');if(advanced){for(const btn of advanced.querySelectorAll('button')){const name=btn.textContent.trim();if(name==='Download engineering analysis CSV')btn.onclick=()=>downloadCSVFile(study.csv,study.csvName);else if(name==='View complete engineering evidence')btn.onclick=()=>switchTab('advanced');else if(name==='Apply limits'&&advanced.querySelector('[data-limit-key]'))btn.onclick=()=>{const values={};for(const el of advanced.querySelectorAll('[data-limit-key]')){if(el.value===''&&el.dataset.limitKey!=='electricPrice'){status('Enter a value for '+el.dataset.limitKey+'.');return;}values[el.dataset.limitKey]=el.value===''?null:Number(el.value);}settings={...settings,workspaceLimits:values,currency:advanced.querySelector('[data-limit-currency]').value.trim().toUpperCase()};void analyze();};else{btn.disabled=true;btn.title='This action still requires its original private API binding.';}}}
+}
+function updateHourCount(){if($('total-hours'))$('total-hours').textContent=String(Array.from({length:24},(_,i)=>$('hour-'+i)?.checked===true).filter(Boolean).length);}
+function setAllHours(on){for(let i=0;i<24;i++)if($('hour-'+i))$('hour-'+i).checked=on;updateHourCount();}
+function setBusinessHours(){for(let i=0;i<24;i++)if($('hour-'+i))$('hour-'+i).checked=i>=8&&i<18;updateHourCount();}
+function updateHistogram(){void analyze();}function updateDaylightingAnalysis(){void analyze();}function updateHeatMaps(){void analyze();}
+
+// Restore display-only cards from the existing private result data. No independent EPW engine.
+function populateClimateCards(data){
+ const dto=data.originalWorkspace,ip=dto.units==='IP',dash=data.dashboard,all=dto.exports?.all?.content||'',rows=all.trim().split(/\r?\n/),headers=(rows.shift()||'').split(','),col=key=>headers.findIndex(x=>x===key||x.startsWith(key+' (')),rhCol=col('relativeHumidity'),dirCol=col('windDirection');
+ const parse=x=>x==null||x.trim()===''?null:Number(x),records=rows.map(row=>row.split(',')),rh=rhCol<0?[]:records.map(r=>parse(r[rhCol])).filter(Number.isFinite),s=id=>dash?.series?.find(v=>v.id===id),db=s('db')?.statistics?.[0],wind=s('wind'),solar=s('ghi'),sv=solar?.values||[],wv=wind?.values||[],validSolar=sv.filter(Number.isFinite),validWind=wv.filter(Number.isFinite),valid=n=>Number.isFinite(n),fmt=(n,d=1)=>valid(n)?n.toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d}):'Not available';
+ const put=(id,v)=>{if($(id))$(id).textContent=v;},label=(id,text)=>put(id,text),unit=ip?'°F':'°C',su=ip?'mph':'m/s',flux=ip?'Btu/(h·ft²)':'W/m²',energy=ip?'kBtu/ft²':'kWh/m²';
+ const t=(v)=>fmt(v);put('avg-temp',t(db?.mean));put('max-temp',t(db?.max));put('min-temp',t(db?.min));put('temp-range',valid(db?.max)&&valid(db?.min)?t(db.max-db.min):'Not available');
+ for(const [id,name] of [['avg-temp','Annual Average Temperature'],['max-temp','Maximum Temperature'],['min-temp','Minimum Temperature'],['temp-range','Annual Temperature Range']])label(id+'-label',name+' ('+unit+')');
+ put('avg-rh',fmt(rh.length?rh.reduce((a,b)=>a+b,0)/rh.length:null));put('high-humidity-hours',fmt(rh.length?rh.filter(x=>x>80).length:null,0));put('low-humidity-hours',fmt(rh.length?rh.filter(x=>x<30).length:null,0));
+ put('annual-solar',dto.metrics?.ghi?.replace(/\s*(?:kWh\/m²|kBtu\/ft²)\s*$/,'')||'Not available');put('peak-solar',fmt(validSolar.length?Math.max(...validSolar):null));put('solar-hours',fmt(validSolar.length?validSolar.filter(v=>v>(ip?31.6998:100)).length:null,0));
+ label('annual-solar-label','Annual Global Horizontal Solar Radiation ('+energy+')');label('peak-solar-label','Peak Global Horizontal Radiation ('+flux+')');const sh=$('solar-hours')?.nextElementSibling;if(sh)sh.textContent='Hours with Solar > '+(ip?'31.7 Btu/(h·ft²)':'100 W/m²');
+ // The private engine already removes quarantined wind observations. Withhold annual metrics if a whole month has no qualified wind.
+ const withheld=(dash?.periods||[]).slice(1).some(p=>p.start>=0&&p.end>p.start&&!wv.slice(p.start,p.end).some(Number.isFinite));
+ put('avg-wind',fmt(!withheld&&validWind.length?wind.statistics[0].mean:null));put('max-wind',fmt(!withheld&&validWind.length?wind.statistics[0].max:null));label('avg-wind-label','Average Wind Speed ('+su+')');label('max-wind-label','Maximum Wind Speed ('+su+')');
+ let direction='Not available';if(!withheld&&dirCol>=0&&records.length===wv.length){const counts=Array(16).fill(0);records.forEach((r,i)=>{const d=parse(r[dirCol]);if(valid(wv[i])&&wv[i]>=(ip?1.118468:.5)&&valid(d)&&d>=0&&d<=360)counts[Math.round(d/22.5)%16]++;});const peak=Math.max(...counts);if(peak>0)direction=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][counts.indexOf(peak)];}
+ put('prevailing-wind',direction);showZoneClassification(data);
+}
+
+function apply(data){const dto=data.originalWorkspace;if(dto?.version!==1)throw Error('Original dashboard API is not deployed yet.');for(const c of charts.values())c.destroy();charts.clear();study=data;
+ const summary=$('verified-summary');safeHTML(summary,dto.panels.summary);
+ let advanced=$('verified-detail');if(!advanced){advanced=document.createElement('div');advanced.id='verified-detail';$('advanced').replaceChildren(advanced);}safeHTML(advanced,dto.panels.advanced);
+ for(const [id,markup] of Object.entries(dto.panels))if(!['summary','advanced'].includes(id)&&$(id))safeHTML($(id),markup);
+ populateClimateCards(data);$('weatherFileInfo').textContent='Weather File: '+selectedFile.name;
+ const params=$('parameterSelect');params.replaceChildren(...dto.parameters.filter(k=>typeof k==='string').map(k=>new Option(k.replace(/([a-z])([A-Z])/g,'$1 $2'),k)));params.value=selection.parameter;params.disabled=false;
+ $('downloadPDFReport').disabled=false;
+ for(const [id,key] of [['downloadSelectedCSV','selected'],['downloadAllCSV','all'],['downloadBinCSV','bins']]){const el=$(id),payload=dto.exports?.[key];el.disabled=!payload;el.onclick=()=>{if(payload)downloadCSVFile(payload.content,payload.filename);};}
+ const errors=Object.keys(dto.failures||{});status(errors.length?'Private study returned; unavailable tabs: '+errors.join(', '):'Weather study ready.');bindControls();presentWindAvailability(data);void draw();
+}
+async function analyze(){const user=getAuth();if(!selectedFile||!user)return;controller?.abort();const own=new AbortController(),n=++epoch,uid=user.uid;controller=own;status('Analyzing selected weather…');if(activeTab==='weather-atlas')$('atlas-status').textContent='Weather received. Analyzing '+selectedFile.name+'…';$('loading').style.display='flex';try{const options={units:unit,airflow:'1000',heat:'21',cool:'24',rh:'50',...settings,...(selectedStation?{selectedStation}:{}),workspace:{...selection,tab:activeTab==='weather-atlas'?'climate':activeTab}};const token=await user.getIdToken();const response=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/octet-stream','X-KQ-Options':JSON.stringify(options),'X-KQ-Source':encodeURIComponent(selectedFile.name)},body:selectedFile,signal:own.signal});const data=await response.json();if(!response.ok)throw Error(data.message||'Private analysis HTTP '+response.status);if(n!==epoch||getAuth()?.uid!==uid)return;apply(data);if(activeTab==='weather-atlas')switchTab('climate');}catch(e){if(n===epoch){const message=e.name==='AbortError'?'Analysis canceled.':e.message;status(message);if(activeTab==='weather-atlas')$('atlas-status').textContent=message;else if(activeTab==='windrose'&&$('windrose-chart')&&study)showWindUnavailable($('windrose-chart'),study,'The requested period could not be analyzed: '+message);}}finally{if(n===epoch){controller=null;$('loading').style.display='none';}}}
+function choose(file,station=null,isPublic=false){if(!file||!file.size||file.size>30*1024*1024||!/\.(epw|zip)$/i.test(file.name)){status('Select a nonempty EPW or ZIP, up to 30 MiB.');return;}epoch++;controller?.abort();selectedStation=station;selectedFile=file;publicWeather=isPublic;settings={};status(file.name+' selected.');void analyze();}
+async function loadSample(){
+ const user=getAuth(),n=++epoch,uid=user?.uid,requestedUnit=unit;if(!uid)return;try{
+ const r=await fetch('../'+sample);if(!r.ok)throw Error('Sample unavailable');const file=new File([await r.blob()],sample,{type:'application/octet-stream'});
+ if(n!==epoch||getAuth()?.uid!==uid)return;selectedStation=null;selectedFile=file;publicWeather=true;
+ const m=await fetch('original-sample/manifest.json').then(x=>{if(!x.ok)throw Error('Reference results unavailable');return x.json();});
+ const item=m.units[requestedUnit];if(!item||!Array.isArray(item.chunks)||item.chunks.length>200)throw Error('Reference results invalid');
+ const chunks=await Promise.all(item.chunks.map(name=>{if(!/^(SI|IP)-\d+\.b64$/.test(name))throw Error('Invalid reference path');return fetch('original-sample/'+name).then(x=>{if(!x.ok)throw Error('Reference results unavailable');return x.text();});}));const raw=Uint8Array.from(atob(chunks.join('')),c=>c.charCodeAt(0));const bytes=await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');if(hash!==item.sha256)throw Error('Reference results failed integrity check');
+ if(n!==epoch||getAuth()?.uid!==uid||selectedFile!==file||unit!==requestedUnit)return;
+ const data=JSON.parse(new TextDecoder().decode(bytes));Object.assign(selection,data.originalWorkspace.selection);apply(data);switchTab('climate');status('Vancouver Harbour · original private-engine reference study. No analysis allowance used.');
+ }catch(e){if(n===epoch){switchTab('weather-atlas');status('Vancouver reference study unavailable: '+e.message+'. Select a weather station or upload an EPW.');}}
+}
+window.kqBeginAtlasLoad=()=>++epoch;
+window.kqCancelAtlasLoad=()=>{epoch++;controller?.abort();controller=null;};
+window.kqAcceptAtlasWeather=(file,name,request,provenance)=>{if(request!==epoch)return;choose(file,provenance?.selectedStation||null,!provenance?.localImport);};window.kqAtlasSample=loadSample;
+const originalPanels=new Map();
+window.kqReleaseSession=()=>{epoch++;controller?.abort();controller=null;selectedFile=null;selectedStation=null;publicWeather=false;study=null;settings={};for(const c of charts.values())c.destroy();charts.clear();frame?.remove();frame=null;window.KQAtlas?.close();for(const [id,html] of originalPanels)if($(id))safeHTML($(id),html);if($('weatherFileInfo'))$('weatherFileInfo').textContent='Weather File: Not Loaded';if($('fileInput'))$('fileInput').value='';if($('epw-paste-text'))$('epw-paste-text').value='';status('');for(const id of ['downloadSelectedCSV','downloadAllCSV','downloadBinCSV','downloadPDFReport']){if($(id)){$(id).disabled=true;$(id).onclick=null;}}$('loading').style.display='none';switchTab('weather-atlas');};
+document.addEventListener('DOMContentLoaded',()=>{document.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b.textContent.trim()==='View complete engineering evidence'){switchTab('advanced');$('advanced').scrollIntoView({block:'start',behavior:'smooth'});status('Complete engineering evidence opened.');}});for(const id of ['verified-summary','timeseries','histogram','psychro','climate','hdd-cdd','advanced','water','daylighting','heatmaps','windrose'])if($(id))originalPanels.set(id,$(id).innerHTML);for(const t of document.querySelectorAll('.tabs .tab'))t.onclick=()=>switchTab(t.dataset.tab);$('fileInput').onchange=()=>choose($('fileInput').files[0]);$('uploadSection').ondragover=e=>e.preventDefault();$('uploadSection').ondrop=e=>{e.preventDefault();choose(e.dataTransfer.files[0]);};$('epw-paste-run').onclick=()=>choose(new File([$('epw-paste-text').value],'pasted-weather.epw'));$('parameterSelect').onchange=()=>{selection.parameter=$('parameterSelect').value;void analyze();};$('kq-cancel-analysis').onclick=()=>controller?.abort();$('downloadAllCSV').onclick=()=>{const data=study?.originalWorkspace?.exports?.all;if(data)downloadCSVFile(data.content,data.filename);};$('downloadPDFReport').onclick=()=>{if(!study)return;frame?.remove();frame=document.createElement('iframe');frame.sandbox='allow-same-origin allow-modals';frame.title='Climate report print preview';frame.style.cssText='position:fixed;width:800px;height:1050px;left:-10000px;top:0;border:0;pointer-events:none';const snapshot=study,pdfFrame=frame,ctl=new AbortController(),uid=getAuth()?.uid;pdfFrame.onload=async()=>{pdfFrame.onload=null;const btn=$('downloadPDFReport');btn.disabled=true;try{status('Preparing geographic report maps…');const n=await window.KQReportMaps.prepare(pdfFrame,snapshot,ctl.signal);if(frame!==pdfFrame||study!==snapshot||getAuth()?.uid!==uid)return;status(n===2?'Report ready with station maps.':'Report ready; some geographic maps could not be captured.');printWeatherReport(pdfFrame,snapshot);}catch(e){if(frame===pdfFrame)status('Report export failed: '+e.message);}finally{if(frame===pdfFrame)btn.disabled=false;}};pdfFrame.srcdoc=study.full;document.body.append(pdfFrame);};try{unit=localStorage.getItem('epw-units')==='SI'?'SI':'IP';}catch{}$('siButton').classList.toggle('active',unit==='SI');$('imperialButton').classList.toggle('active',unit==='IP');let tries=0;const attach=()=>{if(!window.firebaseAuth){if(++tries<30)setTimeout(attach,200);return;}window.firebaseAuth.onAuthStateChanged(user=>{if(user&&user.uid!==lastUid){lastUid=user.uid;void loadSample();}else if(!user){lastUid=null;window.kqReleaseSession();}});};attach();});

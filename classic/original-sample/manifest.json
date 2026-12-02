@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "weatherFile": "CAN_BC_Vancouver.Harbour.CS.712010_TMYx.2011-2025.epw",
+  "sourceBlob": "f987e986eaaf466500b64a036fd389002d769890",
+  "units": {
+    "SI": {
+      "sha256": "4c1296beb38d3724ff3206af914110c2b556198e45c4e6f17d76035807521e91",
+      "chunks": [
+        "SI-0.b64",
+        "SI-1.b64",
+        "SI-2.b64",
+        "SI-3.b64",
+        "SI-4.b64",
+        "SI-5.b64",
+        "SI-6.b64",
+        "SI-7.b64",
+        "SI-8.b64",
+        "SI-9.b64",
+        "SI-10.b64",
+        "SI-11.b64"
+      ]
+    },
+    "IP": {
+      "sha256": "f509183498c5fe2192e4e2f10cdffd11858597396faf67cd3e1b1ee2ccfb20db",
+      "chunks": [
+        "IP-0.b64",
+        "IP-1.b64",
+        "IP-2.b64",
+        "IP-3.b64",
+        "IP-4.b64",
+        "IP-5.b64",
+        "IP-6.b64",
+        "IP-7.b64",
+        "IP-8.b64",
+        "IP-9.b64",
+        "IP-10.b64",
+        "IP-11.b64",
+        "IP-12.b64",
+        "IP-13.b64",
+        "IP-14.b64"
+      ]
+    }
+  }
+}

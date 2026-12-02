@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KlimaKoIQ | Climate Intelligence</title>
+  <link rel="stylesheet" href="professional.css?v=2.9.9.5">
+  
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+  
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: radial-gradient(ellipse at 12% 15%, #146b78 0%, transparent 45%), linear-gradient(135deg,#102338,#19394d);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #login-transition{position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:#102f32;color:#fff;text-align:center;font-family:system-ui,sans-serif}#login-transition[hidden]{display:none!important}#login-transition .mark{display:grid;place-items:center;width:76px;height:76px;margin:0 auto 22px;border:1px solid #84bbb1;border-radius:18px;background:#1e5351;font-size:27px;font-weight:750}#login-transition h2{font-size:31px;letter-spacing:-1px;margin:0 0 8px}#login-transition p{color:#b5d5d0;font-size:14px;margin:8px 0 22px}#login-transition .track{width:210px;height:3px;background:#315d5b;overflow:hidden;margin:auto;border-radius:3px}#login-transition .track:after{content:"";display:block;width:42%;height:100%;background:#9ddbd0;animation:loginProgress 1.3s ease-in-out infinite}@keyframes loginProgress{0%{transform:translateX(-100%)}100%{transform:translateX(340%)}}@media(prefers-reduced-motion:reduce){#login-transition .track:after{animation:none}}
+    #signin { scroll-margin-top: 85px; }
+    .auth-container { width: 100%; max-width: 400px; padding: 20px; }
+    .auth-card {
+      background: white; border-radius: 15px; padding: 40px;
+      box-shadow: 0 15px 35px rgba(0,0,0,0.1); text-align: center;
+    }
+    .auth-header h1 { color: #333; margin-bottom: 10px; font-size: 2rem; }
+    .auth-header p { color: #666; margin-bottom: 30px; }
+    .form-toggle {
+      display: flex; background: #f5f5f5; border-radius: 8px;
+      margin-bottom: 30px; overflow: hidden;
+    }
+    .form-toggle button {
+      flex: 1; padding: 12px; border: none; background: transparent;
+      color: #666; cursor: pointer; transition: all 0.3s;
+    }
+    .form-toggle button.active { background: #007bff; color: white; }
+    .form-group { margin-bottom: 20px; text-align: left; }
+    .form-group label {
+      display: block; margin-bottom: 5px; color: #333; font-weight: 500;
+    }
+    .form-group input {
+      width: 100%; padding: 12px; border: 2px solid #e1e1e1;
+      border-radius: 8px; font-size: 14px; transition: border-color 0.3s;
+    }
+    .form-group input:focus { outline: none; border-color: #007bff; }
+    .auth-submit {
+      width: 100%; padding: 14px; background: #007bff; color: white;
+      border: none; border-radius: 8px; font-size: 16px; font-weight: 500;
+      cursor: pointer; transition: background 0.3s;
+    }
+    .auth-submit:hover { background: #0056b3; }
+    .auth-submit:disabled { background: #6c757d; cursor: not-allowed; }
+    .auth-message {
+      margin-top: 15px; padding: 10px; border-radius: 5px; font-size: 14px;
+    }
+    .auth-message.success {
+      background: #d4edda; color: #155724; border: 1px solid #c3e6cb;
+    }
+    .auth-message.error {
+      background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb;
+    }
+    .ace-footer {
+      margin-top: 30px; padding-top: 20px; border-top: 1px solid #e1e1e1;
+      color: #666; font-size: 12px;
+    }
+  </style>
+  <script defer src="homepage-globe.js?v=5"></script>
+  <script defer src="homepage-video.js?v=2"></script>
+</head>
+<body class="product-site">
+  <div id="login-transition" hidden role="status" aria-live="polite"><div><div class="mark">KQ</div><h2>KlimaKoIQ</h2><p>Opening your engineering workspace…</p><div class="track" aria-hidden="true"></div></div></div>
+  <nav class="product-nav"><a class="brand" href="#top"><span class="brand-mark">KQ</span> KlimaKoIQ</a><div class="product-links"><a href="#product">Platform</a><a href="#methodology">Methodology</a><a href="#signin">Sign in</a></div><a class="product-cta" href="#signin">Sign in / Log in</a></nav>
+  <main id="top">
+  <section class="product-hero"><video id="hero-background-video" class="hero-background-video" muted loop playsinline preload="none" aria-hidden="true" data-src="klimakoiq-background.mp4?v=216657b0772d"></video><div class="hero-video-shade" aria-hidden="true"></div><button id="hero-video-toggle" class="hero-video-toggle" type="button" hidden>Pause background video</button><div class="hero-inner"><div class="hero-copy"><span class="eyebrow">CLIMATE INTELLIGENCE / BUILDING ENGINEERING</span><h1>Weather data.<br>Engineering intelligence.</h1><p>Transform EnergyPlus weather files into reliable climate insights for building design, energy modelling and HVAC engineering.</p><div class="hero-actions"><a class="primary-cta" href="#signin">Start analyzing →</a><a class="secondary-cta" href="#methodology">Our methodology</a></div><div class="hero-proof"><span>Private server-side EPW analysis</span><span>SI + Imperial</span><span>Quality-aware calculations</span></div></div>
+  <div class="hero-atlas"><button class="globe-spin-control" type="button" id="hero-spin" aria-label="Pause globe rotation" title="Pause globe rotation" aria-pressed="false" disabled>Ⅱ</button><div id="hero-globe" aria-label="Interactive globe of published EPW station locations" role="region"><div class="hero-globe-placeholder" aria-hidden="true">◎</div></div><div class="hero-atlas-info globe-sr-only"><strong id="hero-station-count">Loading published station catalogue…</strong><span id="hero-station-detail" aria-live="polite">Drag to explore · click a station · use + / − to zoom</span></div><div id="hero-region-legend" class="hero-region-legend globe-sr-only" aria-label="Weather catalogue regions"></div><p class="hero-atlas-credit globe-sr-only">Station metadata: <a href="https://climate.onebuilding.org/">Climate.OneBuilding.org</a> · Colors represent catalogue regions, not measured temperature or live weather.</p></div></div></section>
+  <section id="product" class="product-section"><span class="eyebrow">THE PLATFORM</span><h2>Designed for the decisions engineers make.</h2><p class="section-intro">Move from hourly climate records to site-specific analysis, with transparent units, coverage and assumptions.</p><div class="product-cards"><article><span>01 / ANALYZE</span><h3>Climate &amp; HVAC</h3><p>Temperature distributions, degree days, empirical design temperatures, moisture and psychrometrics.</p><figure class="site-evidence"><a href="newsletters/2.8.6/dallas_heatmap.png" target="_blank" rel="noopener"><img src="newsletters/2.8.6/dallas_heatmap.png" alt="Temperature heatmap" loading="lazy" decoding="async" width="800" height="500"></a><figcaption>Dallas · monthly hourly temperature heatmap</figcaption></figure></article><article><span>02 / VISUALIZE</span><h3>Solar &amp; wind</h3><p>Hourly heatmaps, solar energy, directional wind frequencies, daylight and detailed engineering charts.</p><figure class="site-evidence"><a href="newsletters/2.8.6/dallas_wind.png" target="_blank" rel="noopener"><img src="newsletters/2.8.6/dallas_wind.png" alt="Wind rose" loading="lazy" decoding="async" width="800" height="500"></a><figcaption>Dallas · observed directional wind distribution</figcaption></figure></article><article><span>03 / INTERPRET</span><h3>Engineering intelligence</h3><p>Data quality, climate exposure, comparative analysis and evidence-based screening insights.</p><figure class="site-evidence"><a href="newsletters/2.8.6/vancouver_loads.png" target="_blank" rel="noopener"><img src="newsletters/2.8.6/vancouver_loads.png" alt="Reference heating and cooling comparison" loading="lazy" decoding="async" width="800" height="500"></a><figcaption>Vancouver Harbour · reference outdoor-air conditioning exposure</figcaption></figure></article></div></section>
+  <section id="methodology" class="product-section methodology"><span class="eyebrow">SCIENTIFIC APPROACH</span><h2>From hourly observations to defensible engineering evidence.</h2><p class="section-intro">A traceable analytical workflow separates the weather record, physical calculations, interpretation and project-specific decisions.</p><div class="method-grid"><article><b>01 / DATA INTEGRITY</b><h3>Validate the record</h3><p>Check complete calendars, leap years, field ranges and coverage. Exclude missing observations rather than substituting zero.</p><figure class="method-illustration method-photo" data-scene="data-integrity"><img src="https://upload.wikimedia.org/wikipedia/commons/1/16/Weather_Station_USDA.jpg" alt="Weather observation instruments and field technician" loading="lazy" decoding="async" referrerpolicy="no-referrer" width="1200" height="720"></figure></article><article><b>02 / PHYSICS</b><h3>Calculate the exposure</h3><p>Evaluate thermal distributions, pressure-dependent psychrometrics, degree-days, solar geometry, directional wind and coincident conditions.</p><figure class="method-illustration method-photo" data-scene="physics"><img src="https://images.unsplash.com/photo-1758369636968-dab475b77a82?auto=format&amp;fit=crop&amp;w=1200&amp;q=82" alt="Solar exposure and light through a modern glazed building facade" loading="lazy" decoding="async" referrerpolicy="no-referrer" width="1200" height="720"></figure></article><article><b>03 / STATISTICS</b><h3>Interpret the evidence</h3><p>Quantify percentiles, paired relationships, persistence and monthly or hourly confounding. Distinguish sample findings from multi-year design weather.</p><figure class="method-illustration method-photo" data-scene="statistics"><img src="https://images.unsplash.com/photo-1763568258367-1c52beb60be7?auto=format&amp;fit=crop&amp;w=1200&amp;q=82" alt="Computer displaying analytical code and data charts" loading="lazy" decoding="async" referrerpolicy="no-referrer" width="1200" height="720"></figure></article><article><b>04 / ENGINEERING</b><h3>Test decisions</h3><p>Screen heating and cooling priorities, ventilation, solar control and moisture exposure. Verify recommendations through project-specific load and performance models.</p><figure class="method-illustration method-photo" data-scene="engineering"><img src="https://upload.wikimedia.org/wikipedia/commons/f/ff/HVAC_Air_Handler_Unit%2C_pic1.JPG" alt="Industrial air handling equipment and ductwork" loading="lazy" decoding="async" referrerpolicy="no-referrer" width="1200" height="720"></figure></article><article><b>05 / SENSITIVITY</b><h3>Assess assumptions</h3><p>Explore uniform temperature perturbations and steady-conduction proxies without presenting them as climate projections or energy simulations.</p><figure class="method-illustration method-photo" data-scene="sensitivity"><img src="https://images.unsplash.com/photo-1772442198677-a0464650f344?auto=format&amp;fit=crop&amp;w=1200&amp;q=82" alt="Architect examining a physical building model as part of design assessment" loading="lazy" decoding="async" referrerpolicy="no-referrer" width="1200" height="720"></figure></article><article><b>06 / REPORTING</b><h3>Document the result</h3><p>Report units, sample counts, missing coverage, methods and limitations so a reviewer can reproduce and challenge the conclusions.</p><figure class="method-illustration method-photo" data-scene="reporting"><img src="https://images.unsplash.com/photo-1608303588026-884930af2559?auto=format&amp;fit=crop&amp;w=1200&amp;q=82" alt="Technical team reviewing architectural drawings and documentation" loading="lazy" decoding="async" referrerpolicy="no-referrer" width="1200" height="720"></figure></article></div></section>
+  <section id="signin" class="workspace-entry"><div><span class="eyebrow">ENGINEERING WORKSPACE</span><h2>Bring your climate file.</h2><p>Sign in to analyze weather records. Your selected EPW file is sent securely to the private engineering service for analysis.</p></div><div class="auth-container">
+    <div class="auth-card">
+      <div class="auth-header">
+        <h1>Sign in to KlimaKoIQ</h1>
+        <p>Welcome to KlimaKoIQ</p>
+      </div>
+      
+      <div class="form-toggle">
+        <button type="button" id="signinTab" class="active" onclick="switchTab('signin')">Sign In</button>
+        <button type="button" id="signupTab" onclick="switchTab('signup')">Sign Up</button>
+      </div>
+      
+      <form id="authForm">
+        <div class="form-group">
+          <label for="email">Email Address</label>
+          <input type="email" id="email" required>
+        </div>
+        
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input type="password" id="password" required>
+        </div>
+        
+        <label id="newsletter-signup-option" hidden style="display:none;align-items:flex-start;gap:9px;font-size:.85rem;line-height:1.5;margin:12px 0"><input id="newsletter-signup-optin" type="checkbox" style="width:auto;margin:4px 0 0;flex:none"> <span>I would like engineering newsletters and product updates from KlimaKoIQ. Send me an email verification link; I can confirm my subscription after registration. Optional, unsubscribe anytime.</span></label>
+        <button type="submit" class="auth-submit" id="authSubmit">Sign In</button>
+      </form>
+      
+      <div id="authMessage"></div>
+      
+      <div class="ace-footer">
+        <p>Professional climate analysis for sustainable building design</p>
+      </div>
+    </div>
+  </div></section></main>
+  <footer class="product-footer"><strong>KlimaKoIQ</strong><span>Engineering climate intelligence · EPW-based analysis</span><a href="#methodology">Methodology</a><a href="methodology-image-credits.html">Photography credits</a></footer>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyDCPLODfmk0K9N3pLp9p2fb7humG2smuGY",
+      authDomain: "klimakoiq.firebaseapp.com",
+      projectId: "klimakoiq",
+      storageBucket: "klimakoiq.firebasestorage.app",
+      messagingSenderId: "752191906651",
+      appId: "1:752191906651:web:b9c8f74fcdb5da5f73f07e",
+      measurementId: "G-Y5CDVM876W"
+    };
+
+    let auth = null;
+    try {
+      if (typeof firebase === 'undefined' || !firebase.auth) throw new Error('Firebase authentication library could not load.');
+      if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+      auth = firebase.auth();
+    } catch (error) {
+      const message = document.getElementById('authMessage');
+      message.className = 'auth-message error';
+      message.textContent = 'Authentication is unavailable. Check your connection and reload this page. ' + error.message;
+    }
+    let isSignUp = false;
+    let signupInProgress = false, workspaceEntering = false;
+    function enterWorkspace() { if(workspaceEntering)return; workspaceEntering=true; document.getElementById('login-transition').hidden=false; requestAnimationFrame(()=>window.location.replace(new URL('./classic/ace.html?v=cards-20261201',window.location.href).href)); }
+
+    if (auth) auth.onAuthStateChanged((user) => {
+      if (user && !signupInProgress) enterWorkspace();
+    });
+
+    function switchTab(tab) {
+      const signinTab = document.getElementById('signinTab');
+      const signupTab = document.getElementById('signupTab');
+      const authSubmit = document.getElementById('authSubmit');
+      
+      if (tab === 'signin') {
+        isSignUp = false;
+        signinTab.classList.add('active');
+        signupTab.classList.remove('active');
+        authSubmit.textContent = 'Sign In';
+      } else {
+        isSignUp = true;
+        signinTab.classList.remove('active');
+        signupTab.classList.add('active');
+        authSubmit.textContent = 'Sign Up';
+      }
+
+      const option = document.getElementById('newsletter-signup-option');
+      option.hidden = !isSignUp; option.style.display = isSignUp ? 'flex' : 'none';
+      if (!isSignUp) document.getElementById('newsletter-signup-optin').checked = false;
+      document.getElementById('authMessage').innerHTML = '';
+    }
+
+    async function handleAuthSubmit(e) {
+      e.preventDefault();
+      const email = document.getElementById('email').value;
+      const password = document.getElementById('password').value;
+      const authMessage = document.getElementById('authMessage');
+      const authSubmit = document.getElementById('authSubmit');
+      
+      if (!auth) {
+        authMessage.className = 'auth-message error';
+        authMessage.textContent = 'Authentication is unavailable. Reload and try again.';
+        return;
+      }
+      authMessage.className = '';
+      authSubmit.disabled = true;
+      authSubmit.textContent = isSignUp ? 'Creating Account...' : 'Signing In...';
+
+      try {
+        if (isSignUp) {
+          signupInProgress = true;
+          const wantsNewsletter = document.getElementById('newsletter-signup-optin').checked;
+          const result = await auth.createUserWithEmailAndPassword(email, password);
+          if (wantsNewsletter && result.user) {
+            try { sessionStorage.setItem('klima-newsletter-intent:'+result.user.uid,'1'); } catch {}
+            try { await Promise.race([result.user.sendEmailVerification(),new Promise(resolve=>setTimeout(resolve,5000))]); } catch {}
+          }
+          authMessage.innerHTML = '<div class="auth-message success">Account created successfully!</div>';
+        } else {
+          await auth.signInWithEmailAndPassword(email, password);
+          authMessage.innerHTML = '<div class="auth-message success">Signed in successfully!</div>';
+        }
+      } catch (error) {
+        authMessage.className = 'auth-message error';
+        authMessage.textContent = error.message;
+      } finally {
+        signupInProgress = false;
+        if (auth.currentUser) enterWorkspace();
+        authSubmit.disabled = false;
+        authSubmit.textContent = isSignUp ? 'Sign Up' : 'Sign In';
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+      const authForm = document.getElementById('authForm');
+      authForm.addEventListener('submit', handleAuthSubmit);
+    });
+  </script>
+<details id="kq-usage-privacy" style="margin:12px auto;padding:12px;max-width:720px;border:1px solid #8b9ca8;border-radius:8px;font-size:.9rem;line-height:1.5"><summary>Privacy &amp; optional usage analytics</summary><p>Help improve KlimaKoIQ by allowing Google Analytics to measure visits, approximate country/city, device, active engagement and engineering feature usage. A pseudonymous account identifier may link your visits across devices. No email, weather file contents or project names are included in our custom events. Optional; change your choice here anytime. Analysis works without it. <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener noreferrer">How Google uses data</a>.</p><p data-status role="status" aria-live="polite"></p><button type="button" data-allow>Allow analytics</button> <button type="button" data-deny>Decline analytics</button></details>
+<script src="usage-analytics.js?v=3"></script>
+</body>
+</html>
