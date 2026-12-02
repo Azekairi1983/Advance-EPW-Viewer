@@ -122,15 +122,17 @@ async function nationalPhoto(code){
   return null;
  },10000);
 }
-async function pixabayPhoto(code){
- if(!code||!root.firebaseAuth?.currentUser)return null;
+const photoDiagnostics=new WeakMap();
+function photoDiagnostic(snapshot){return photoDiagnostics.get(snapshot)||'';}
+async function pixabayPhoto(code,snapshot){
+ if(!code||!root.firebaseAuth?.currentUser){if(snapshot)photoDiagnostics.set(snapshot,'Pixabay sign-in unavailable');return null;}
  return timed(async signal=>{
  const token=await root.firebaseAuth.currentUser.getIdToken();
  const response=await fetch('https://klimakoiq-skin-pilot.cutiehunk17.workers.dev/v1/report-photo?country='+encodeURIComponent(code),{signal,credentials:'omit',headers:{Authorization:'Bearer '+token},cache:'no-store',referrerPolicy:'no-referrer'});
- if(!response.ok)return null;
+ if(!response.ok){let reason='HTTP '+response.status;try{const j=await response.json();if(['rate_limit','provider_request_rejected','provider_error','no_matching_metadata','download_failed','service_error'].includes(j.reason))reason=j.reason;}catch{}if(snapshot)photoDiagnostics.set(snapshot,'Pixabay: '+reason);return null;}
  const p=await response.json();if(p.provider!=='Pixabay'||!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p.data||'')||p.data.length>12*1024*1024||!urlAt(p.source,'pixabay.com'))return null;
- const img=new Image();img.src=p.data;await img.decode();if(img.naturalWidth<1600||img.naturalHeight<900||img.naturalWidth/img.naturalHeight<1.1)return null;
- return {...p,title:String(p.title||'Architecture'),scope:'national'};
+ const img=new Image();img.src=p.data;await img.decode();if(img.naturalWidth<1200||img.naturalHeight<675||img.naturalWidth/img.naturalHeight<1.1){if(snapshot)photoDiagnostics.set(snapshot,'Pixabay: downloaded image below print-quality minimum');return null;}
+ return {...p,width:img.naturalWidth,height:img.naturalHeight,title:String(p.title||'Architecture'),scope:'national'};
  },12000);
 }
 // A provider is invoked only after all higher-priority providers fail.
@@ -163,11 +165,11 @@ async function openversePhoto(code){
  return null;
  },8000);
 }
-async function selectPhoto(station,code,location,active=()=>true){
+async function selectPhoto(station,code,location,active=()=>true,snapshot){
  if(!code)return null;
  return firstQualified([
  ()=>directPhoto(verifiedDirect(code,location)),
- ()=>pixabayPhoto(code),
+ ()=>pixabayPhoto(code,snapshot),
  ()=>openversePhoto(code),
  async()=>{const candidate=reviewedLandmark(code,location);if(candidate?.scope==='city'){const p=await loadReviewed(candidate);if(p)return p;}return null;},
  async()=>{const local=await localPhoto(station);return local?{...local,scope:'local'}:null;},
@@ -277,7 +279,7 @@ function preparePhoto(snapshot,options={}){
  if(!snapshot)return Promise.resolve(null);
  const {location,code}=reportIdentity(snapshot,options.doc);
  if(!code)return Promise.resolve(null);
- return pendingPhoto(snapshot,()=>selectPhoto(snapshot.dashboard?.station,code,location,options.active||(()=>true)));
+ return pendingPhoto(snapshot,()=>selectPhoto(snapshot.dashboard?.station,code,location,options.active||(()=>true),snapshot));
 }
 function flagForStudy(snapshot,code){
  if(!code)return Promise.resolve(null);
@@ -296,5 +298,5 @@ async function prepare(frame,snapshot,options={}){
  await boundedResult(Promise.allSettled([...d.querySelectorAll('.kq-report-cover img')].map(img=>img.decode?.())),500);
  return {photo:Boolean(photo),state:photoState(snapshot)};
 }
-const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect,firstQualified,reuseStudyPhoto,preparePhoto,photoState,pendingPhoto,boundedResult};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
+const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect,firstQualified,reuseStudyPhoto,preparePhoto,photoState,pendingPhoto,boundedResult,photoDiagnostic};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
 })(typeof window!=='undefined'?window:globalThis);
