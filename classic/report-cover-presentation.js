@@ -17,7 +17,7 @@ function text(html){return new DOMParser().parseFromString(String(html||''),'tex
 function allowedLicense(s){return /^(?:CC BY(?:-SA)? \d(?:\.\d)?|CC0(?: 1\.0)?|Public domain|PDM(?: 1\.0)?)$/i.test(s||'');}
 function urlAt(raw,host){try{const u=new URL(raw);return u.protocol==='https:'&&u.hostname===host&&!u.username&&!u.password?u.href:null;}catch{return null;}}
 function wikiImageUrl(url){return urlAt(url,'thumb.wikimedia.org')||urlAt(url,'upload.wikimedia.org');}
-async function timed(fn,ms){const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),ms);try{return await fn(ctl.signal);}catch{return null;}finally{clearTimeout(t);}}
+async function timed(fn,ms){const ctl=new AbortController();let timer;try{return await Promise.race([Promise.resolve().then(()=>fn(ctl.signal)).catch(()=>null),new Promise(resolve=>{timer=setTimeout(()=>{ctl.abort();resolve(null);},ms);})]);}finally{clearTimeout(timer);}}
 async function imageData(url,signal){if(!url)return null;const r=await fetch(url,{signal,credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store'});if(!r.ok)return null;const b=await r.blob();if(!/^image\/(?:jpeg|png|webp)$/.test(b.type)||b.size>8*1024*1024)return null;return await new Promise((resolve,reject)=>{const rd=new FileReader();rd.onload=()=>resolve(rd.result);rd.onerror=reject;rd.readAsDataURL(b);});}
 async function localPhoto(station){
  const {lat,lon}=station||{};if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return null;
@@ -77,10 +77,7 @@ const directPhotos={
 };
 function verifiedDirect(code,location){let p;if(code==='id'&&/\bsurabaya\b/i.test(location||''))p=directPhotos.surabaya;else if(code==='es'&&/\bmadrid\b/i.test(location||''))p={...directPhotos.es,scope:'city'};else p=directPhotos[code];return p?{...p,provider:'Pexels',license:'Pexels License',licenseUrl:'https://www.pexels.com/legal-pages/license/'}:null;}
 async function directPhoto(p){if(!p)return null;const url=urlAt(p.url,'images.pexels.com')||wikiImageUrl(p.url);if(!url)return null;
- const data=await timed(signal=>hdImage(url,signal),6500);if(data)return {...p,data};
- // Some providers allow normal image embedding but not cross-origin fetch.
- const loaded=await timed(async signal=>{const img=new Image();img.referrerPolicy='no-referrer';img.src=url;await Promise.race([img.decode(),new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Error('timeout')),{once:true}))]);return img.naturalWidth>=1600&&img.naturalHeight>=900&&img.naturalWidth/img.naturalHeight>=1.1;},6500);
- return loaded?{...p,data:url}:null;
+ const data=await timed(signal=>hdImage(url,signal),4500);return data?{...p,data}:null;
 }
 function reviewedLandmark(code,location){const s=String(location||'');if(code==='id'&&/\bsurabaya\b/i.test(s))return reviewed.surabaya;if(code==='es'&&/\bmadrid\b/i.test(s))return {...reviewed.es,scope:'city'};return reviewed[code]||null;}
 async function jsonAPI(host,params,signal){const query=new URLSearchParams({action:'query',format:'json',origin:'*',...params});const res=await fetch('https://'+host+'/w/api.php?'+query,{signal,credentials:'omit',referrerPolicy:'no-referrer'});if(!res.ok)return null;return res.json();}
@@ -134,7 +131,7 @@ async function pixabayPhoto(code){
  const p=await response.json();if(p.provider!=='Pixabay'||!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p.data||'')||p.data.length>12*1024*1024||!urlAt(p.source,'pixabay.com'))return null;
  const img=new Image();img.src=p.data;await img.decode();if(img.naturalWidth<1600||img.naturalHeight<900||img.naturalWidth/img.naturalHeight<1.1)return null;
  return {...p,title:String(p.title||'Architecture'),scope:'national'};
- },27000);
+ },12000);
 }
 // A provider is invoked only after all higher-priority providers fail.
 // Keep a single selected image in memory for the active study object, not persistent storage.
@@ -255,13 +252,49 @@ function makeCover(d,snapshot,flag,photo){
  toc.append(list);if(photo||flag){credit.classList.add('kq-contents-credit');credit.prepend(node(d,'h3',null,'Visual sources'));toc.append(credit);}
  const st=node(d,'style');st.textContent=css;d.head.append(st);h.classList.add('kq-report-original-header');h.before(cover,toc);
 }
-async function prepare(frame,snapshot,options={}){
- const d=frame.contentDocument,h=d?.querySelector('header');if(!h)return;
- const location=typeof snapshot.location==='string'?snapshot.location:h.querySelector('.location')?.textContent;
- const source=snapshot.reportSource||h.querySelector('p.meta')?.textContent?.split(' · ')[0]?.trim();
- const code=countryCode(location,source);
- const [flag,photo]=await Promise.all([code?timed(signal=>imageData('https://flagcdn.com/w160/'+code+'.png',signal),3500):null,options.photo?reuseStudyPhoto(snapshot,()=>selectPhoto(snapshot.dashboard?.station,code,location,()=>frame.isConnected&&frame.contentDocument===d&&!options.signal?.aborted)):null]);
- if(frame.isConnected&&frame.contentDocument===d&&!options.signal?.aborted){makeCover(d,snapshot,flag,photo);await Promise.race([Promise.allSettled([...d.querySelectorAll('.kq-report-cover img')].map(img=>img.decode?.())),new Promise(resolve=>setTimeout(resolve,1500))]);}
+// Report visuals are optional: network searches never control when print opens.
+// The explicit Prepare photo action and repeat exports share one study-level search.
+const pendingStudyPhotos=new WeakMap(), failedStudyPhotos=new WeakMap();
+const studyFlags=new WeakMap();
+function reportIdentity(snapshot,doc){
+ const h=doc?.querySelector('header');
+ const location=typeof snapshot.location==='string'?snapshot.location:h?.querySelector('.location')?.textContent;
+ const source=typeof snapshot.reportSource==='string'?snapshot.reportSource:h?.querySelector('.source-file')?.textContent?.replace(/^Weather file:\s*/i,'')?.trim()||h?.querySelector('p.meta')?.textContent?.split(' · ')[0]?.trim();
+ return {location,code:countryCode(location,source)};
 }
-const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect,firstQualified,reuseStudyPhoto};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
+function pendingPhoto(snapshot,load){
+ if(studyPhotos.has(snapshot))return Promise.resolve(studyPhotos.get(snapshot));
+ if(pendingStudyPhotos.has(snapshot))return pendingStudyPhotos.get(snapshot);
+ if((failedStudyPhotos.get(snapshot)||0)>Date.now())return Promise.resolve(null);
+ const task=Promise.resolve().then(load).then(photo=>{if(photo)studyPhotos.set(snapshot,photo);else failedStudyPhotos.set(snapshot,Date.now()+60000);return photo||null;},()=>{failedStudyPhotos.set(snapshot,Date.now()+60000);return null;}).finally(()=>pendingStudyPhotos.delete(snapshot));
+ pendingStudyPhotos.set(snapshot,task);return task;
+}
+function boundedResult(task,ms){
+ let timer;return Promise.race([Promise.resolve(task).catch(()=>null),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),ms);})]).finally(()=>clearTimeout(timer));
+}
+function photoState(snapshot){return studyPhotos.has(snapshot)?'ready':pendingStudyPhotos.has(snapshot)?'preparing':(failedStudyPhotos.get(snapshot)||0)>Date.now()?'unavailable':'idle';}
+function preparePhoto(snapshot,options={}){
+ if(!snapshot)return Promise.resolve(null);
+ const {location,code}=reportIdentity(snapshot,options.doc);
+ if(!code)return Promise.resolve(null);
+ return pendingPhoto(snapshot,()=>selectPhoto(snapshot.dashboard?.station,code,location,options.active||(()=>true)));
+}
+function flagForStudy(snapshot,code){
+ if(!code)return Promise.resolve(null);
+ if(studyFlags.has(snapshot))return studyFlags.get(snapshot);
+ const p=timed(signal=>imageData('https://flagcdn.com/w160/'+code+'.png',signal),2500);
+ studyFlags.set(snapshot,p);return p;
+}
+async function prepare(frame,snapshot,options={}){
+ const d=frame.contentDocument,h=d?.querySelector('header');if(!h)return {photo:false};
+ const {code}=reportIdentity(snapshot,d);
+ const photoTask=options.photo?preparePhoto(snapshot,{doc:d,active:options.active}):null;
+ const [flag,photo]=await Promise.all([boundedResult(flagForStudy(snapshot,code),900),boundedResult(photoTask,options.waitMs??2200)]);
+ if(!frame.isConnected||frame.contentDocument!==d||options.signal?.aborted)return {photo:false};
+ makeCover(d,snapshot,flag,photo);
+ // All cover images are embedded data URLs. No late remote image can block print.
+ await boundedResult(Promise.allSettled([...d.querySelectorAll('.kq-report-cover img')].map(img=>img.decode?.())),500);
+ return {photo:Boolean(photo),state:photoState(snapshot)};
+}
+const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect,firstQualified,reuseStudyPhoto,preparePhoto,photoState,pendingPhoto,boundedResult};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
 })(typeof window!=='undefined'?window:globalThis);
