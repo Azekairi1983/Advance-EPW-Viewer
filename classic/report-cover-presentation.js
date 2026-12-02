@@ -116,13 +116,12 @@ async function nationalPhoto(code){
   if(page){try{const q=await photoForFile(page.pageimage,p,signal);if(q)return q;}catch{if(signal.aborted)return null;}}
   // For unambiguous named landmarks, request files explicitly mentioning both landmark and country.
   const queries=[...(article?['"'+article.replace(/"/g,'')+'" "'+country+'" filetype:bitmap']:[]), '"'+country+'" (architecture OR building OR skyline OR landmark) filetype:bitmap'];
-  const all=await Promise.all(queries.map(srsearch=>jsonAPI('commons.wikimedia.org',{list:'search',srnamespace:'6',srlimit:'8',srsearch},signal).catch(()=>null)));
-  const results={query:{search:all.flatMap(x=>x?.query?.search||[])}};
+  for(const srsearch of queries){if(signal.aborted)break;const results=await jsonAPI('commons.wikimedia.org',{list:'search',srnamespace:'6',srlimit:'8',srsearch},signal).catch(()=>null);
   for(const item of results?.query?.search||[]){
    const f=String(item.title||'').replace(/^File:/,'');
    if(!/\.(jpe?g)$/i.test(f)||/\b(interior|map|plan|portrait|detail|diagram)\b/i.test(f))continue;
    try{const q=await photoForFile(f,{...p,title:f.replace(/\.[^.]+$/,'').replace(/_/g,' ')+' · '+names.of(code.toUpperCase())},signal);if(q)return q;}catch{if(signal.aborted)break;}
-  }
+  }}
   return null;
  },10000);
 }
@@ -137,20 +136,46 @@ async function pixabayPhoto(code){
  return {...p,title:String(p.title||'Architecture'),scope:'national'};
  },27000);
 }
-async function selectPhoto(station,code,location){
- const pixabay=pixabayPhoto(code);
- const localFallback=(async()=>{
- const direct=verifiedDirect(code,location);if(direct){const photo=await directPhoto(direct);if(photo)return photo;}
- const reviewedCandidate=reviewedLandmark(code,location);
- if(reviewedCandidate?.scope==='city'){const photo=await loadReviewed(reviewedCandidate);if(photo)return photo;}
- // Start the country fallback in parallel so an unproductive local search does not
- // add a second full timeout. Unknown or conflicting country codes never select a national image.
- const national=nationalPhoto(code);
- const local=await localPhoto(station);
- if(local)return {...local,scope:'local'};
- return national;
- })();
- const primary=await pixabay;if(primary)return primary;return localFallback;
+// A provider is invoked only after all higher-priority providers fail.
+// Keep a single selected image in memory for the active study object, not persistent storage.
+async function firstQualified(providers,active=()=>true){
+ for(const provider of providers){if(!active())return null;try{const result=await provider();if(!active())return null;if(result)return result;}catch{/* A failed provider must not prevent the next fallback. */}}
+ return null;
+}
+const studyPhotos=new WeakMap();
+async function reuseStudyPhoto(snapshot,load){
+ if(studyPhotos.has(snapshot))return studyPhotos.get(snapshot);
+ const result=await load();if(result)studyPhotos.set(snapshot,result);return result;
+}
+async function openversePhoto(code){
+ if(!code)return null;
+ const country=names.of(code.toUpperCase());if(!country)return null;
+ const landmark=landmarks[code],q=(landmark||country+' architecture')+' '+country;
+ return timed(async signal=>{
+ const u=new URL('https://api.openverse.org/v1/images/');
+ u.search=new URLSearchParams({q,license:'cc0,pdm,by,by-sa',category:'photograph',aspect_ratio:'wide',size:'large',page_size:'12'}).toString();
+ const r=await fetch(u,{signal,credentials:'omit',referrerPolicy:'no-referrer'});if(!r.ok)return null;
+ const results=(await r.json()).results||[];
+ // Openverse is a discovery index: only accept Commons records whose original
+ // file and current license can be checked using the existing Commons verifier.
+ for(const p of results.slice(0,8)){
+  const source=urlAt(p.foreign_landing_url,'commons.wikimedia.org');if(!source||p.mature||p.width<1600||p.height<900||p.width/p.height<1.1||!/\b(architecture|building|buildings|city|skyline|palace|tower|cathedral|mosque|landmark|cityscape|skyscraper|castle|monument)\b/i.test([p.title,...(p.tags||[]).map(t=>t.name)].join(' ')))continue;
+  const match=new URL(source).pathname.match(/^\/wiki\/File:(.+)$/i);if(!match)continue;
+  try{const file=decodeURIComponent(match[1]);const photo=await photoForFile(file,{title:String(p.title||file).slice(0,180)+' · '+country,scope:'national'},signal);if(photo)return photo;}catch{if(signal.aborted)break;}
+ }
+ return null;
+ },8000);
+}
+async function selectPhoto(station,code,location,active=()=>true){
+ if(!code)return null;
+ return firstQualified([
+ ()=>directPhoto(verifiedDirect(code,location)),
+ ()=>pixabayPhoto(code),
+ ()=>openversePhoto(code),
+ async()=>{const candidate=reviewedLandmark(code,location);if(candidate?.scope==='city'){const p=await loadReviewed(candidate);if(p)return p;}return null;},
+ async()=>{const local=await localPhoto(station);return local?{...local,scope:'local'}:null;},
+ ()=>nationalPhoto(code)
+ ],active);
 }
 
 const css=[
@@ -235,8 +260,8 @@ async function prepare(frame,snapshot,options={}){
  const location=typeof snapshot.location==='string'?snapshot.location:h.querySelector('.location')?.textContent;
  const source=snapshot.reportSource||h.querySelector('p.meta')?.textContent?.split(' · ')[0]?.trim();
  const code=countryCode(location,source);
- const [flag,photo]=await Promise.all([code?timed(signal=>imageData('https://flagcdn.com/w160/'+code+'.png',signal),3500):null,options.photo?selectPhoto(snapshot.dashboard?.station,code,location):null]);
+ const [flag,photo]=await Promise.all([code?timed(signal=>imageData('https://flagcdn.com/w160/'+code+'.png',signal),3500):null,options.photo?reuseStudyPhoto(snapshot,()=>selectPhoto(snapshot.dashboard?.station,code,location,()=>frame.isConnected&&frame.contentDocument===d&&!options.signal?.aborted)):null]);
  if(frame.isConnected&&frame.contentDocument===d&&!options.signal?.aborted){makeCover(d,snapshot,flag,photo);await Promise.race([Promise.allSettled([...d.querySelectorAll('.kq-report-cover img')].map(img=>img.decode?.())),new Promise(resolve=>setTimeout(resolve,1500))]);}
 }
-const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
+const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect,firstQualified,reuseStudyPhoto};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
 })(typeof window!=='undefined'?window:globalThis);
