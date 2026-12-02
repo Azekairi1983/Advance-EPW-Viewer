@@ -1,7 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {JSDOM}=require('jsdom');
-const {countryCode,allowedLicense,makeCover,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect}=require('../classic/report-cover-presentation.js');
+const {countryCode,allowedLicense,makeCover,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect,firstQualified,reuseStudyPhoto}=require('../classic/report-cover-presentation.js');
 test('country identification is conservative, including flags for global ISO locations',()=>{
  for(const [l,s,c] of [['Jeddah, MK, SAU','SAU_MK.epw','sa'],['Vancouver, BC, CAN','CAN_BC.epw','ca'],['Tokyo, JPN','JPN_Tokyo.epw','jp'],['San Diego, CA, USA','USA_CA.epw','us'],['London, United Kingdom','GBR_London.epw','gb'],['Unknown','ZAF_station.epw','za'],['Unknown','weather.epw',null],['Tokyo, JPN','USA_CA.epw',null]])assert.equal(countryCode(l,s),c);
 });
@@ -83,4 +83,22 @@ test('download controls have distinct CSV and PDF groups',()=>{
  const html=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/ace.html'),'utf8');const d=new JSDOM(html).window.document;
  const grid=d.querySelector('.kq-export-grid');assert.ok(grid);const panels=grid.querySelectorAll('.kq-export-panel');assert.equal(panels.length,2);assert.ok(panels[0].querySelector('#downloadSelectedCSV'));assert.ok(panels[1].querySelector('#downloadPDFReport'));
  for(const id of ['parameterSelect','downloadSelectedCSV','downloadAllCSV','downloadBinCSV','downloadPDFReport','pdfReportType','pdfCoverPhoto'])assert.equal(d.querySelectorAll('#'+id).length,1);
+});
+
+test('image providers are strictly sequential; successful image stops all later requests',async()=>{
+ const calls=[],photo={title:'Architecture',data:'image'};
+ const result=await firstQualified([async()=>{calls.push('known');return null;},async()=>{calls.push('Pixabay');return photo;},async()=>{calls.push('Openverse');throw Error('must not call');},async()=>{calls.push('Commons');return null;}]);
+ assert.equal(result,photo);assert.deepEqual(calls,['known','Pixabay']);
+});
+test('failed providers advance once, while cancelled export starts no new provider',async()=>{
+ const calls=[];let active=true;
+ const result=await firstQualified([async()=>{calls.push(1);throw Error('provider failed');},async()=>{calls.push(2);active=false;return null;},async()=>{calls.push(3);return {}; }],()=>active);
+ assert.equal(result,null);assert.deepEqual(calls,[1,2]);
+});
+test('same study reuses qualifying photo without provider calls; different studies do not share it',async()=>{
+ const study={},another={},photo={title:'HD'},other={title:'Other'};let calls=0;
+ assert.equal(await reuseStudyPhoto(study,async()=>{calls++;return photo;}),photo);
+ assert.equal(await reuseStudyPhoto(study,async()=>{calls++;throw Error('must not call');}),photo);
+ assert.equal(await reuseStudyPhoto(another,async()=>{calls++;return other;}),other);
+ assert.equal(calls,2);
 });
