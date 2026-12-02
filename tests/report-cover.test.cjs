@@ -125,3 +125,11 @@ test('unavailable photo searches have a cooldown, preventing repeated export req
  assert.equal(photoState(snapshot),'unavailable');
  assert.equal(await pendingPhoto(snapshot,async()=>{count++;return {}; }),null);assert.equal(count,1);
 });
+
+test('PDF export exposes a progress bar beneath its single action, without a separate photo preparation button',()=>{
+ const html=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/ace.html'),'utf8');const d=new JSDOM(html).window.document;
+ assert.equal(d.querySelector('#preparePDFPhoto'),null);
+ const btn=d.querySelector('#downloadPDFReport');assert.equal(btn.nextElementSibling.id,'pdfExportProgress');
+ const progress=btn.nextElementSibling.querySelector('progress');assert.equal(progress.max,100);assert.equal(progress.value,0);
+ assert.equal(btn.nextElementSibling.hidden,true);
+});
