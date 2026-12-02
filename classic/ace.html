@@ -44,7 +44,7 @@
   <!-- Chart libraries are loaded on demand, not before authentication. -->
   
   <script src="workspace-auth.js"></script>
-  <link rel="stylesheet" href="../workspace.css?v=c5900ca75152">
+  <link rel="stylesheet" href="../workspace.css?v=progress-20261201">
 <style>.professional-workspace .tabs{position:sticky!important;top:0;z-index:20;display:flex!important;flex-wrap:wrap;gap:4px;margin:12px 0 18px;padding:8px;background:#fff;border:1px solid #cbdce5;box-shadow:0 3px 12px #173b5420}.professional-workspace .tabs .tab{font-family:inherit;cursor:pointer;min-height:38px}.professional-workspace .tab-content{display:none}.professional-workspace .tab-content.active{display:block}.professional-workspace .stat-value{font-variant-numeric:tabular-nums}.professional-workspace .stats-grid{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}#climate #verified-summary{margin-top:22px!important}@media(max-width:720px){.professional-workspace .tabs{flex-wrap:nowrap!important;overflow-x:auto!important;scrollbar-width:thin;justify-content:flex-start}.professional-workspace .tabs .tab{flex:none;white-space:nowrap}.professional-workspace .stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}</style><style>.professional-workspace #windrose-chart.kq-wind-empty{height:auto!important;min-height:300px!important;display:grid;align-items:center;padding:24px;background:#f8fafc;border:1px solid #dce4ec;border-radius:10px}.kq-wind-message{max-width:780px;margin:auto;color:#243e51;text-align:center}.kq-wind-message h3{font-size:19px;margin:0 0 12px}.kq-wind-months{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:12px}.kq-wind-months button{padding:9px 12px;border:1px solid #cadde2;border-radius:6px;background:#176b64;color:white;cursor:pointer}#climate-badges{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:12px}.kq-zone-item{display:flex;flex-direction:column;gap:4px;padding:12px;border:1px solid #d7e4e7;border-radius:8px;background:#f7fafb;color:#244451}.kq-zone-item strong{font-size:21px;color:#183f50}.kq-zone-item small{font-size:12px;overflow-wrap:anywhere}.kq-zone-evidence{grid-column:1/-1;font-weight:400;line-height:1.55}.kq-zone-evidence p{font-size:12px;overflow-wrap:anywhere}</style></head>
 <body>
   <div id="kq-startup" role="status" aria-live="polite"><div><div class="mark">KQ</div><h1>KlimaKoIQ</h1><p id="kq-startup-status">Preparing your engineering workspace…</p><div class="track" aria-hidden="true"></div></div></div>
@@ -695,7 +695,8 @@
       <div class="kq-load-kicker">WEATHER → ENGINEERING EVIDENCE</div>
       <h2 id="kq-load-title">Reading the atmosphere</h2>
       <p id="kq-load-copy">Opening your weather file and preparing the hourly observations.</p>
-      <div class="kq-load-track" aria-hidden="true"><i></i></div>
+      <div class="kq-load-metrics"><strong id="kq-load-percent">0%</strong><span id="kq-load-progress-label">Preparing request</span><span id="kq-load-elapsed">0s elapsed</span></div>
+      <div class="kq-load-track" role="progressbar" aria-label="Analysis progress (estimated while server is processing)" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="Preparing request"><i id="kq-load-fill"></i></div>
       <ol class="kq-load-steps" aria-label="Analysis stages"><li data-kq-step="read" class="active">Read</li><li data-kq-step="weather">Validate</li><li data-kq-step="science">Analyze</li><li data-kq-step="render">Present</li></ol>
       <p class="kq-load-note" id="kq-load-note">One year of weather reveals how buildings respond to their surroundings.</p>
       <small>Private engineering analysis</small><div><button type="button" id="kq-cancel-analysis" style="margin:12px 0 0;padding:8px 16px;border:1px solid #9ed3d0;color:#efffff;background:#244d51;border-radius:7px;cursor:pointer">Cancel analysis</button></div>
@@ -720,5 +721,5 @@
   <script src="atlas-core.js?v=original-validation-20261201"></script>
   <script src="atlas-ui.js?v=map-cleanup-20261201"></script>
   <script src="../usage-analytics.js?v=3"></script>
-<script src="report-map-presentation.js"></script><script src="original-workspace-client.js?v=map-cleanup-20261201"></script></body>
+<script src="report-map-presentation.js"></script><script src="original-workspace-client.js?v=progress-20261201"></script></body>
 </html>
