@@ -133,7 +133,7 @@ function prepareReportPrint(doc,snapshot){
 async function boundedReportMaps(pdfFrame,snapshot,hasMaps){
  if(!hasMaps||!window.KQReportMaps?.prepare)return 0;
  const ctl=new AbortController();let timer;
- try{return await Promise.race([Promise.resolve().then(()=>window.KQReportMaps.prepare(pdfFrame,snapshot,ctl.signal)).catch(()=>0),new Promise(resolve=>{timer=setTimeout(()=>{ctl.abort();resolve(0);},2500);})]);}
+ try{return await Promise.race([Promise.resolve().then(()=>window.KQReportMaps.prepare(pdfFrame,snapshot,ctl.signal)).catch(()=>0),new Promise(resolve=>{timer=setTimeout(()=>{ctl.abort();resolve(0);},11500);})]);}
  finally{clearTimeout(timer);ctl.abort();}
 }
 const PDF_PHOTO_WAIT=15000;
@@ -149,8 +149,8 @@ function startPDFProgress(snapshot,wantPhoto){
  setPDFProgress(5,'Generating report…');
  job.timer=setInterval(()=>{if(pdfProgress!==job)return;if(study!==snapshot){stopPDFProgress();setPDFProgress(0,'',false);return;}
  const elapsed=performance.now()-job.start;const state=window.KQReportCover?.photoState(snapshot);
- const value=Math.min(90,15+Math.floor(75*elapsed/(wantPhoto?PDF_PHOTO_WAIT:3000)));
- setPDFProgress(value,wantPhoto&&state!=='ready'?'Finding cover photograph…':'Formatting engineering report…');
+ const value=Math.min(90,15+Math.floor(75*elapsed/(wantPhoto?PDF_PHOTO_WAIT:11500)));
+ setPDFProgress(value,wantPhoto&&state!=='ready'?'Finding cover photograph…':'Preparing station maps and formatting report…');
  },200);return job;
 }
 function printWeatherReport(pdfFrame,snapshot){
@@ -304,7 +304,7 @@ document.addEventListener('DOMContentLoaded',()=>{document.addEventListener('cli
  pdfFrame.onload=async()=>{
  clearTimeout(loadTimer);pdfFrame.onload=null;if(!active())return;
  try{
- const hasMaps=Boolean(pdfFrame.contentDocument?.querySelector('.station-location .station-map'));
+ const hasMaps=Boolean(window.KQReportMaps?.normalizeLocation(pdfFrame.contentDocument,snapshot));
  const deadline=performance.now()+PDF_PHOTO_WAIT;
  const [n,cover]=await Promise.all([boundedReportMaps(pdfFrame,snapshot,hasMaps),window.KQReportCover?.prepare(pdfFrame,snapshot,{photo:wantPhoto,signal:ctl.signal,active:()=>active()&&performance.now()<deadline,waitMs:wantPhoto?PDF_PHOTO_WAIT:0})]);
  if(!active())return;stopPDFProgress();setPDFProgress(95,'Finalizing report…');
