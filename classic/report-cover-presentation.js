@@ -189,8 +189,8 @@ const css=[
 '.kq-cover-flag{display:block;width:54pt!important;height:34pt!important;max-width:54pt!important;max-height:34pt!important;object-fit:contain;flex:none;margin:0;border:0!important}',
 '.kq-cover-hero{position:absolute;z-index:1;top:0;left:0;width:100%;height:65%;overflow:hidden;margin:0;padding:0;background:#0c4261}',
 '.kq-cover-hero img{display:block;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:cover;object-position:50% 0%;border:0!important;margin:0!important}',
-'.kq-cover-hero .kq-cover-photo-backdrop{position:absolute;inset:0;filter:blur(18px);transform:scale(1.06);opacity:.88}',
-'.kq-cover-hero .kq-cover-photo-main{position:absolute;top:19%;left:0;width:100%!important;height:81%!important;object-fit:cover;object-position:center top}',
+'.kq-cover-hero .kq-cover-photo-backdrop{position:absolute;inset:0;filter:blur(12px);transform:scale(1.04);opacity:.88}',
+'.kq-cover-hero .kq-cover-photo-main{position:absolute;top:34%;left:0;width:100%!important;height:66%!important;object-fit:cover;object-position:center top;mask-image:linear-gradient(to bottom,transparent 0%,#000 3%)}',
 '.kq-cover-hero-note{display:block;font-size:8pt;line-height:1.3;color:#c4dce9;margin-top:8pt;max-width:84%;overflow-wrap:anywhere}',
 '.kq-cover-titleblock{position:absolute;z-index:3;top:65.7%;left:6.4%;right:5.8%;color:#fff;background:transparent!important;border:0!important;padding:0!important}',
 '.kq-cover-kind{display:flex;align-items:center;gap:10pt;font-size:13pt;line-height:1.1;font-weight:700;letter-spacing:2pt;text-transform:uppercase;color:#f6fbff;margin:0 0 14pt}',
@@ -291,7 +291,7 @@ function makeCover(d,snapshot,flag,photo){
  for(const m of originalMeta)if(m!==source)details.append(node(d,'p',null,m));
  details.append(node(d,'p',null,'Generated '+new Intl.DateTimeFormat('en',{dateStyle:'long',timeZone:'UTC'}).format(new Date())+' (UTC) · Concept-stage climate screening'));
  const credit=node(d,'div','kq-cover-credit');
- if(photo){credit.append(d.createTextNode('Cover photograph: '));const a=node(d,'a',null,photo.title);a.href=photo.source;credit.append(a,d.createTextNode(' · '+photo.artist+' · '));if(photo.licenseUrl){const lic=node(d,'a',null,photo.license);lic.href=photo.licenseUrl;credit.append(lic);}else credit.append(d.createTextNode(photo.license));credit.append(d.createTextNode(' · '+(photo.provider||'Wikimedia Commons')+'. Resized and cropped for cover composition.'));credit.append(node(d,'p',null,'Source: '+photo.source+(photo.licenseUrl?' · Licence: '+photo.licenseUrl:'')));}
+ if(photo){credit.append(d.createTextNode('Cover photograph: '));const a=node(d,'a',null,photo.title);a.href=photo.source;credit.append(a,d.createTextNode(' · '+photo.artist+' · '));if(photo.licenseUrl){const lic=node(d,'a',null,photo.license);lic.href=photo.licenseUrl;credit.append(lic);}else credit.append(d.createTextNode(photo.license));credit.append(d.createTextNode(' · '+(photo.provider||'Wikimedia Commons')+'. Resized and cropped for cover composition; upper background extended from the same photograph.'));credit.append(node(d,'p',null,'Source: '+photo.source+(photo.licenseUrl?' · Licence: '+photo.licenseUrl:'')));}
  if(flag){const p=node(d,'p',null,'Country flag: '),a=node(d,'a',null,'Flagpedia.net');a.href='https://flagpedia.net/';p.append(a);credit.append(p);}
  const toc=node(d,'div','kq-report-contents');toc.append(node(d,'div','kicker','REPORT NAVIGATION'),node(d,'h2',null,'Table of contents'));
  const list=node(d,'ol');const sections=[...d.querySelectorAll('section')].filter(s=>!s.parentElement?.closest('section')).map(s=>({s,heading:s.querySelector('h2')})).filter(x=>x.heading);
