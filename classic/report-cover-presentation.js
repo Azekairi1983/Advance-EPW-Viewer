@@ -189,8 +189,6 @@ const css=[
 '.kq-cover-flag{display:block;width:54pt!important;height:34pt!important;max-width:54pt!important;max-height:34pt!important;object-fit:contain;flex:none;margin:0;border:0!important}',
 '.kq-cover-hero{position:absolute;z-index:1;top:0;left:0;width:100%;height:65%;overflow:hidden;margin:0;padding:0;background:#0c4261}',
 '.kq-cover-hero img{display:block;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:cover;object-position:50% 0%;border:0!important;margin:0!important}',
-'.kq-cover-hero .kq-cover-photo-backdrop{position:absolute;inset:0;filter:blur(12px);transform:scale(1.04);opacity:.88}',
-'.kq-cover-hero .kq-cover-photo-main{position:absolute;top:34%;left:0;width:100%!important;height:66%!important;object-fit:cover;object-position:center top;mask-image:linear-gradient(to bottom,transparent 0%,#000 3%)}',
 '.kq-cover-hero-note{display:block;font-size:8pt;line-height:1.3;color:#c4dce9;margin-top:8pt;max-width:84%;overflow-wrap:anywhere}',
 '.kq-cover-titleblock{position:absolute;z-index:3;top:65.7%;left:6.4%;right:5.8%;color:#fff;background:transparent!important;border:0!important;padding:0!important}',
 '.kq-cover-kind{display:flex;align-items:center;gap:10pt;font-size:13pt;line-height:1.1;font-weight:700;letter-spacing:2pt;text-transform:uppercase;color:#f6fbff;margin:0 0 14pt}',
@@ -268,7 +266,7 @@ function makeCover(d,snapshot,flag,photo){
  const cover=node(d,'div','kq-report-cover'),top=node(d,'div','kq-cover-top'),brand=node(d,'div','kq-cover-brand-wrap');
  brand.append(node(d,'div','kq-cover-brand','KlimaKoIQ'),node(d,'div','kq-cover-tag','Adaptive Climate Intelligence'));top.append(brand);
  if(flag&&countryName){const img=node(d,'img','kq-cover-flag');img.src=flag;img.alt='Flag of '+countryName;top.append(img);}
- if(photo){const hero=node(d,'div','kq-cover-hero'),backdrop=node(d,'img','kq-cover-photo-backdrop'),img=node(d,'img','kq-cover-photo-main');backdrop.src=photo.data;backdrop.alt='';backdrop.setAttribute('aria-hidden','true');img.referrerPolicy='no-referrer';img.src=photo.data;img.alt=photo.title;hero.append(backdrop,img);cover.append(hero);}else cover.classList.add('kq-cover-no-photo');
+ if(photo){const hero=node(d,'div','kq-cover-hero'),img=node(d,'img','kq-cover-photo-main');img.referrerPolicy='no-referrer';img.src=photo.data;img.alt=photo.title;hero.append(img);cover.append(hero);}else cover.classList.add('kq-cover-no-photo');
  cover.append(coverArt(d,Boolean(photo)),top);
  
  const title=node(d,'div','kq-cover-titleblock'),heading=node(d,'h1');
