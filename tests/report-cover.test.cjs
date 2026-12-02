@@ -138,9 +138,7 @@ test('editorial cover uses selectable text, vector overlays, full-bleed page and
  const d=new JSDOM('<html><head></head><body><header><h1>Engineering Report</h1><p class="meta">8,760 hourly records · Imperial</p></header><section><h2>Evidence</h2></section></body></html>').window.document;
  const data='data:image/jpeg;base64,AA==';
  makeCover(d,{location:'Vancouver.Harbour.CS, BC, CAN',reportSource:'CAN_BC_Vancouver.Harbour.CS.712010_TMYx.2011-2025.epw'},'data:image/png;base64,AA==',{data,title:'Actual Canada photograph',scope:'national',artist:'Photographer',license:'Pixabay Content License',source:'https://pixabay.com/photos/canada-1/'});
- const cover=d.querySelector('.kq-report-cover');assert.equal(cover.querySelector('.kq-cover-photo-main').getAttribute('src'),data);
- assert.equal(cover.querySelector('.kq-cover-photo-backdrop').getAttribute('src'),data);
- assert.equal(cover.querySelector('.kq-cover-photo-backdrop').getAttribute('aria-hidden'),'true');
+ const cover=d.querySelector('.kq-report-cover');assert.equal(cover.querySelectorAll('.kq-cover-hero img').length,1);assert.equal(cover.querySelector('.kq-cover-photo-main').getAttribute('src'),data);
  assert.ok(cover.querySelector('.kq-cover-meta .kq-cover-hero-note'));
  assert.equal(cover.querySelector('svg.kq-cover-art').getAttribute('viewBox'),'0 0 1000 1294');
  assert.ok(cover.querySelectorAll('svg.kq-cover-art path').length>=8);
