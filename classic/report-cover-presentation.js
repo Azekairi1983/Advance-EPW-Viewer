@@ -178,30 +178,38 @@ async function selectPhoto(station,code,location,active=()=>true,snapshot){
 }
 
 const css=[
-'.kq-report-cover,.kq-report-contents{font-family:Arial,sans-serif;color:#153c49;box-sizing:border-box}',
-'.kq-report-cover{position:relative;display:flex;flex-direction:column;min-height:9.15in;background:#fff;border-top:7px solid #087b77;overflow:hidden;break-after:page;page-break-after:always;padding:0}',
-'.kq-cover-top{display:flex;align-items:center;justify-content:space-between;padding:16px 25px 15px;gap:15px}',
-'.kq-cover-brand{font-size:25pt;font-weight:bold;letter-spacing:-.8px;color:#143b4c}',
-'.kq-cover-tag{font-size:8pt;text-transform:uppercase;letter-spacing:1.3px;color:#45646c;margin-top:4px}',
-'.kq-cover-flag{max-width:54px;max-height:38px;object-fit:contain;border:1px solid #d7e0e2}',
-'.kq-cover-hero{position:relative;height:3.85in;background:linear-gradient(150deg,#0d344b 5%,#14677a 70%,#0e9a8e);overflow:hidden;display:flex;align-items:center;justify-content:center}',
-'.kq-cover-hero img{width:100%;height:100%;object-fit:contain;background:#123745;display:block}',
-'.kq-cover-hero svg{width:100%;height:100%;display:block;max-height:none}',
-'.kq-cover-hero-note{position:absolute;bottom:9px;left:14px;padding:4px 7px;background:#163d4b;color:#fff;font-size:8pt}',
-'.kq-cover-titleblock{background:#153c49;color:#fff;padding:25px 27px 24px;border-left:7px solid #19a79a}',
-'.kq-cover-titleblock h1{font-size:31pt;line-height:1.1;color:#fff;margin:0 0 13px;letter-spacing:-.75px}',
-'.kq-cover-kind{font-size:10pt;letter-spacing:1.5px;text-transform:uppercase;color:#a8e4dd;margin-bottom:8px}',
-'.kq-cover-location{font-size:18pt;font-weight:bold;overflow-wrap:anywhere}',
-'.kq-cover-meta{padding:23px 27px 14px;font-size:10pt;line-height:1.5;overflow-wrap:anywhere}',
-'.kq-cover-meta p{margin:5px 0}',
-'.kq-cover-meta-label{font-size:8pt;letter-spacing:1px;color:#087b77;font-weight:bold;text-transform:uppercase;margin-top:12px}',
-'.kq-cover-footer{margin-top:auto;border-top:1px solid #d8e4e6;padding:12px 27px;font-size:8pt;color:#526973;letter-spacing:.5px}',
-'.kq-cover-credit{font-size:7.5pt;color:#48626a;line-height:1.3;padding:5px 25px 14px;margin-top:auto;overflow-wrap:anywhere}',
+'.kq-report-cover,.kq-report-contents{font-family:Arial,Helvetica,sans-serif;color:#153c49;box-sizing:border-box}',
+'.kq-report-cover{position:relative;isolation:isolate;display:block;width:100%;max-width:8.5in;aspect-ratio:17/22;margin:0 auto;padding:0!important;border:0!important;background:#08284b;overflow:hidden;break-after:page;page-break-after:always;break-inside:avoid;page-break-inside:avoid;print-color-adjust:exact;-webkit-print-color-adjust:exact}',
+'.kq-report-cover *{box-sizing:border-box}',
+'.kq-cover-art{position:absolute;inset:0;display:block;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;pointer-events:none;z-index:2}',
+'.kq-cover-top{position:absolute;z-index:3;top:6%;left:5.8%;right:5.6%;display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:0!important;background:transparent!important;border:0!important}',
+'.kq-cover-brand-wrap{border-left:5pt solid #11a1ab;padding:0 12pt 2pt;min-width:0}',
+'.kq-cover-brand{font-size:40pt;line-height:1.02;font-weight:800;letter-spacing:-1.7pt;color:#08284b;margin:0}',
+'.kq-cover-tag{font-size:10pt;line-height:1.2;text-transform:uppercase;letter-spacing:1.4pt;color:#41566a;margin-top:9pt;font-weight:600}',
+'.kq-cover-flag{display:block;width:54pt!important;height:34pt!important;max-width:54pt!important;max-height:34pt!important;object-fit:contain;flex:none;margin:0;border:0!important}',
+'.kq-cover-hero{position:absolute;z-index:1;top:0;left:0;width:100%;height:65%;overflow:hidden;margin:0;padding:0;background:#0c4261}',
+'.kq-cover-hero img{display:block;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:cover;object-position:50% 60%;border:0!important;margin:0!important}',
+'.kq-cover-hero-note{position:absolute;z-index:3;left:6.4%;top:62.9%;max-width:84%;font-size:7pt;line-height:1.2;color:#d4e6f3;background:transparent;overflow-wrap:anywhere}',
+'.kq-cover-titleblock{position:absolute;z-index:3;top:65.7%;left:6.4%;right:5.8%;color:#fff;background:transparent!important;border:0!important;padding:0!important}',
+'.kq-cover-kind{display:flex;align-items:center;gap:10pt;font-size:13pt;line-height:1.1;font-weight:700;letter-spacing:2pt;text-transform:uppercase;color:#f6fbff;margin:0 0 14pt}',
+'.kq-cover-kind:before{content:"";display:inline-block;width:6pt;height:16pt;background:#16c6c5;flex:none}',
+'.kq-cover-titleblock h1{font-size:39pt!important;font-weight:800!important;line-height:1.04!important;color:#fff!important;margin:0 0 10pt!important;letter-spacing:-1pt!important;overflow-wrap:normal;max-width:100%;padding:0!important;border:0!important;background:transparent!important}',
+'.kq-cover-titleblock h1 span{display:block}',
+'.kq-cover-location{font-size:22pt;font-weight:700;line-height:1.1;color:#fff;overflow-wrap:anywhere;margin:0}',
+'.kq-cover-location.kq-cover-long-location{font-size:17pt}',
+'.kq-cover-meta{font-size:10.5pt;line-height:1.35;color:#eef7fd;overflow-wrap:anywhere;margin-top:14pt;padding:0!important;background:transparent!important}',
+'.kq-cover-meta:before{content:"";display:block;width:104pt;height:3pt;background:linear-gradient(90deg,#12c7c4,#54c6ae);margin-bottom:12pt}',
+'.kq-cover-meta p{margin:3pt 0;color:inherit;font-size:inherit;line-height:inherit}',
+'.kq-cover-meta .kq-cover-source{font-size:10pt;line-height:1.25}',
+'.kq-cover-meta .kq-cover-source.kq-cover-long-source{font-size:8.5pt}',
+'.kq-cover-no-photo .kq-cover-titleblock{top:43%}',
+'.kq-cover-no-photo .kq-cover-titleblock h1{font-size:43pt!important}',
+'.kq-cover-credit{font-size:7.5pt;color:#48626a;line-height:1.3;overflow-wrap:anywhere}',
 '.kq-cover-credit a{color:#185c69;text-decoration:underline}',
 '.kq-contents-credit{border-top:1px solid #d8e4e6;margin-top:20px;padding:10px 0 0;font-size:7.5pt;break-inside:avoid}',
 '.kq-contents-credit p{margin:4px 0}',
-'.kq-cover-no-photo .kq-cover-titleblock{margin-top:1.25in;padding:34px 27px 40px;border-left:7px solid #19a79a}',
-'.kq-cover-no-photo .kq-cover-titleblock h1{font-size:38pt}',
+'.kq-cover-study-details{font-size:8.5pt;color:#48626a;line-height:1.4;margin:0 0 15pt;overflow-wrap:anywhere}',
+'.kq-cover-study-details p{margin:3pt 0}',
 '.kq-report-contents{break-after:page;page-break-after:always;padding:16px 10px 12px;border-top:6px solid #0d7779}',
 '.kq-report-contents h2{font-size:25pt;margin:14px 0 16px}',
 '.kq-report-contents ol{list-style:none;margin:0;padding:0;counter-reset:kqcontents}',
@@ -210,17 +218,42 @@ const css=[
 '.kq-report-contents a{color:#143b4c;text-decoration:none;font-size:10pt;font-weight:bold;line-height:1.25}',
 '.kq-report-contents .kq-toc-dense{columns:2;column-gap:22px}',
 '.kq-report-contents .kq-toc-dense li{padding:5px 0}',
-'@media print{.kq-report-cover,.kq-report-contents{print-color-adjust:exact;-webkit-print-color-adjust:exact;break-inside:avoid}.kq-report-cover{min-height:9.15in}.kq-report-original-header{display:none!important}.kq-report-contents{break-after:page;page-break-after:always}.kq-report-contents li{break-inside:avoid}}'
+'@page kqCover{size:letter;margin:0}',
+'@media print{.kq-report-cover,.kq-report-contents{print-color-adjust:exact;-webkit-print-color-adjust:exact;break-inside:avoid}.kq-report-cover{page:kqCover;width:8.5in!important;max-width:none!important;height:10.99in!important;min-height:0!important;max-height:none!important;aspect-ratio:auto!important;margin:0!important}.kq-report-original-header{display:none!important}.kq-report-contents{page:auto;break-after:page;page-break-after:always}.kq-report-contents li{break-inside:avoid}}'
 ].join('\n');
-function abstract(d){
- const wrap=node(d,'div','kq-cover-hero');
- const svg=d.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 780 330');svg.setAttribute('preserveAspectRatio','xMidYMid slice');
- // Original abstract climate illustration; never presented as a real city photograph.
- function shape(tag,attrs){const x=d.createElementNS(svg.namespaceURI,tag);for(const [k,v] of Object.entries(attrs))x.setAttribute(k,String(v));svg.append(x);}
- for(let i=0;i<8;i++)shape('circle',{cx:590,cy:110,r:42+i*25,fill:'none',stroke:'#96e1d7','stroke-opacity':.13,'stroke-width':1});
- for(let i=0;i<10;i++)shape('path',{d:'M0 '+(90+i*19)+' C220 '+(10+i*21)+' 380 '+(180+i*10)+' 780 '+(55+i*25),fill:'none',stroke:'#b1e9e2','stroke-opacity':.16,'stroke-width':1.2});
- // Pure geometric branding, with no fabricated skyline.
- shape('path',{d:'M0 315 Q190 245 390 293 T780 267 V330 H0Z',fill:'#087b77','fill-opacity':.55});wrap.append(svg);return wrap;
+// Vector-only page geometry. The photo is a real, independently selected image;
+// all typography is native HTML, selectable and searchable in the PDF.
+function coverArt(d,hasPhoto){
+ const svg=d.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('class','kq-cover-art');svg.setAttribute('viewBox','0 0 1000 1294');svg.setAttribute('preserveAspectRatio','none');svg.setAttribute('aria-hidden','true');
+ const add=(parent,tag,attrs)=>{const n=d.createElementNS(svg.namespaceURI,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));parent.append(n);return n;};
+ const defs=add(svg,'defs',{});const grad=(id,coords,stops)=>{const g=add(defs,'linearGradient',{id,...coords});for(const [offset,color] of stops)add(g,'stop',{offset,'stop-color':color});};
+ grad('kq-paper',{x1:'0%',y1:'0%',x2:'100%',y2:'100%'},[['0%','#ffffff'],['100%','#f0f5f8']]);
+ grad('kq-navy',{x1:'0%',y1:'0%',x2:'100%',y2:'100%'},[['0%','#103753'],['56%','#08294d'],['100%','#051d3d']]);
+ grad('kq-teal',{x1:'0%',y1:'90%',x2:'100%',y2:'10%'},[['0%','#16afbd'],['50%','#19b6bc'],['100%','#086a9b']]);
+ grad('kq-blue',{x1:'0%',y1:'100%',x2:'100%',y2:'0%'},[['0%','#06456f'],['100%','#258ccd']]);
+ grad('kq-top-teal',{x1:'0%',y1:'100%',x2:'100%',y2:'0%'},[['0%','#1da9b5'],['70%','#d7eff1'],['100%','#f7fafb']]);
+ const path=(d,fill)=>add(svg,'path',{d,fill});
+ // With no photo the same editorial geometry becomes a clean abstract cover.
+ if(!hasPhoto)path('M0 0 H1000 V1294 H0Z','url(#kq-navy)');
+ path('M0 0 H793 L0 507Z','url(#kq-paper)');
+ path('M0 420 L131 319 L201 326 L0 502Z','url(#kq-top-teal)');
+ path('M595 0 H793 L683 79Z','#61bec2');
+ path('M793 0 H1000 V305 L708 70Z','url(#kq-navy)');
+ path('M0 501 L785 0 H795 L0 510Z','#fff');
+ if(hasPhoto){
+  // White highlight follows the image edge; teal and navy form a smooth layered wave.
+  path('M0 782 C235 898 548 732 1000 594 L1000 1294 H0Z','#fff');
+  path('M0 792 C244 903 605 756 1000 611 L1000 1294 H0Z','url(#kq-teal)');
+  path('M0 782 C251 881 671 676 1000 703 L1000 1294 H0Z','url(#kq-navy)');
+ }else{
+  path('M0 510 C298 493 634 348 1000 260 L1000 1294 H0Z','url(#kq-navy)');
+  path('M0 510 C298 493 634 348 1000 260 L1000 274 C634 365 298 506 0 524Z','url(#kq-teal)');
+ }
+ path('M470 1294 C713 1249 837 1103 1000 1062 V1294Z','url(#kq-teal)');
+ path('M535 1294 C720 1229 870 1180 1000 1156 V1294Z','url(#kq-blue)');
+ path('M430 1294 Q597 1261 694 1234 L549 1294Z','#a4d5e7');
+ return svg;
 }
 function makeCover(d,snapshot,flag,photo){
  if(d.querySelector('.kq-report-cover'))return;
@@ -230,28 +263,39 @@ function makeCover(d,snapshot,flag,photo){
  const kind=h.querySelector('h1')?.textContent?.trim()||'Climate Report';
  const type=kind==='Full Report'?'Full Technical Evidence Report':kind==='Engineering Report'?'Engineering Design Report':kind;
  const country=countryCode(location,source),countryName=country?names.of(country.toUpperCase()):null;
- const cover=node(d,'div','kq-report-cover'),top=node(d,'div','kq-cover-top'),brand=node(d,'div');
+ const cover=node(d,'div','kq-report-cover'),top=node(d,'div','kq-cover-top'),brand=node(d,'div','kq-cover-brand-wrap');
  brand.append(node(d,'div','kq-cover-brand','KlimaKoIQ'),node(d,'div','kq-cover-tag','Adaptive Climate Intelligence'));top.append(brand);
  if(flag&&countryName){const img=node(d,'img','kq-cover-flag');img.src=flag;img.alt='Flag of '+countryName;top.append(img);}
- let hero=null;
- if(photo){hero=node(d,'div','kq-cover-hero');const img=node(d,'img');img.referrerPolicy='no-referrer';img.src=photo.data;img.alt=photo.title;hero.append(img);hero.append(node(d,'span','kq-cover-hero-note',photo.title+(photo.scope==='national'?' · National landmark':'')));}else cover.classList.add('kq-cover-no-photo');
- const title=node(d,'div','kq-cover-titleblock');title.append(node(d,'div','kq-cover-kind',type),node(d,'h1',null,'Climate & Engineering Intelligence'),node(d,'div','kq-cover-location',location));
+ if(photo){const hero=node(d,'div','kq-cover-hero'),img=node(d,'img');img.referrerPolicy='no-referrer';img.src=photo.data;img.alt=photo.title;hero.append(img);cover.append(hero);}else cover.classList.add('kq-cover-no-photo');
+ cover.append(coverArt(d,Boolean(photo)),top);
+ if(photo&&photo.scope==='national')cover.append(node(d,'div','kq-cover-hero-note',photo.title+' · National landmark'));
+ const title=node(d,'div','kq-cover-titleblock'),heading=node(d,'h1');
+ heading.append(node(d,'span',null,'Climate & Engineering'),node(d,'span',null,'Intelligence'));
+ const displayLocation=location.replace(/\.(?=[A-Za-z])/g,' ');
+ const place=node(d,'div','kq-cover-location'+(displayLocation.length>45?' kq-cover-long-location':''),displayLocation);
+ title.append(node(d,'div','kq-cover-kind',type),heading,place);
  const meta=node(d,'div','kq-cover-meta');
- meta.append(node(d,'div','kq-cover-meta-label','Study identification'));if(countryName)meta.append(node(d,'p',null,'Country / territory: '+countryName));
  const originalMeta=[...h.querySelectorAll('p.meta')].map(x=>x.textContent.trim()).filter(Boolean);
- if(source&&!originalMeta.some(x=>x.includes(source)))meta.append(node(d,'p',null,'Weather file: '+source));
- for(const m of originalMeta)meta.append(node(d,'p',null,m));
- meta.append(node(d,'p',null,'Generated '+new Intl.DateTimeFormat('en',{dateStyle:'long',timeZone:'UTC'}).format(new Date())+' (UTC) · Concept-stage climate screening'));
+ if(source)meta.append(node(d,'p','kq-cover-source'+(source.length>82?' kq-cover-long-source':''),source));
+ // Preserve the actual engine metadata. Only the concise record/unit line goes
+ // on the cover; complete study identification stays on the contents page.
+ const summary=originalMeta.find(x=>/\b(?:hourly records|weather records|hours|records)\b/i.test(x));
+ if(summary){const concise=summary.split(' · ').filter(x=>!source||!x.includes(source)).filter(x=>!/^(?:source archive|generated|weather file):/i.test(x)).join(' · ');if(concise)meta.append(node(d,'p',null,concise));}
+ title.append(meta);cover.append(title);
+ const details=node(d,'div','kq-cover-study-details');
+ if(countryName)details.append(node(d,'p',null,'Country / territory: '+countryName));
+ if(source)details.append(node(d,'p',null,'Weather file: '+source));
+ for(const m of originalMeta)if(m!==source)details.append(node(d,'p',null,m));
+ details.append(node(d,'p',null,'Generated '+new Intl.DateTimeFormat('en',{dateStyle:'long',timeZone:'UTC'}).format(new Date())+' (UTC) · Concept-stage climate screening'));
  const credit=node(d,'div','kq-cover-credit');
- if(photo){credit.append(d.createTextNode('Cover photograph: '));const a=node(d,'a',null,photo.title);a.href=photo.source;credit.append(a,d.createTextNode(' · '+photo.artist+' · '));if(photo.licenseUrl){const lic=node(d,'a',null,photo.license);lic.href=photo.licenseUrl;credit.append(lic);}else credit.append(d.createTextNode(photo.license));credit.append(d.createTextNode(' · '+(photo.provider||'Wikimedia Commons')+'. Resized; not cropped.'));credit.append(node(d,'p',null,'Source: '+photo.source+(photo.licenseUrl?' · Licence: '+photo.licenseUrl:'')));}
+ if(photo){credit.append(d.createTextNode('Cover photograph: '));const a=node(d,'a',null,photo.title);a.href=photo.source;credit.append(a,d.createTextNode(' · '+photo.artist+' · '));if(photo.licenseUrl){const lic=node(d,'a',null,photo.license);lic.href=photo.licenseUrl;credit.append(lic);}else credit.append(d.createTextNode(photo.license));credit.append(d.createTextNode(' · '+(photo.provider||'Wikimedia Commons')+'. Resized and cropped for cover composition.'));credit.append(node(d,'p',null,'Source: '+photo.source+(photo.licenseUrl?' · Licence: '+photo.licenseUrl:'')));}
  if(flag){const p=node(d,'p',null,'Country flag: '),a=node(d,'a',null,'Flagpedia.net');a.href='https://flagpedia.net/';p.append(a);credit.append(p);}
- cover.append(top);if(hero)cover.append(hero);cover.append(title,meta,node(d,'div','kq-cover-footer','KLIMAKOIQ  /  CLIMATE SCREENING & ENGINEERING DECISION SUPPORT'));
  const toc=node(d,'div','kq-report-contents');toc.append(node(d,'div','kicker','REPORT NAVIGATION'),node(d,'h2',null,'Table of contents'));
  const list=node(d,'ol');const sections=[...d.querySelectorAll('section')].filter(s=>!s.parentElement?.closest('section')).map(s=>({s,heading:s.querySelector('h2')})).filter(x=>x.heading);
  const used=new Set([...d.querySelectorAll('[id]')].map(x=>x.id));
  sections.forEach(({s,heading},i)=>{let id=heading.id||s.id;if(!id){id='kq-report-section-'+(i+1);while(used.has(id))id+='x';used.add(id);heading.id=id;}const li=node(d,'li'),a=node(d,'a',null,heading.textContent.trim());a.href='#'+encodeURIComponent(id);li.append(a);list.append(li);});
  if(sections.length>14)list.className='kq-toc-dense';
- toc.append(list);if(photo||flag){credit.classList.add('kq-contents-credit');credit.prepend(node(d,'h3',null,'Visual sources'));toc.append(credit);}
+ toc.append(details,list);if(photo||flag){credit.classList.add('kq-contents-credit');credit.prepend(node(d,'h3',null,'Visual sources'));toc.append(credit);}
  const st=node(d,'style');st.textContent=css;d.head.append(st);h.classList.add('kq-report-original-header');h.before(cover,toc);
 }
 // Report visuals are optional: network searches never control when print opens.
@@ -298,5 +342,5 @@ async function prepare(frame,snapshot,options={}){
  await boundedResult(Promise.allSettled([...d.querySelectorAll('.kq-report-cover img')].map(img=>img.decode?.())),500);
  return {photo:Boolean(photo),state:photoState(snapshot)};
 }
-const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect,firstQualified,reuseStudyPhoto,preparePhoto,photoState,pendingPhoto,boundedResult,photoDiagnostic};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
+const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect,firstQualified,reuseStudyPhoto,preparePhoto,photoState,pendingPhoto,boundedResult,photoDiagnostic,coverArt};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
 })(typeof window!=='undefined'?window:globalThis);
