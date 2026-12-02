@@ -205,9 +205,8 @@ const css=[
 '.kq-cover-no-photo .kq-cover-titleblock{top:43%}',
 '.kq-cover-no-photo .kq-cover-titleblock h1{font-size:43pt!important}',
 '.kq-cover-credit{font-size:7.5pt;color:#48626a;line-height:1.3;overflow-wrap:anywhere}',
-'.kq-cover-credit a{color:#185c69;text-decoration:underline}',
-'.kq-contents-credit{border-top:1px solid #d8e4e6;margin-top:20px;padding:10px 0 0;font-size:7.5pt;break-inside:avoid}',
-'.kq-contents-credit p{margin:4px 0}',
+'.kq-cover-credit a{color:inherit;text-decoration:underline}',
+'.kq-contents-credit{margin-top:12px;padding:0;font-size:7pt;break-inside:avoid}',
 '.kq-cover-study-details{font-size:8.5pt;color:#48626a;line-height:1.4;margin:0 0 15pt;overflow-wrap:anywhere}',
 '.kq-cover-study-details p{margin:3pt 0}',
 '.kq-report-contents{break-after:page;page-break-after:always;padding:16px 10px 12px;border-top:6px solid #0d7779}',
@@ -289,14 +288,28 @@ function makeCover(d,snapshot,flag,photo){
  for(const m of originalMeta)if(m!==source)details.append(node(d,'p',null,m));
  details.append(node(d,'p',null,'Generated '+new Intl.DateTimeFormat('en',{dateStyle:'long',timeZone:'UTC'}).format(new Date())+' (UTC) · Concept-stage climate screening'));
  const credit=node(d,'div','kq-cover-credit');
- if(photo){credit.append(d.createTextNode('Cover photograph: '));const a=node(d,'a',null,photo.title);a.href=photo.source;credit.append(a,d.createTextNode(' · '+photo.artist+' · '));if(photo.licenseUrl){const lic=node(d,'a',null,photo.license);lic.href=photo.licenseUrl;credit.append(lic);}else credit.append(d.createTextNode(photo.license));credit.append(d.createTextNode(' · '+(photo.provider||'Wikimedia Commons')+'. Resized and cropped for cover composition; upper background extended from the same photograph.'));credit.append(node(d,'p',null,'Source: '+photo.source+(photo.licenseUrl?' · Licence: '+photo.licenseUrl:'')));}
- if(flag){const p=node(d,'p',null,'Country flag: '),a=node(d,'a',null,'Flagpedia.net');a.href='https://flagpedia.net/';p.append(a);credit.append(p);}
+ if(photo){
+  const source=node(d,'a',null,photo.title);
+  source.href=photo.source;
+  credit.append(d.createTextNode('Photo: '),source,d.createTextNode(' · '+photo.artist+' · '));
+  if(photo.licenseUrl){
+   const license=node(d,'a',null,photo.license);
+   license.href=photo.licenseUrl;
+   credit.append(license);
+  }else credit.append(d.createTextNode(photo.license));
+  credit.append(d.createTextNode(' (cropped).'));
+ }
+ if(flag){
+  const source=node(d,'a',null,'Flagpedia.net');
+  source.href='https://flagpedia.net/';
+  credit.append(d.createTextNode((photo?'  ':'')+'Flag: '),source);
+ }
  const toc=node(d,'div','kq-report-contents');toc.append(node(d,'div','kicker','REPORT NAVIGATION'),node(d,'h2',null,'Table of contents'));
  const list=node(d,'ol');const sections=[...d.querySelectorAll('section')].filter(s=>!s.parentElement?.closest('section')).map(s=>({s,heading:s.querySelector('h2')})).filter(x=>x.heading);
  const used=new Set([...d.querySelectorAll('[id]')].map(x=>x.id));
  sections.forEach(({s,heading},i)=>{let id=heading.id||s.id;if(!id){id='kq-report-section-'+(i+1);while(used.has(id))id+='x';used.add(id);heading.id=id;}const li=node(d,'li'),a=node(d,'a',null,heading.textContent.trim());a.href='#'+encodeURIComponent(id);li.append(a);list.append(li);});
  if(sections.length>14)list.className='kq-toc-dense';
- toc.append(details,list);if(photo||flag){credit.classList.add('kq-contents-credit');credit.prepend(node(d,'h3',null,'Visual sources'));toc.append(credit);}
+ toc.append(details,list);if(photo||flag){credit.classList.add('kq-contents-credit');toc.append(credit);}
  const st=node(d,'style');st.textContent=css;d.head.append(st);h.classList.add('kq-report-original-header');// The cover and contents must be top-level siblings for every edition; nested
  // consulting main containers otherwise change the named-page print layout.
  d.body.insertBefore(toc,d.body.firstChild);d.body.insertBefore(cover,toc);
