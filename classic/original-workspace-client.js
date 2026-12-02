@@ -118,7 +118,17 @@ function prepareReportPrint(doc,snapshot){
  const style=doc.createElement('style');style.textContent=`
  @page{size:letter;margin:15mm 12mm 16mm}
  @media print{
- body{margin:0!important;padding:0!important;max-width:none!important}
+ /* Chromium scales all pages down if even one later table exceeds the paper width.
+    Keep the complete evidence readable by wrapping cells rather than clipping. */
+ html,body{width:100%!important;min-width:0!important;max-width:none!important;margin:0!important;padding:0!important}
+ body>*:not(.kq-report-cover),main,section,article,figure,div:not(.kq-report-cover *){min-width:0!important;max-width:100%!important}
+ table{width:100%!important;max-width:100%!important;table-layout:fixed!important}
+ th,td,td.numeric-value{min-width:0!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:break-word!important}
+ p,li,figcaption,a,pre,code{overflow-wrap:anywhere!important;word-break:break-word}
+ pre,code{white-space:pre-wrap!important}
+ svg,img{max-width:100%!important}
+ .kq-report-cover{page:kqCover;width:100%!important;height:10.98in!important;max-width:none!important}
+ .kq-report-cover img,.kq-report-cover svg{max-width:none!important}
  .kq-report-cover h1{color:#fff!important}
  .kq-report-cover,.kq-report-contents{break-after:page;page-break-after:always}
  figure.kq-figure{display:block;width:100%;max-width:100%;margin:12pt 0;padding:6pt;break-inside:avoid;page-break-inside:avoid}
