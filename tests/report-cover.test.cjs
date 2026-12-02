@@ -1,7 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {JSDOM}=require('jsdom');
-const {countryCode,allowedLicense,makeCover,reviewedLandmark,wikiImageUrl,landmarks}=require('../classic/report-cover-presentation.js');
+const {countryCode,allowedLicense,makeCover,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect}=require('../classic/report-cover-presentation.js');
 test('country identification is conservative, including flags for global ISO locations',()=>{
  for(const [l,s,c] of [['Jeddah, MK, SAU','SAU_MK.epw','sa'],['Vancouver, BC, CAN','CAN_BC.epw','ca'],['Tokyo, JPN','JPN_Tokyo.epw','jp'],['San Diego, CA, USA','USA_CA.epw','us'],['London, United Kingdom','GBR_London.epw','gb'],['Unknown','ZAF_station.epw','za'],['Unknown','weather.epw',null],['Tokyo, JPN','USA_CA.epw',null]])assert.equal(countryCode(l,s),c);
 });
@@ -59,4 +59,28 @@ test('national landmark photo is labeled without implying it is the station',()=
 
 test('country photo candidates do not contain hard-coded or unverified author and license records',()=>{
  const p=reviewedLandmark('es','Madrid.WS, MD, ESP');assert.equal(p.file,'Royal Palace of Madrid, facade principal 01.JPG');assert.equal(p.artist,undefined);assert.equal(p.license,undefined);
+});
+
+test('Pexels source records are matched to the right country and have source credits',()=>{
+ assert.equal(verifiedDirect('id','Surabaya.Perak, JW, IDN').artist,'arif wijaya');
+ assert.equal(verifiedDirect('es','Madrid.WS, MD, ESP').artist,'Jorge Urosa');
+ assert.equal(verifiedDirect('us','Sandberg, CA, USA').scope,'national');
+ assert.equal(verifiedDirect('id','Bandung, IDN').scope,'national');
+ assert.equal(verifiedDirect(null,'Madrid'),null);
+ for(const [code,location] of [['id','Surabaya'],['es','Madrid'],['us','Sandberg']]){
+  const p=verifiedDirect(code,location);
+  assert.match(p.url,/^https:\/\/images\.pexels\.com\//);
+  assert.equal(p.provider,'Pexels');assert.equal(p.license,'Pexels License');
+ }
+});
+test('no photo means a clean cover with no placeholder hero',()=>{
+ const d=new JSDOM('<html><head></head><body><header><h1>Engineering Report</h1><p class="meta">CAN_station.epw</p></header><section><h2>Evidence</h2></section></body></html>').window.document;
+ makeCover(d,{location:'Canada',reportSource:'CAN_station.epw'},null,null);
+ assert.equal(d.querySelector('.kq-cover-hero'),null);
+ assert.equal(d.querySelectorAll('.kq-report-cover').length,1);
+});
+test('download controls have distinct CSV and PDF groups',()=>{
+ const html=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/ace.html'),'utf8');const d=new JSDOM(html).window.document;
+ const grid=d.querySelector('.kq-export-grid');assert.ok(grid);const panels=grid.querySelectorAll('.kq-export-panel');assert.equal(panels.length,2);assert.ok(panels[0].querySelector('#downloadSelectedCSV'));assert.ok(panels[1].querySelector('#downloadPDFReport'));
+ for(const id of ['parameterSelect','downloadSelectedCSV','downloadAllCSV','downloadBinCSV','downloadPDFReport','pdfReportType','pdfCoverPhoto'])assert.equal(d.querySelectorAll('#'+id).length,1);
 });

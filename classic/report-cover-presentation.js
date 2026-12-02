@@ -67,6 +67,21 @@ const reviewed={
  us:{country:'us',scope:'national',title:'United States Capitol, Washington, D.C.',file:'United States Capitol - west front.jpg'},
  id:{country:'id',scope:'national',title:'National Monument, Jakarta, Indonesia',file:'Monumen Nasional, Jakarta, Indonesia.jpg'}
 };
+// Pexels photo pages and their actual image download links were checked manually.
+// This is a small bootstrap catalog, not a substitute for dynamic worldwide search.
+const directPhotos={
+ surabaya:{title:'Historic architecture, Surabaya, Indonesia',artist:'arif wijaya',source:'https://www.pexels.com/photo/colonial-architecture-in-surabaya-indonesia-37786629/',url:'https://images.pexels.com/photos/37786629/pexels-photo-37786629.jpeg?cs=srgb&fm=jpg&w=1920',scope:'city'},
+ es:{title:'Royal Palace of Madrid, Spain',artist:'Jorge Urosa',source:'https://www.pexels.com/photo/royal-palace-of-madrid-5596147/',url:'https://images.pexels.com/photos/5596147/pexels-photo-5596147.jpeg?cs=srgb&fm=jpg&w=1920',scope:'national'},
+ us:{title:'United States Capitol, Washington, D.C.',artist:'Optical Chemist',source:'https://www.pexels.com/photo/united-states-capitol-building-in-washington-dc-33347798/',url:'https://images.pexels.com/photos/33347798/pexels-photo-33347798.jpeg?cs=srgb&fm=jpg&w=1920',scope:'national'},
+ id:{title:'Selamat Datang Monument and skyline, Jakarta, Indonesia',artist:'Jeffry Surianto',source:'https://www.pexels.com/photo/jakarta-cityscape-with-iconic-landmark-34786065/',url:'https://images.pexels.com/photos/34786065/pexels-photo-34786065.jpeg?cs=srgb&fm=jpg&w=1920',scope:'national'}
+};
+function verifiedDirect(code,location){let p;if(code==='id'&&/\bsurabaya\b/i.test(location||''))p=directPhotos.surabaya;else if(code==='es'&&/\bmadrid\b/i.test(location||''))p={...directPhotos.es,scope:'city'};else p=directPhotos[code];return p?{...p,provider:'Pexels',license:'Pexels License',licenseUrl:'https://www.pexels.com/legal-pages/license/'}:null;}
+async function directPhoto(p){if(!p)return null;const url=urlAt(p.url,'images.pexels.com')||wikiImageUrl(p.url);if(!url)return null;
+ const data=await timed(signal=>hdImage(url,signal),6500);if(data)return {...p,data};
+ // Some providers allow normal image embedding but not cross-origin fetch.
+ const loaded=await timed(async signal=>{const img=new Image();img.referrerPolicy='no-referrer';img.src=url;await Promise.race([img.decode(),new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Error('timeout')),{once:true}))]);return img.naturalWidth>=1600&&img.naturalHeight>=900&&img.naturalWidth/img.naturalHeight>=1.1;},6500);
+ return loaded?{...p,data:url}:null;
+}
 function reviewedLandmark(code,location){const s=String(location||'');if(code==='id'&&/\bsurabaya\b/i.test(s))return reviewed.surabaya;if(code==='es'&&/\bmadrid\b/i.test(s))return {...reviewed.es,scope:'city'};return reviewed[code]||null;}
 async function jsonAPI(host,params,signal){const query=new URLSearchParams({action:'query',format:'json',origin:'*',...params});const res=await fetch('https://'+host+'/w/api.php?'+query,{signal,credentials:'omit',referrerPolicy:'no-referrer'});if(!res.ok)return null;return res.json();}
 async function hdImage(url,signal){
@@ -92,15 +107,17 @@ async function loadReviewed(p){if(!p)return null;return timed(signal=>photoForFi
 async function nationalPhoto(code){
  if(!code)return null;
  const known=await loadReviewed(reviewed[code]);if(known)return known;
- const article=landmarks[code];if(!article)return null;
+ const article=landmarks[code];const country=names.of(code.toUpperCase());if(!country)return null;
  return timed(async signal=>{
   // Prefer a free lead image; try additional landmark photos if the lead is unsuitable.
-  const lead=await jsonAPI('en.wikipedia.org',{titles:article,redirects:'1',prop:'pageimages|pageprops',piprop:'name',pilicense:'free'},signal);
+  const lead=article?await jsonAPI('en.wikipedia.org',{titles:article,redirects:'1',prop:'pageimages|pageprops',piprop:'name',pilicense:'free'},signal):null;
   const page=Object.values(lead?.query?.pages||{}).find(p=>p.pageimage&&!p.pageprops?.disambiguation&&!p.missing);
-  const p={title:(page?.title||article)+', '+names.of(code.toUpperCase()),scope:'national'};
+  const p={title:(page?.title||article||'Architecture')+', '+country,scope:'national'};
   if(page){try{const q=await photoForFile(page.pageimage,p,signal);if(q)return q;}catch{if(signal.aborted)return null;}}
   // For unambiguous named landmarks, request files explicitly mentioning both landmark and country.
-  const results=await jsonAPI('commons.wikimedia.org',{list:'search',srnamespace:'6',srlimit:'6',srsearch:'"'+article.replace(/"/g,'')+'" "'+names.of(code.toUpperCase())+'" filetype:bitmap'},signal);
+  const queries=[...(article?['"'+article.replace(/"/g,'')+'" "'+country+'" filetype:bitmap']:[]), '"'+country+'" (architecture OR building OR skyline OR landmark) filetype:bitmap'];
+  const all=await Promise.all(queries.map(srsearch=>jsonAPI('commons.wikimedia.org',{list:'search',srnamespace:'6',srlimit:'8',srsearch},signal).catch(()=>null)));
+  const results={query:{search:all.flatMap(x=>x?.query?.search||[])}};
   for(const item of results?.query?.search||[]){
    const f=String(item.title||'').replace(/^File:/,'');
    if(!/\.(jpe?g)$/i.test(f)||/\b(interior|map|plan|portrait|detail|diagram)\b/i.test(f))continue;
@@ -110,6 +127,7 @@ async function nationalPhoto(code){
  },10000);
 }
 async function selectPhoto(station,code,location){
+ const direct=verifiedDirect(code,location);if(direct){const photo=await directPhoto(direct);if(photo)return photo;}
  const reviewedCandidate=reviewedLandmark(code,location);
  if(reviewedCandidate?.scope==='city'){const photo=await loadReviewed(reviewedCandidate);if(photo)return photo;}
  // Start the country fallback in parallel so an unproductive local search does not
@@ -143,7 +161,8 @@ const css=[
 '.kq-cover-credit a{color:#185c69;text-decoration:underline}',
 '.kq-contents-credit{border-top:1px solid #d8e4e6;margin-top:20px;padding:10px 0 0;font-size:7.5pt;break-inside:avoid}',
 '.kq-contents-credit p{margin:4px 0}',
-'.kq-cover-no-photo .kq-cover-titleblock{padding-top:30px;padding-bottom:26px}',
+'.kq-cover-no-photo .kq-cover-titleblock{margin-top:1.25in;padding:34px 27px 40px;border-left:7px solid #19a79a}',
+'.kq-cover-no-photo .kq-cover-titleblock h1{font-size:38pt}',
 '.kq-report-contents{break-after:page;page-break-after:always;padding:16px 10px 12px;border-top:6px solid #0d7779}',
 '.kq-report-contents h2{font-size:25pt;margin:14px 0 16px}',
 '.kq-report-contents ol{list-style:none;margin:0;padding:0;counter-reset:kqcontents}',
@@ -175,8 +194,8 @@ function makeCover(d,snapshot,flag,photo){
  const cover=node(d,'div','kq-report-cover'),top=node(d,'div','kq-cover-top'),brand=node(d,'div');
  brand.append(node(d,'div','kq-cover-brand','KlimaKoIQ'),node(d,'div','kq-cover-tag','Adaptive Climate Intelligence'));top.append(brand);
  if(flag&&countryName){const img=node(d,'img','kq-cover-flag');img.src=flag;img.alt='Flag of '+countryName;top.append(img);}
- let hero=abstract(d);
- if(photo){hero=node(d,'div','kq-cover-hero');const img=node(d,'img');img.src=photo.data;img.alt=photo.title;hero.append(img);hero.append(node(d,'span','kq-cover-hero-note',photo.title+(photo.scope==='national'?' · National landmark':'')));}else cover.classList.add('kq-cover-no-photo');
+ let hero=null;
+ if(photo){hero=node(d,'div','kq-cover-hero');const img=node(d,'img');img.referrerPolicy='no-referrer';img.src=photo.data;img.alt=photo.title;hero.append(img);hero.append(node(d,'span','kq-cover-hero-note',photo.title+(photo.scope==='national'?' · National landmark':'')));}else cover.classList.add('kq-cover-no-photo');
  const title=node(d,'div','kq-cover-titleblock');title.append(node(d,'div','kq-cover-kind',type),node(d,'h1',null,'Climate & Engineering Intelligence'),node(d,'div','kq-cover-location',location));
  const meta=node(d,'div','kq-cover-meta');
  meta.append(node(d,'div','kq-cover-meta-label','Study identification'));if(countryName)meta.append(node(d,'p',null,'Country / territory: '+countryName));
@@ -185,9 +204,9 @@ function makeCover(d,snapshot,flag,photo){
  for(const m of originalMeta)meta.append(node(d,'p',null,m));
  meta.append(node(d,'p',null,'Generated '+new Intl.DateTimeFormat('en',{dateStyle:'long',timeZone:'UTC'}).format(new Date())+' (UTC) · Concept-stage climate screening'));
  const credit=node(d,'div','kq-cover-credit');
- if(photo){credit.append(d.createTextNode('Cover photograph: '));const a=node(d,'a',null,photo.title);a.href=photo.source;credit.append(a,d.createTextNode(' · '+photo.artist+' · '));if(photo.licenseUrl){const lic=node(d,'a',null,photo.license);lic.href=photo.licenseUrl;credit.append(lic);}else credit.append(d.createTextNode(photo.license));credit.append(d.createTextNode(' · Wikimedia Commons. Resized; not cropped.'));credit.append(node(d,'p',null,'Source: '+photo.source+(photo.licenseUrl?' · Licence: '+photo.licenseUrl:'')));}
+ if(photo){credit.append(d.createTextNode('Cover photograph: '));const a=node(d,'a',null,photo.title);a.href=photo.source;credit.append(a,d.createTextNode(' · '+photo.artist+' · '));if(photo.licenseUrl){const lic=node(d,'a',null,photo.license);lic.href=photo.licenseUrl;credit.append(lic);}else credit.append(d.createTextNode(photo.license));credit.append(d.createTextNode(' · '+(photo.provider||'Wikimedia Commons')+'. Resized; not cropped.'));credit.append(node(d,'p',null,'Source: '+photo.source+(photo.licenseUrl?' · Licence: '+photo.licenseUrl:'')));}
  if(flag){const p=node(d,'p',null,'Country flag: '),a=node(d,'a',null,'Flagpedia.net');a.href='https://flagpedia.net/';p.append(a);credit.append(p);}
- cover.append(top,hero,title,meta,node(d,'div','kq-cover-footer','KLIMAKOIQ  /  CLIMATE SCREENING & ENGINEERING DECISION SUPPORT'));
+ cover.append(top);if(hero)cover.append(hero);cover.append(title,meta,node(d,'div','kq-cover-footer','KLIMAKOIQ  /  CLIMATE SCREENING & ENGINEERING DECISION SUPPORT'));
  const toc=node(d,'div','kq-report-contents');toc.append(node(d,'div','kicker','REPORT NAVIGATION'),node(d,'h2',null,'Table of contents'));
  const list=node(d,'ol');const sections=[...d.querySelectorAll('section')].filter(s=>!s.parentElement?.closest('section')).map(s=>({s,heading:s.querySelector('h2')})).filter(x=>x.heading);
  const used=new Set([...d.querySelectorAll('[id]')].map(x=>x.id));
@@ -204,5 +223,5 @@ async function prepare(frame,snapshot,options={}){
  const [flag,photo]=await Promise.all([code?timed(signal=>imageData('https://flagcdn.com/w160/'+code+'.png',signal),3500):null,options.photo?selectPhoto(snapshot.dashboard?.station,code,location):null]);
  if(frame.isConnected&&frame.contentDocument===d&&!options.signal?.aborted){makeCover(d,snapshot,flag,photo);await Promise.race([Promise.allSettled([...d.querySelectorAll('.kq-report-cover img')].map(img=>img.decode?.())),new Promise(resolve=>setTimeout(resolve,1500))]);}
 }
-const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
+const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
 })(typeof window!=='undefined'?window:globalThis);

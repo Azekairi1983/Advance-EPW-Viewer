@@ -136,16 +136,33 @@
       <p id="upload-status" role="status" aria-live="polite"></p><p class="analysis-note">Selected weather files are analyzed on the private KlimaKoIQ server.</p>
       <details id="kq-ai-download-setting" hidden style="margin:8px 0;font-size:.9rem"><summary>Optional local AI review</summary><p>Engineering calculations are always available. Local AI can review design priorities on supported devices; initial model downloads may be several gigabytes.</p><label><input type="checkbox" id="kq-ai-download-consent"> Enable on-device AI review</label></details>
       <details class="epw-paste"><summary>Having trouble opening a file? Paste EPW text instead.</summary><label for="epw-paste-text" style="display:block!important">EPW content</label><textarea id="epw-paste-text" rows="4" placeholder="Paste the complete EPW file contents"></textarea><button type="button" id="epw-paste-run">Analyze pasted weather data</button></details>
-      <label><strong>Select Weather Parameter:</strong></label><br>
-      <select id="parameterSelect" disabled></select><br>
-      <div class="button-group">
-        <button id="downloadSelectedCSV" disabled>Download Selected Parameter</button>
-        <button id="downloadAllCSV" disabled>Download All Parameters</button>
-        <button id="downloadBinCSV" disabled>Download Selected Parameter Bins</button>
-        <label for="pdfReportType">PDF report type</label><select id="pdfReportType"><option value="brief" selected>Engineering Design Report</option><option value="executive">Executive Brief</option><option value="full">Full Technical Evidence Report</option></select>
-        <label style="font-size:.86rem;max-width:280px"><input type="checkbox" id="pdfCoverPhoto" checked> Include architectural cover photo <small>(local or national landmark; approximate station coordinates sent to Wikimedia Commons when exporting)</small></label>
-        <button id="downloadPDFReport" class="accent" disabled>Download PDF Report</button>
+      <div class="kq-export-workspace">
+        <div class="kq-export-heading"><div><div class="kq-export-kicker">STUDY DELIVERABLES</div><h3>Export analysis</h3></div><span>CSV · PDF</span></div>
+        <div class="kq-export-grid">
+          <div class="kq-export-panel">
+            <h4>Engineering data</h4><p>Download hourly values, complete datasets or selected parameter bins.</p>
+            <label for="parameterSelect">Weather parameter</label><select id="parameterSelect" disabled></select>
+            <div class="kq-csv-actions"><button id="downloadSelectedCSV" disabled>Selected parameter</button><button id="downloadAllCSV" disabled>All parameters</button><button id="downloadBinCSV" disabled>Selected bins</button></div>
+          </div>
+          <div class="kq-export-panel">
+            <h4>Climate intelligence report</h4><p>Professionally formatted PDF with cover, contents and engineering evidence.</p>
+            <label for="pdfReportType">Report edition</label><select id="pdfReportType"><option value="brief" selected>Engineering Design Report</option><option value="executive">Executive Brief</option><option value="full">Full Technical Evidence Report</option></select>
+            <label class="kq-photo-option"><input type="checkbox" id="pdfCoverPhoto" checked><span>Include architectural cover photograph<small>Local or national landmark. Wikimedia may receive approximate station coordinates.</small></span></label>
+            <button id="downloadPDFReport" class="accent" disabled>Download PDF report</button>
+          </div>
+        </div>
       </div>
+      <style>
+      .kq-export-workspace{margin-top:20px;padding:18px 20px;border:1px solid #cbd9df;border-radius:12px;background:var(--card-bg,#f7fafb);color:var(--text-color,#183b4c)}
+      .kq-export-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}
+      .kq-export-heading h3{font-size:19px;margin:3px 0;color:inherit}.kq-export-heading span,.kq-export-kicker{font-size:11px;letter-spacing:1.15px;color:#087b77;font-weight:700}
+      .kq-export-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.kq-export-panel{border:1px solid #cbd9df;border-radius:9px;padding:17px;background:var(--card-bg,#fff);display:flex;flex-direction:column;gap:9px;min-width:0}
+      .kq-export-panel h4{margin:0;color:inherit;font-size:16px;font-weight:700}.kq-export-panel p{margin:0 0 4px;font-size:13px;line-height:1.4;color:inherit;opacity:.78}
+      .kq-export-panel label{display:block!important;font-size:12px;font-weight:600;margin:0;color:inherit}.kq-export-panel select{width:100%!important;max-width:none!important;box-sizing:border-box;margin:0!important;min-height:42px;font-size:14px}
+      .kq-csv-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.kq-export-panel button{font-size:13px;border:1px solid #0c5365;border-radius:6px;margin:0!important;padding:10px 12px;box-shadow:none}.kq-csv-actions button{background:#e9f3f5!important;color:#143c4d!important}.kq-export-panel #downloadPDFReport{width:100%;background:#0b756f!important;color:#fff!important;margin-top:auto!important}
+      .kq-export-panel button:disabled{opacity:.45;cursor:not-allowed}.kq-export-panel .kq-photo-option{display:flex!important;align-items:flex-start;gap:8px;font-size:12px;font-weight:500;margin:2px 0 4px}.kq-photo-option input{width:15px!important;height:15px;margin:2px 0 0!important;flex:none}.kq-photo-option small{display:block;font-size:11px;line-height:1.35;opacity:.78;margin-top:3px}
+      @media(max-width:800px){.kq-export-grid{grid-template-columns:1fr}.kq-export-workspace{padding:13px}.kq-export-panel{padding:14px}}
+      </style>
     </div>
 
     
@@ -723,5 +740,5 @@
   <script src="atlas-core.js?v=original-validation-20261201"></script>
   <script src="atlas-ui.js?v=map-cleanup-20261201"></script>
   <script src="../usage-analytics.js?v=3"></script>
-<script src="report-map-presentation.js"></script><script src="report-cover-presentation.js?v=landmarks-20261202"></script><script src="original-workspace-client.js?v=cover-20261202"></script></body>
+<script src="report-map-presentation.js"></script><script src="report-cover-presentation.js?v=verified-hd-20261202"></script><script src="original-workspace-client.js?v=verified-hd-20261202"></script></body>
 </html>
