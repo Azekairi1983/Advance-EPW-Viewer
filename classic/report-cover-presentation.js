@@ -126,7 +126,20 @@ async function nationalPhoto(code){
   return null;
  },10000);
 }
+async function pixabayPhoto(code){
+ if(!code||!root.firebaseAuth?.currentUser)return null;
+ return timed(async signal=>{
+ const token=await root.firebaseAuth.currentUser.getIdToken();
+ const response=await fetch('https://klimakoiq-skin-pilot.cutiehunk17.workers.dev/v1/report-photo?country='+encodeURIComponent(code),{signal,credentials:'omit',headers:{Authorization:'Bearer '+token},cache:'no-store',referrerPolicy:'no-referrer'});
+ if(!response.ok)return null;
+ const p=await response.json();if(p.provider!=='Pixabay'||!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p.data||'')||p.data.length>12*1024*1024||!urlAt(p.source,'pixabay.com'))return null;
+ const img=new Image();img.src=p.data;await img.decode();if(img.naturalWidth<1600||img.naturalHeight<900||img.naturalWidth/img.naturalHeight<1.1)return null;
+ return {...p,title:String(p.title||'Architecture'),scope:'national'};
+ },27000);
+}
 async function selectPhoto(station,code,location){
+ const pixabay=pixabayPhoto(code);
+ const localFallback=(async()=>{
  const direct=verifiedDirect(code,location);if(direct){const photo=await directPhoto(direct);if(photo)return photo;}
  const reviewedCandidate=reviewedLandmark(code,location);
  if(reviewedCandidate?.scope==='city'){const photo=await loadReviewed(reviewedCandidate);if(photo)return photo;}
@@ -136,6 +149,8 @@ async function selectPhoto(station,code,location){
  const local=await localPhoto(station);
  if(local)return {...local,scope:'local'};
  return national;
+ })();
+ const primary=await pixabay;if(primary)return primary;return localFallback;
 }
 
 const css=[
