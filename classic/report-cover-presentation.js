@@ -67,18 +67,19 @@ const reviewed={
  us:{country:'us',scope:'national',title:'United States Capitol, Washington, D.C.',file:'United States Capitol - west front.jpg'},
  id:{country:'id',scope:'national',title:'National Monument, Jakarta, Indonesia',file:'Monumen Nasional, Jakarta, Indonesia.jpg'}
 };
-// Source pages, original file URLs, authors, and licences independently checked 2026-12-02.
+// Pexels photo pages and their actual image download links were checked manually.
+// This is a small bootstrap catalog, not a substitute for dynamic worldwide search.
 const directPhotos={
- surabaya:{title:'Heroes Monument, Surabaya, Indonesia',artist:'Ulumarifah',license:'CC BY-SA 4.0',licenseUrl:'https://creativecommons.org/licenses/by-sa/4.0/',source:'https://commons.wikimedia.org/wiki/File:Tugu_Monumen_Perjuangan_Sepuluh_Nopember_Surabaya.jpg',url:'https://upload.wikimedia.org/wikipedia/commons/3/38/Tugu_Monumen_Perjuangan_Sepuluh_Nopember_Surabaya.jpg',scope:'city'},
- es:{title:'Royal Palace of Madrid, Spain',artist:'Dorieo',license:'CC BY-SA 4.0',licenseUrl:'https://creativecommons.org/licenses/by-sa/4.0/',source:'https://commons.wikimedia.org/wiki/File:Royal_Palace_of_Madrid,_facade_principal_01.JPG',url:'https://upload.wikimedia.org/wikipedia/commons/7/76/Royal_Palace_of_Madrid%2C_facade_principal_01.JPG',scope:'national'},
- us:{title:'United States Capitol, Washington, D.C.',artist:'Architect of the Capitol',license:'Public domain (United States)',source:'https://commons.wikimedia.org/wiki/File:United_States_Capitol_-_west_front.jpg',url:'https://upload.wikimedia.org/wikipedia/commons/b/b2/United_States_Capitol_-_west_front.jpg',scope:'national'}
+ surabaya:{title:'Historic architecture, Surabaya, Indonesia',artist:'arif wijaya',source:'https://www.pexels.com/photo/colonial-architecture-in-surabaya-indonesia-37786629/',url:'https://images.pexels.com/photos/37786629/pexels-photo-37786629.jpeg?cs=srgb&fm=jpg&w=1920',scope:'city'},
+ es:{title:'Royal Palace of Madrid, Spain',artist:'Jorge Urosa',source:'https://www.pexels.com/photo/royal-palace-of-madrid-5596147/',url:'https://images.pexels.com/photos/5596147/pexels-photo-5596147.jpeg?cs=srgb&fm=jpg&w=1920',scope:'national'},
+ us:{title:'United States Capitol, Washington, D.C.',artist:'Optical Chemist',source:'https://www.pexels.com/photo/united-states-capitol-building-in-washington-dc-33347798/',url:'https://images.pexels.com/photos/33347798/pexels-photo-33347798.jpeg?cs=srgb&fm=jpg&w=1920',scope:'national'},
+ id:{title:'Selamat Datang Monument and skyline, Jakarta, Indonesia',artist:'Jeffry Surianto',source:'https://www.pexels.com/photo/jakarta-cityscape-with-iconic-landmark-34786065/',url:'https://images.pexels.com/photos/34786065/pexels-photo-34786065.jpeg?cs=srgb&fm=jpg&w=1920',scope:'national'}
 };
-function verifiedDirect(code,location){if(code==='id'&&/\bsurabaya\b/i.test(location||''))return directPhotos.surabaya;if(code==='es'&&/\bmadrid\b/i.test(location||''))return {...directPhotos.es,scope:'city'};return directPhotos[code]||null;}
-async function directPhoto(p){if(!p)return null;const url=wikiImageUrl(p.url);if(!url)return null;
- // First try an embedded data URL. If CORS or API access fails, use a decoded
- // direct image in the print document; never proxy or store it on our server.
+function verifiedDirect(code,location){let p;if(code==='id'&&/\bsurabaya\b/i.test(location||''))p=directPhotos.surabaya;else if(code==='es'&&/\bmadrid\b/i.test(location||''))p={...directPhotos.es,scope:'city'};else p=directPhotos[code];return p?{...p,provider:'Pexels',license:'Pexels License',licenseUrl:'https://www.pexels.com/legal-pages/license/'}:null;}
+async function directPhoto(p){if(!p)return null;const url=urlAt(p.url,'images.pexels.com')||wikiImageUrl(p.url);if(!url)return null;
  const data=await timed(signal=>hdImage(url,signal),6500);if(data)return {...p,data};
- const loaded=await timed(async signal=>{const img=new Image();img.referrerPolicy='no-referrer';img.src=url;await Promise.race([img.decode(),new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Error('timeout')),{once:true}))]);return img.naturalWidth>=1600&&img.naturalHeight>=900;},6500);
+ // Some providers allow normal image embedding but not cross-origin fetch.
+ const loaded=await timed(async signal=>{const img=new Image();img.referrerPolicy='no-referrer';img.src=url;await Promise.race([img.decode(),new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Error('timeout')),{once:true}))]);return img.naturalWidth>=1600&&img.naturalHeight>=900&&img.naturalWidth/img.naturalHeight>=1.1;},6500);
  return loaded?{...p,data:url}:null;
 }
 function reviewedLandmark(code,location){const s=String(location||'');if(code==='id'&&/\bsurabaya\b/i.test(s))return reviewed.surabaya;if(code==='es'&&/\bmadrid\b/i.test(s))return {...reviewed.es,scope:'city'};return reviewed[code]||null;}
@@ -106,15 +107,17 @@ async function loadReviewed(p){if(!p)return null;return timed(signal=>photoForFi
 async function nationalPhoto(code){
  if(!code)return null;
  const known=await loadReviewed(reviewed[code]);if(known)return known;
- const article=landmarks[code];if(!article)return null;
+ const article=landmarks[code];const country=names.of(code.toUpperCase());if(!country)return null;
  return timed(async signal=>{
   // Prefer a free lead image; try additional landmark photos if the lead is unsuitable.
-  const lead=await jsonAPI('en.wikipedia.org',{titles:article,redirects:'1',prop:'pageimages|pageprops',piprop:'name',pilicense:'free'},signal);
+  const lead=article?await jsonAPI('en.wikipedia.org',{titles:article,redirects:'1',prop:'pageimages|pageprops',piprop:'name',pilicense:'free'},signal):null;
   const page=Object.values(lead?.query?.pages||{}).find(p=>p.pageimage&&!p.pageprops?.disambiguation&&!p.missing);
-  const p={title:(page?.title||article)+', '+names.of(code.toUpperCase()),scope:'national'};
+  const p={title:(page?.title||article||'Architecture')+', '+country,scope:'national'};
   if(page){try{const q=await photoForFile(page.pageimage,p,signal);if(q)return q;}catch{if(signal.aborted)return null;}}
   // For unambiguous named landmarks, request files explicitly mentioning both landmark and country.
-  const results=await jsonAPI('commons.wikimedia.org',{list:'search',srnamespace:'6',srlimit:'6',srsearch:'"'+article.replace(/"/g,'')+'" "'+names.of(code.toUpperCase())+'" filetype:bitmap'},signal);
+  const queries=[...(article?['"'+article.replace(/"/g,'')+'" "'+country+'" filetype:bitmap']:[]), '"'+country+'" (architecture OR building OR skyline OR landmark) filetype:bitmap'];
+  const all=await Promise.all(queries.map(srsearch=>jsonAPI('commons.wikimedia.org',{list:'search',srnamespace:'6',srlimit:'8',srsearch},signal).catch(()=>null)));
+  const results={query:{search:all.flatMap(x=>x?.query?.search||[])}};
   for(const item of results?.query?.search||[]){
    const f=String(item.title||'').replace(/^File:/,'');
    if(!/\.(jpe?g)$/i.test(f)||/\b(interior|map|plan|portrait|detail|diagram)\b/i.test(f))continue;
@@ -201,7 +204,7 @@ function makeCover(d,snapshot,flag,photo){
  for(const m of originalMeta)meta.append(node(d,'p',null,m));
  meta.append(node(d,'p',null,'Generated '+new Intl.DateTimeFormat('en',{dateStyle:'long',timeZone:'UTC'}).format(new Date())+' (UTC) · Concept-stage climate screening'));
  const credit=node(d,'div','kq-cover-credit');
- if(photo){credit.append(d.createTextNode('Cover photograph: '));const a=node(d,'a',null,photo.title);a.href=photo.source;credit.append(a,d.createTextNode(' · '+photo.artist+' · '));if(photo.licenseUrl){const lic=node(d,'a',null,photo.license);lic.href=photo.licenseUrl;credit.append(lic);}else credit.append(d.createTextNode(photo.license));credit.append(d.createTextNode(' · Wikimedia Commons. Resized; not cropped.'));credit.append(node(d,'p',null,'Source: '+photo.source+(photo.licenseUrl?' · Licence: '+photo.licenseUrl:'')));}
+ if(photo){credit.append(d.createTextNode('Cover photograph: '));const a=node(d,'a',null,photo.title);a.href=photo.source;credit.append(a,d.createTextNode(' · '+photo.artist+' · '));if(photo.licenseUrl){const lic=node(d,'a',null,photo.license);lic.href=photo.licenseUrl;credit.append(lic);}else credit.append(d.createTextNode(photo.license));credit.append(d.createTextNode(' · '+(photo.provider||'Wikimedia Commons')+'. Resized; not cropped.'));credit.append(node(d,'p',null,'Source: '+photo.source+(photo.licenseUrl?' · Licence: '+photo.licenseUrl:'')));}
  if(flag){const p=node(d,'p',null,'Country flag: '),a=node(d,'a',null,'Flagpedia.net');a.href='https://flagpedia.net/';p.append(a);credit.append(p);}
  cover.append(top);if(hero)cover.append(hero);cover.append(title,meta,node(d,'div','kq-cover-footer','KLIMAKOIQ  /  CLIMATE SCREENING & ENGINEERING DECISION SUPPORT'));
  const toc=node(d,'div','kq-report-contents');toc.append(node(d,'div','kicker','REPORT NAVIGATION'),node(d,'h2',null,'Table of contents'));
