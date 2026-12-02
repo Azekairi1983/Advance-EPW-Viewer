@@ -67,6 +67,20 @@ const reviewed={
  us:{country:'us',scope:'national',title:'United States Capitol, Washington, D.C.',file:'United States Capitol - west front.jpg'},
  id:{country:'id',scope:'national',title:'National Monument, Jakarta, Indonesia',file:'Monumen Nasional, Jakarta, Indonesia.jpg'}
 };
+// Source pages, original file URLs, authors, and licences independently checked 2026-12-02.
+const directPhotos={
+ surabaya:{title:'Heroes Monument, Surabaya, Indonesia',artist:'Ulumarifah',license:'CC BY-SA 4.0',licenseUrl:'https://creativecommons.org/licenses/by-sa/4.0/',source:'https://commons.wikimedia.org/wiki/File:Tugu_Monumen_Perjuangan_Sepuluh_Nopember_Surabaya.jpg',url:'https://upload.wikimedia.org/wikipedia/commons/3/38/Tugu_Monumen_Perjuangan_Sepuluh_Nopember_Surabaya.jpg',scope:'city'},
+ es:{title:'Royal Palace of Madrid, Spain',artist:'Dorieo',license:'CC BY-SA 4.0',licenseUrl:'https://creativecommons.org/licenses/by-sa/4.0/',source:'https://commons.wikimedia.org/wiki/File:Royal_Palace_of_Madrid,_facade_principal_01.JPG',url:'https://upload.wikimedia.org/wikipedia/commons/7/76/Royal_Palace_of_Madrid%2C_facade_principal_01.JPG',scope:'national'},
+ us:{title:'United States Capitol, Washington, D.C.',artist:'Architect of the Capitol',license:'Public domain (United States)',source:'https://commons.wikimedia.org/wiki/File:United_States_Capitol_-_west_front.jpg',url:'https://upload.wikimedia.org/wikipedia/commons/b/b2/United_States_Capitol_-_west_front.jpg',scope:'national'}
+};
+function verifiedDirect(code,location){if(code==='id'&&/\bsurabaya\b/i.test(location||''))return directPhotos.surabaya;if(code==='es'&&/\bmadrid\b/i.test(location||''))return {...directPhotos.es,scope:'city'};return directPhotos[code]||null;}
+async function directPhoto(p){if(!p)return null;const url=wikiImageUrl(p.url);if(!url)return null;
+ // First try an embedded data URL. If CORS or API access fails, use a decoded
+ // direct image in the print document; never proxy or store it on our server.
+ const data=await timed(signal=>hdImage(url,signal),6500);if(data)return {...p,data};
+ const loaded=await timed(async signal=>{const img=new Image();img.referrerPolicy='no-referrer';img.src=url;await Promise.race([img.decode(),new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Error('timeout')),{once:true}))]);return img.naturalWidth>=1600&&img.naturalHeight>=900;},6500);
+ return loaded?{...p,data:url}:null;
+}
 function reviewedLandmark(code,location){const s=String(location||'');if(code==='id'&&/\bsurabaya\b/i.test(s))return reviewed.surabaya;if(code==='es'&&/\bmadrid\b/i.test(s))return {...reviewed.es,scope:'city'};return reviewed[code]||null;}
 async function jsonAPI(host,params,signal){const query=new URLSearchParams({action:'query',format:'json',origin:'*',...params});const res=await fetch('https://'+host+'/w/api.php?'+query,{signal,credentials:'omit',referrerPolicy:'no-referrer'});if(!res.ok)return null;return res.json();}
 async function hdImage(url,signal){
@@ -110,6 +124,7 @@ async function nationalPhoto(code){
  },10000);
 }
 async function selectPhoto(station,code,location){
+ const direct=verifiedDirect(code,location);if(direct){const photo=await directPhoto(direct);if(photo)return photo;}
  const reviewedCandidate=reviewedLandmark(code,location);
  if(reviewedCandidate?.scope==='city'){const photo=await loadReviewed(reviewedCandidate);if(photo)return photo;}
  // Start the country fallback in parallel so an unproductive local search does not
@@ -143,7 +158,8 @@ const css=[
 '.kq-cover-credit a{color:#185c69;text-decoration:underline}',
 '.kq-contents-credit{border-top:1px solid #d8e4e6;margin-top:20px;padding:10px 0 0;font-size:7.5pt;break-inside:avoid}',
 '.kq-contents-credit p{margin:4px 0}',
-'.kq-cover-no-photo .kq-cover-titleblock{padding-top:30px;padding-bottom:26px}',
+'.kq-cover-no-photo .kq-cover-titleblock{margin-top:1.25in;padding:34px 27px 40px;border-left:7px solid #19a79a}',
+'.kq-cover-no-photo .kq-cover-titleblock h1{font-size:38pt}',
 '.kq-report-contents{break-after:page;page-break-after:always;padding:16px 10px 12px;border-top:6px solid #0d7779}',
 '.kq-report-contents h2{font-size:25pt;margin:14px 0 16px}',
 '.kq-report-contents ol{list-style:none;margin:0;padding:0;counter-reset:kqcontents}',
@@ -175,8 +191,8 @@ function makeCover(d,snapshot,flag,photo){
  const cover=node(d,'div','kq-report-cover'),top=node(d,'div','kq-cover-top'),brand=node(d,'div');
  brand.append(node(d,'div','kq-cover-brand','KlimaKoIQ'),node(d,'div','kq-cover-tag','Adaptive Climate Intelligence'));top.append(brand);
  if(flag&&countryName){const img=node(d,'img','kq-cover-flag');img.src=flag;img.alt='Flag of '+countryName;top.append(img);}
- let hero=abstract(d);
- if(photo){hero=node(d,'div','kq-cover-hero');const img=node(d,'img');img.src=photo.data;img.alt=photo.title;hero.append(img);hero.append(node(d,'span','kq-cover-hero-note',photo.title+(photo.scope==='national'?' · National landmark':'')));}else cover.classList.add('kq-cover-no-photo');
+ let hero=null;
+ if(photo){hero=node(d,'div','kq-cover-hero');const img=node(d,'img');img.referrerPolicy='no-referrer';img.src=photo.data;img.alt=photo.title;hero.append(img);hero.append(node(d,'span','kq-cover-hero-note',photo.title+(photo.scope==='national'?' · National landmark':'')));}else cover.classList.add('kq-cover-no-photo');
  const title=node(d,'div','kq-cover-titleblock');title.append(node(d,'div','kq-cover-kind',type),node(d,'h1',null,'Climate & Engineering Intelligence'),node(d,'div','kq-cover-location',location));
  const meta=node(d,'div','kq-cover-meta');
  meta.append(node(d,'div','kq-cover-meta-label','Study identification'));if(countryName)meta.append(node(d,'p',null,'Country / territory: '+countryName));
@@ -187,7 +203,7 @@ function makeCover(d,snapshot,flag,photo){
  const credit=node(d,'div','kq-cover-credit');
  if(photo){credit.append(d.createTextNode('Cover photograph: '));const a=node(d,'a',null,photo.title);a.href=photo.source;credit.append(a,d.createTextNode(' · '+photo.artist+' · '));if(photo.licenseUrl){const lic=node(d,'a',null,photo.license);lic.href=photo.licenseUrl;credit.append(lic);}else credit.append(d.createTextNode(photo.license));credit.append(d.createTextNode(' · Wikimedia Commons. Resized; not cropped.'));credit.append(node(d,'p',null,'Source: '+photo.source+(photo.licenseUrl?' · Licence: '+photo.licenseUrl:'')));}
  if(flag){const p=node(d,'p',null,'Country flag: '),a=node(d,'a',null,'Flagpedia.net');a.href='https://flagpedia.net/';p.append(a);credit.append(p);}
- cover.append(top,hero,title,meta,node(d,'div','kq-cover-footer','KLIMAKOIQ  /  CLIMATE SCREENING & ENGINEERING DECISION SUPPORT'));
+ cover.append(top);if(hero)cover.append(hero);cover.append(title,meta,node(d,'div','kq-cover-footer','KLIMAKOIQ  /  CLIMATE SCREENING & ENGINEERING DECISION SUPPORT'));
  const toc=node(d,'div','kq-report-contents');toc.append(node(d,'div','kicker','REPORT NAVIGATION'),node(d,'h2',null,'Table of contents'));
  const list=node(d,'ol');const sections=[...d.querySelectorAll('section')].filter(s=>!s.parentElement?.closest('section')).map(s=>({s,heading:s.querySelector('h2')})).filter(x=>x.heading);
  const used=new Set([...d.querySelectorAll('[id]')].map(x=>x.id));
@@ -204,5 +220,5 @@ async function prepare(frame,snapshot,options={}){
  const [flag,photo]=await Promise.all([code?timed(signal=>imageData('https://flagcdn.com/w160/'+code+'.png',signal),3500):null,options.photo?selectPhoto(snapshot.dashboard?.station,code,location):null]);
  if(frame.isConnected&&frame.contentDocument===d&&!options.signal?.aborted){makeCover(d,snapshot,flag,photo);await Promise.race([Promise.allSettled([...d.querySelectorAll('.kq-report-cover img')].map(img=>img.decode?.())),new Promise(resolve=>setTimeout(resolve,1500))]);}
 }
-const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
+const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
 })(typeof window!=='undefined'?window:globalThis);
