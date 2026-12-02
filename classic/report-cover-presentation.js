@@ -16,22 +16,23 @@ function node(d,tag,cls,txt){const e=d.createElement(tag);if(cls)e.className=cls
 function text(html){return new DOMParser().parseFromString(String(html||''),'text/html').body.textContent.trim().replace(/\s+/g,' ');}
 function allowedLicense(s){return /^(?:CC BY(?:-SA)? \d(?:\.\d)?|CC0(?: 1\.0)?|Public domain|PDM(?: 1\.0)?)$/i.test(s||'');}
 function urlAt(raw,host){try{const u=new URL(raw);return u.protocol==='https:'&&u.hostname===host&&!u.username&&!u.password?u.href:null;}catch{return null;}}
+function wikiImageUrl(url){return urlAt(url,'thumb.wikimedia.org')||urlAt(url,'upload.wikimedia.org');}
 async function timed(fn,ms){const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),ms);try{return await fn(ctl.signal);}catch{return null;}finally{clearTimeout(t);}}
-async function imageData(url,signal){if(!url)return null;const r=await fetch(url,{signal,credentials:'omit',referrerPolicy:'no-referrer'});if(!r.ok)return null;const b=await r.blob();if(!/^image\/(?:jpeg|png|webp)$/.test(b.type)||b.size>5*1024*1024)return null;return await new Promise((resolve,reject)=>{const rd=new FileReader();rd.onload=()=>resolve(rd.result);rd.onerror=reject;rd.readAsDataURL(b);});}
+async function imageData(url,signal){if(!url)return null;const r=await fetch(url,{signal,credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store'});if(!r.ok)return null;const b=await r.blob();if(!/^image\/(?:jpeg|png|webp)$/.test(b.type)||b.size>8*1024*1024)return null;return await new Promise((resolve,reject)=>{const rd=new FileReader();rd.onload=()=>resolve(rd.result);rd.onerror=reject;rd.readAsDataURL(b);});}
 async function localPhoto(station){
  const {lat,lon}=station||{};if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return null;
  return timed(async signal=>{
   // Approximate weather station position only; no filename, account, or EPW content is transmitted.
-  const query=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'geosearch',ggsprimary:'all',ggsnamespace:'6',ggscoord:lat.toFixed(2)+'|'+lon.toFixed(2),ggsradius:'10000',ggslimit:'50',prop:'imageinfo|coordinates',iiprop:'url|mime|size|extmetadata',iiurlwidth:'1200',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl|Restrictions|ImageDescription'});
+  const query=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'geosearch',ggsprimary:'all',ggsnamespace:'6',ggscoord:lat.toFixed(2)+'|'+lon.toFixed(2),ggsradius:'10000',ggslimit:'50',prop:'imageinfo|coordinates',iiprop:'url|mime|size|extmetadata',iiurlwidth:'1920',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl|Restrictions|ImageDescription'});
   const res=await fetch('https://commons.wikimedia.org/w/api.php?'+query,{signal,credentials:'omit',referrerPolicy:'no-referrer'});if(!res.ok)return null;
   const payload=await res.json(),candidates=[];
   for(const p of Object.values(payload.query?.pages||{})){
    const i=p.imageinfo?.[0],m=i?.extmetadata||{},title=String(p.title||'').replace(/^File:/,'').replace(/_/g,' ');
    const description=text(m.ImageDescription?.value).slice(0,700),label=title+' '+description;
    const license=text(m.LicenseShortName?.value),artist=text(m.Artist?.value);
-   if(!i||i.mime!=='image/jpeg'||i.width<1000||i.height<600||i.width/i.height<1.1||!allowedLicense(license)||!artist||artist.length>200||m.Restrictions?.value||!p.coordinates?.length)continue;
+   if(!i||i.mime!=='image/jpeg'||i.width<1600||i.height<900||i.width/i.height<1.1||!allowedLicense(license)||!artist||artist.length>200||m.Restrictions?.value||!p.coordinates?.length)continue;
    if(!/\b(building|architecture|skyline|tower|cityscape|terminal|palace|mosque|church|cathedral|hotel|museum|station|city hall|office|facade|façade|skyscraper)\b/i.test(label)||/\b(interior|portrait|selfie|diagram|map|logo|aerial map|construction site|aircraft)\b/i.test(title))continue;
-   const url=urlAt(i.thumburl,'upload.wikimedia.org'),source=urlAt(i.descriptionurl,'commons.wikimedia.org');
+   const url=wikiImageUrl(i.thumburl)||wikiImageUrl(i.url),source=urlAt(i.descriptionurl,'commons.wikimedia.org');
    const licenseUrl=urlAt(m.LicenseUrl?.value,'creativecommons.org');
    if(!url||!source||(/^CC /i.test(license)&&!licenseUrl))continue;
    const q=p.coordinates[0];if(!Number.isFinite(q.lat)||!Number.isFinite(q.lon))continue;
@@ -40,29 +41,109 @@ async function localPhoto(station){
    candidates.push({title,artist,license,licenseUrl,source,url,score});
   }
   candidates.sort((a,b)=>b.score-a.score);
-  for(const p of candidates.slice(0,3)){try{const data=await imageData(p.url,signal);if(data)return {...p,data};}catch{if(signal.aborted)break;}}
+  for(const p of candidates.slice(0,3)){try{const data=await hdImage(p.url,signal);if(data)return {...p,data};}catch{if(signal.aborted)break;}}
   return null;
  },8000);
 }
+// Curated national landmark article titles are lookup candidates, not pre-approved images.
+// Every dynamic candidate must resolve to a Commons file with an acceptable licence.
+const landmarks={
+ ad:'Casa de la Vall',ae:'Burj Khalifa',af:'Darul Aman Palace',ag:"St. John's Cathedral (Antigua and Barbuda)",al:'Skanderbeg Square',am:'Republic Square, Yerevan',ao:'Fortress of São Miguel',ar:'Palacio Barolo',at:'Schönbrunn Palace',au:'Sydney Opera House',az:'Palace of the Shirvanshahs',
+ ba:'Gazi Husrev-beg Mosque',bb:'Parliament Buildings (Barbados)',bd:'Jatiya Sangsad Bhaban',be:'Grand-Place',bf:'Ouagadougou Cathedral',bg:'Alexander Nevsky Cathedral, Sofia',bh:'Bahrain World Trade Center',bi:'Regina Mundi Cathedral, Bujumbura',bj:'Royal Palaces of Abomey',bn:'Omar Ali Saifuddien Mosque',bo:'Palacio Quemado',br:'National Congress of Brazil',bs:'Government House, Bahamas',bt:'Tashichho Dzong',bw:'Three Dikgosi Monument',by:'National Library of Belarus',bz:'Government House, Belize',
+ ca:'Centre Block',cd:'Palace of the Nation (Kinshasa)',cf:'Notre-Dame of Bangui Cathedral',cg:'Basilica of Sainte-Anne-du-Congo',ch:'Federal Palace of Switzerland',ci:'Basilica of Our Lady of Peace',cl:'La Moneda Palace',cm:'Reunification Monument',cn:'Forbidden City',co:'National Capitol of Colombia',cr:'National Theatre of Costa Rica',cu:'El Capitolio',cv:'Nossa Senhora da Graça church (Praia)',cy:'Kyrenia Castle',cz:'Prague Castle',
+ de:'Reichstag building',dj:'Hamoudi Mosque',dk:'Christiansborg Palace',dm:'Roseau Cathedral',do:'Alcázar de Colón',dz:'Notre-Dame d’Afrique',ec:'Basílica del Voto Nacional',ee:'Toompea Castle',eg:'Great Pyramid of Giza',er:'Cinema Impero',es:'Royal Palace of Madrid',et:'Holy Trinity Cathedral (Addis Ababa)',fi:'Helsinki Cathedral',fj:'Government Buildings, Suva',fr:'Palace of Versailles',ga:'Presidential Palace (Libreville)',gb:'Palace of Westminster',ge:'Holy Trinity Cathedral of Tbilisi',gh:'Kwame Nkrumah Mausoleum',gm:'Arch 22',gn:'Grand Mosque of Conakry',gr:'Parthenon',gt:'National Palace (Guatemala)',gy:'St. George’s Cathedral, Georgetown',
+ hk:'Bank of China Tower (Hong Kong)',hn:'Basilica of Our Lady of Suyapa',hr:'Diocletian’s Palace',ht:'Citadelle Laferrière',hu:'Hungarian Parliament Building',id:'National Monument (Indonesia)',ie:'Custom House',il:'Shrine of the Book',in:'Taj Mahal',iq:'Al-Ukhaidir Fortress',ir:'Azadi Tower',is:'Hallgrímskirkja',it:'Colosseum',jm:'Devon House',jo:'Petra',jp:'Himeji Castle',
+ ke:'Kenyatta International Convention Centre',kg:'Burana Tower',kh:'Angkor Wat',ki:'Parliament of Kiribati',kn:'Brimstone Hill Fortress National Park',kp:'Juche Tower',kr:'Gyeongbokgung',kw:'Kuwait Towers',kz:'Bayterek',la:'Pha That Luang',lb:'Baalbek',lc:'Cathedral Basilica of the Immaculate Conception, Castries',li:'Vaduz Castle',lk:'Sigiriya',lr:'Providence Baptist Church',ls:'Thaba Bosiu',lt:'Trakai Island Castle',lu:'Grand Ducal Palace, Luxembourg',lv:'House of the Blackheads (Riga)',ly:'Red Castle Museum',
+ ma:'Hassan II Mosque',mc:'Prince’s Palace of Monaco',md:'Triumphal Arch, Chișinău',me:'Ostrog Monastery',mg:'Rova of Antananarivo',mk:'Church of St. John at Kaneo',ml:'Great Mosque of Djenné',mm:'Shwedagon Pagoda',mn:'Gandantegchinlen Monastery',mo:'Ruins of Saint Paul’s',mr:'Chinguetti Mosque',mt:'St. John’s Co-Cathedral',mu:'Aapravasi Ghat',mv:'Malé Friday Mosque',mx:'Palacio de Bellas Artes',my:'Petronas Towers',mz:'Maputo Railway Station',
+ na:'Christuskirche, Windhoek',ne:'Grand Mosque of Niamey',ng:'Abuja National Mosque',ni:'Cathedral of León, Nicaragua',nl:'Rijksmuseum',no:'Oslo Opera House',np:'Swayambhunath',nz:'Beehive (New Zealand)',om:'Sultan Qaboos Grand Mosque',pa:'Panama Canal Administration Building',pe:'Machu Picchu',pg:'National Parliament House, Papua New Guinea',ph:'Manila Cathedral',pk:'Faisal Mosque',pl:'Wawel Castle',pt:'Belém Tower',py:'Palacio de los López',qa:'Museum of Islamic Art, Doha',ro:'Palace of the Parliament',rs:'Church of Saint Sava',ru:'Saint Basil’s Cathedral',rw:'Kigali Convention Centre',
+ sa:'Kingdom Centre',sb:'National Parliament of Solomon Islands',sc:'Victoria Clocktower',sd:'Pyramids of Meroë',se:'Stockholm City Hall',sg:'Marina Bay Sands',si:'Ljubljana Castle',sk:'Bratislava Castle',sl:'St. George’s Cathedral, Freetown',sm:'Guaita',sn:'African Renaissance Monument',so:'Arba’a Rukun Mosque',sr:'Saint Peter and Paul Cathedral, Paramaribo',ss:'All Saints Cathedral, Juba',st:'Fort São Sebastião',sv:'National Palace (El Salvador)',sy:'Umayyad Mosque',sz:'Lobamba',
+ td:'Grand Mosque of N’Djamena',tg:'Independence Monument (Togo)',th:'Grand Palace',tj:'Palace of Nations (Dushanbe)',tl:'Cristo Rei of Dili',tm:'Independence Monument (Turkmenistan)',tn:'Great Mosque of Kairouan',to:'Royal Palace, Tonga',tr:'Hagia Sophia',tt:'Red House (Trinidad and Tobago)',tw:'Taipei 101',tz:'House of Wonders',ua:'Saint Sophia Cathedral, Kyiv',ug:'Kasubi Tombs',us:'United States Capitol',uy:'Palacio Salvo',uz:'Registan',va:'St. Peter’s Basilica',vc:'Fort Charlotte, Saint Vincent',ve:'National Pantheon of Venezuela',vn:'Imperial City of Huế',vu:'Parliament of Vanuatu',ws:'Immaculate Conception Cathedral, Apia',ye:'Old City of Sana’a',za:'Union Buildings',zm:'Lusaka National Museum',zw:'Great Zimbabwe',
+ pr:'Castillo San Felipe del Morro',gu:'Dulce Nombre de Maria Cathedral Basilica',vi:'Fort Christian',bm:'Royal Naval Dockyard, Bermuda',ky:'Pedro St. James',aw:'Fort Zoutman',cw:'Fort Amsterdam (Curaçao)',fo:'Kirkjubøargarður',gi:'Moorish Castle',gl:'Church of Our Saviour, Nuuk',je:'Mont Orgueil',gg:'Castle Cornet',im:'Castle Rushen',re:'Notre-Dame-des-Laves',mq:'Saint Louis Cathedral, Fort-de-France',gp:'Fort Delgrès',gf:'Fort Cépérou',pf:'Notre Dame Cathedral, Papeete',nc:'Nouméa Cathedral',as:'Jean P. Haydon Museum',mp:'Our Lady of Mount Carmel Cathedral, Chalan Kanoa'
+};
+// Source-page candidates only. Actual photographer and licence are read from Commons.
+const reviewed={
+ surabaya:{country:'id',scope:'city',title:'Heroes Monument, Surabaya, Indonesia',file:'Surabaya - Heroes Monument, or Tugu Pahlawan.jpg'},
+ es:{country:'es',scope:'national',title:'Royal Palace of Madrid, Spain',file:'Royal Palace of Madrid, facade principal 01.JPG'},
+ us:{country:'us',scope:'national',title:'United States Capitol, Washington, D.C.',file:'United States Capitol - west front.jpg'},
+ id:{country:'id',scope:'national',title:'National Monument, Jakarta, Indonesia',file:'Monumen Nasional, Jakarta, Indonesia.jpg'}
+};
+function reviewedLandmark(code,location){const s=String(location||'');if(code==='id'&&/\bsurabaya\b/i.test(s))return reviewed.surabaya;if(code==='es'&&/\bmadrid\b/i.test(s))return {...reviewed.es,scope:'city'};return reviewed[code]||null;}
+async function jsonAPI(host,params,signal){const query=new URLSearchParams({action:'query',format:'json',origin:'*',...params});const res=await fetch('https://'+host+'/w/api.php?'+query,{signal,credentials:'omit',referrerPolicy:'no-referrer'});if(!res.ok)return null;return res.json();}
+async function hdImage(url,signal){
+ // Download directly to this browser only. Keep the original downloaded bytes;
+ // no upscaling, server upload, localStorage, IndexedDB or persistent image cache.
+ const data=await imageData(url,signal);if(!data)return null;
+ const img=new Image();img.src=data;await img.decode();
+ if(img.naturalWidth<1600||img.naturalHeight<900||img.naturalWidth/img.naturalHeight<1.1)return null;
+ return data;
+}
+async function photoForFile(file,p,signal){
+ const info=await jsonAPI('commons.wikimedia.org',{titles:'File:'+file,redirects:'1',prop:'imageinfo',iiprop:'url|mime|size|extmetadata',iiurlwidth:'1920',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl|Restrictions'},signal);
+ const f=Object.values(info?.query?.pages||{}).find(p=>p.imageinfo?.length),i=f?.imageinfo?.[0],m=i?.extmetadata||{};
+ const license=text(m.LicenseShortName?.value),artist=text(m.Artist?.value),licenseUrl=urlAt(m.LicenseUrl?.value,'creativecommons.org');
+ const source=urlAt(i?.descriptionurl,'commons.wikimedia.org');
+ if(!i||i.mime!=='image/jpeg'||i.width<1600||i.height<900||i.width/i.height<1.1||!allowedLicense(license)||!artist||artist.length>300||m.Restrictions?.value||!source||(/^CC /i.test(license)&&!licenseUrl))return null;
+ for(const url of [...new Set([wikiImageUrl(i.thumburl),wikiImageUrl(i.url)].filter(Boolean))]){
+  try{const data=await hdImage(url,signal);if(data)return {...p,data,artist,license,licenseUrl,source};}catch{if(signal.aborted)break;}
+ }
+ return null;
+}
+async function loadReviewed(p){if(!p)return null;return timed(signal=>photoForFile(p.file,p,signal),7000);}
+async function nationalPhoto(code){
+ if(!code)return null;
+ const known=await loadReviewed(reviewed[code]);if(known)return known;
+ const article=landmarks[code];if(!article)return null;
+ return timed(async signal=>{
+  // Prefer a free lead image; try additional landmark photos if the lead is unsuitable.
+  const lead=await jsonAPI('en.wikipedia.org',{titles:article,redirects:'1',prop:'pageimages|pageprops',piprop:'name',pilicense:'free'},signal);
+  const page=Object.values(lead?.query?.pages||{}).find(p=>p.pageimage&&!p.pageprops?.disambiguation&&!p.missing);
+  const p={title:(page?.title||article)+', '+names.of(code.toUpperCase()),scope:'national'};
+  if(page){try{const q=await photoForFile(page.pageimage,p,signal);if(q)return q;}catch{if(signal.aborted)return null;}}
+  // For unambiguous named landmarks, request files explicitly mentioning both landmark and country.
+  const results=await jsonAPI('commons.wikimedia.org',{list:'search',srnamespace:'6',srlimit:'6',srsearch:'"'+article.replace(/"/g,'')+'" "'+names.of(code.toUpperCase())+'" filetype:bitmap'},signal);
+  for(const item of results?.query?.search||[]){
+   const f=String(item.title||'').replace(/^File:/,'');
+   if(!/\.(jpe?g)$/i.test(f)||/\b(interior|map|plan|portrait|detail|diagram)\b/i.test(f))continue;
+   try{const q=await photoForFile(f,{...p,title:f.replace(/\.[^.]+$/,'').replace(/_/g,' ')+' · '+names.of(code.toUpperCase())},signal);if(q)return q;}catch{if(signal.aborted)break;}
+  }
+  return null;
+ },10000);
+}
+async function selectPhoto(station,code,location){
+ const reviewedCandidate=reviewedLandmark(code,location);
+ if(reviewedCandidate?.scope==='city'){const photo=await loadReviewed(reviewedCandidate);if(photo)return photo;}
+ // Start the country fallback in parallel so an unproductive local search does not
+ // add a second full timeout. Unknown or conflicting country codes never select a national image.
+ const national=nationalPhoto(code);
+ const local=await localPhoto(station);
+ if(local)return {...local,scope:'local'};
+ return national;
+}
+
 const css=[
 '.kq-report-cover,.kq-report-contents{font-family:Arial,sans-serif;color:#153c49;box-sizing:border-box}',
-'.kq-report-cover{position:relative;display:flex;flex-direction:column;min-height:9.15in;background:#f2f7f7;border-top:8px solid #0d7779;overflow:hidden;break-after:page;page-break-after:always;padding:0}',
-'.kq-cover-top{display:flex;align-items:center;justify-content:space-between;padding:20px 24px 16px;gap:15px}',
-'.kq-cover-brand{font-size:23pt;font-weight:bold;letter-spacing:-.8px;color:#143b4c}',
+'.kq-report-cover{position:relative;display:flex;flex-direction:column;min-height:9.15in;background:#fff;border-top:7px solid #087b77;overflow:hidden;break-after:page;page-break-after:always;padding:0}',
+'.kq-cover-top{display:flex;align-items:center;justify-content:space-between;padding:16px 25px 15px;gap:15px}',
+'.kq-cover-brand{font-size:25pt;font-weight:bold;letter-spacing:-.8px;color:#143b4c}',
 '.kq-cover-tag{font-size:8pt;text-transform:uppercase;letter-spacing:1.3px;color:#45646c;margin-top:4px}',
 '.kq-cover-flag{max-width:54px;max-height:38px;object-fit:contain;border:1px solid #d7e0e2}',
-'.kq-cover-hero{position:relative;height:3.45in;background:linear-gradient(150deg,#0d344b 5%,#14677a 70%,#0e9a8e);overflow:hidden;display:flex;align-items:center;justify-content:center}',
-'.kq-cover-hero img{width:100%;height:100%;object-fit:contain;background:#153c49;display:block}',
+'.kq-cover-hero{position:relative;height:3.85in;background:linear-gradient(150deg,#0d344b 5%,#14677a 70%,#0e9a8e);overflow:hidden;display:flex;align-items:center;justify-content:center}',
+'.kq-cover-hero img{width:100%;height:100%;object-fit:contain;background:#123745;display:block}',
 '.kq-cover-hero svg{width:100%;height:100%;display:block;max-height:none}',
 '.kq-cover-hero-note{position:absolute;bottom:9px;left:14px;padding:4px 7px;background:#163d4b;color:#fff;font-size:8pt}',
-'.kq-cover-titleblock{background:#153c49;color:#fff;padding:20px 25px 18px;border-left:9px solid #19a79a}',
-'.kq-cover-titleblock h1{font-size:26pt;line-height:1.11;color:#fff;margin:0 0 10px;letter-spacing:-.5px}',
+'.kq-cover-titleblock{background:#153c49;color:#fff;padding:25px 27px 24px;border-left:7px solid #19a79a}',
+'.kq-cover-titleblock h1{font-size:31pt;line-height:1.1;color:#fff;margin:0 0 13px;letter-spacing:-.75px}',
 '.kq-cover-kind{font-size:10pt;letter-spacing:1.5px;text-transform:uppercase;color:#a8e4dd;margin-bottom:8px}',
-'.kq-cover-location{font-size:15pt;font-weight:bold;overflow-wrap:anywhere}',
-'.kq-cover-meta{padding:16px 25px 5px;font-size:9pt;line-height:1.4;overflow-wrap:anywhere}',
-'.kq-cover-meta p{margin:3px 0}',
+'.kq-cover-location{font-size:18pt;font-weight:bold;overflow-wrap:anywhere}',
+'.kq-cover-meta{padding:23px 27px 14px;font-size:10pt;line-height:1.5;overflow-wrap:anywhere}',
+'.kq-cover-meta p{margin:5px 0}',
+'.kq-cover-meta-label{font-size:8pt;letter-spacing:1px;color:#087b77;font-weight:bold;text-transform:uppercase;margin-top:12px}',
+'.kq-cover-footer{margin-top:auto;border-top:1px solid #d8e4e6;padding:12px 27px;font-size:8pt;color:#526973;letter-spacing:.5px}',
 '.kq-cover-credit{font-size:7.5pt;color:#48626a;line-height:1.3;padding:5px 25px 14px;margin-top:auto;overflow-wrap:anywhere}',
 '.kq-cover-credit a{color:#185c69;text-decoration:underline}',
+'.kq-contents-credit{border-top:1px solid #d8e4e6;margin-top:20px;padding:10px 0 0;font-size:7.5pt;break-inside:avoid}',
+'.kq-contents-credit p{margin:4px 0}',
+'.kq-cover-no-photo .kq-cover-titleblock{padding-top:30px;padding-bottom:26px}',
 '.kq-report-contents{break-after:page;page-break-after:always;padding:16px 10px 12px;border-top:6px solid #0d7779}',
 '.kq-report-contents h2{font-size:25pt;margin:14px 0 16px}',
 '.kq-report-contents ol{list-style:none;margin:0;padding:0;counter-reset:kqcontents}',
@@ -80,8 +161,8 @@ function abstract(d){
  function shape(tag,attrs){const x=d.createElementNS(svg.namespaceURI,tag);for(const [k,v] of Object.entries(attrs))x.setAttribute(k,String(v));svg.append(x);}
  for(let i=0;i<8;i++)shape('circle',{cx:590,cy:110,r:42+i*25,fill:'none',stroke:'#96e1d7','stroke-opacity':.13,'stroke-width':1});
  for(let i=0;i<10;i++)shape('path',{d:'M0 '+(90+i*19)+' C220 '+(10+i*21)+' 380 '+(180+i*10)+' 780 '+(55+i*25),fill:'none',stroke:'#b1e9e2','stroke-opacity':.16,'stroke-width':1.2});
- for(let i=0;i<9;i++){const h=[70,104,83,151,112,190,96,133,76][i];shape('rect',{x:60+i*78,y:330-h,width:55,height:h,fill:i%2?'#0d2e42':'#185464','fill-opacity':.85});}
- shape('path',{d:'M0 315 Q190 245 390 293 T780 267 V330 H0Z',fill:'#087b77','fill-opacity':.55});wrap.append(svg,node(d,'span','kq-cover-hero-note','Illustrative climate artwork · not a location photograph'));return wrap;
+ // Pure geometric branding, with no fabricated skyline.
+ shape('path',{d:'M0 315 Q190 245 390 293 T780 267 V330 H0Z',fill:'#087b77','fill-opacity':.55});wrap.append(svg);return wrap;
 }
 function makeCover(d,snapshot,flag,photo){
  if(d.querySelector('.kq-report-cover'))return;
@@ -95,25 +176,24 @@ function makeCover(d,snapshot,flag,photo){
  brand.append(node(d,'div','kq-cover-brand','KlimaKoIQ'),node(d,'div','kq-cover-tag','Adaptive Climate Intelligence'));top.append(brand);
  if(flag&&countryName){const img=node(d,'img','kq-cover-flag');img.src=flag;img.alt='Flag of '+countryName;top.append(img);}
  let hero=abstract(d);
- if(photo){hero=node(d,'div','kq-cover-hero');const img=node(d,'img');img.src=photo.data;img.alt=photo.title;hero.append(img);}
+ if(photo){hero=node(d,'div','kq-cover-hero');const img=node(d,'img');img.src=photo.data;img.alt=photo.title;hero.append(img);hero.append(node(d,'span','kq-cover-hero-note',photo.title+(photo.scope==='national'?' · National landmark':'')));}else cover.classList.add('kq-cover-no-photo');
  const title=node(d,'div','kq-cover-titleblock');title.append(node(d,'div','kq-cover-kind',type),node(d,'h1',null,'Climate & Engineering Intelligence'),node(d,'div','kq-cover-location',location));
  const meta=node(d,'div','kq-cover-meta');
- if(countryName)meta.append(node(d,'p',null,'Country / territory: '+countryName));
+ meta.append(node(d,'div','kq-cover-meta-label','Study identification'));if(countryName)meta.append(node(d,'p',null,'Country / territory: '+countryName));
  const originalMeta=[...h.querySelectorAll('p.meta')].map(x=>x.textContent.trim()).filter(Boolean);
  if(source&&!originalMeta.some(x=>x.includes(source)))meta.append(node(d,'p',null,'Weather file: '+source));
  for(const m of originalMeta)meta.append(node(d,'p',null,m));
  meta.append(node(d,'p',null,'Generated '+new Intl.DateTimeFormat('en',{dateStyle:'long',timeZone:'UTC'}).format(new Date())+' (UTC) · Concept-stage climate screening'));
  const credit=node(d,'div','kq-cover-credit');
- if(photo){credit.append(d.createTextNode('Local-area image: '));const a=node(d,'a',null,photo.title);a.href=photo.source;credit.append(a,d.createTextNode(' · '+photo.artist+' · '));if(photo.licenseUrl){const lic=node(d,'a',null,photo.license);lic.href=photo.licenseUrl;credit.append(lic);}else credit.append(d.createTextNode(photo.license));credit.append(d.createTextNode(' · Wikimedia Commons. Image displayed without cropping.'));}
- else credit.textContent='A verified, suitably licensed local building photograph was not included; original illustrative artwork is used instead.';
- if(flag)credit.append(d.createTextNode(' · Flag: Flagpedia.net.'));
- cover.append(top,hero,title,meta,credit);
+ if(photo){credit.append(d.createTextNode('Cover photograph: '));const a=node(d,'a',null,photo.title);a.href=photo.source;credit.append(a,d.createTextNode(' · '+photo.artist+' · '));if(photo.licenseUrl){const lic=node(d,'a',null,photo.license);lic.href=photo.licenseUrl;credit.append(lic);}else credit.append(d.createTextNode(photo.license));credit.append(d.createTextNode(' · Wikimedia Commons. Resized; not cropped.'));credit.append(node(d,'p',null,'Source: '+photo.source+(photo.licenseUrl?' · Licence: '+photo.licenseUrl:'')));}
+ if(flag){const p=node(d,'p',null,'Country flag: '),a=node(d,'a',null,'Flagpedia.net');a.href='https://flagpedia.net/';p.append(a);credit.append(p);}
+ cover.append(top,hero,title,meta,node(d,'div','kq-cover-footer','KLIMAKOIQ  /  CLIMATE SCREENING & ENGINEERING DECISION SUPPORT'));
  const toc=node(d,'div','kq-report-contents');toc.append(node(d,'div','kicker','REPORT NAVIGATION'),node(d,'h2',null,'Table of contents'));
  const list=node(d,'ol');const sections=[...d.querySelectorAll('section')].filter(s=>!s.parentElement?.closest('section')).map(s=>({s,heading:s.querySelector('h2')})).filter(x=>x.heading);
  const used=new Set([...d.querySelectorAll('[id]')].map(x=>x.id));
  sections.forEach(({s,heading},i)=>{let id=heading.id||s.id;if(!id){id='kq-report-section-'+(i+1);while(used.has(id))id+='x';used.add(id);heading.id=id;}const li=node(d,'li'),a=node(d,'a',null,heading.textContent.trim());a.href='#'+encodeURIComponent(id);li.append(a);list.append(li);});
  if(sections.length>14)list.className='kq-toc-dense';
- toc.append(list,node(d,'p','meta','Section links follow the generated report. Printed page numbers depend on paper size, browser and print settings.'));
+ toc.append(list);if(photo||flag){credit.classList.add('kq-contents-credit');credit.prepend(node(d,'h3',null,'Visual sources'));toc.append(credit);}
  const st=node(d,'style');st.textContent=css;d.head.append(st);h.classList.add('kq-report-original-header');h.before(cover,toc);
 }
 async function prepare(frame,snapshot,options={}){
@@ -121,8 +201,8 @@ async function prepare(frame,snapshot,options={}){
  const location=typeof snapshot.location==='string'?snapshot.location:h.querySelector('.location')?.textContent;
  const source=snapshot.reportSource||h.querySelector('p.meta')?.textContent?.split(' · ')[0]?.trim();
  const code=countryCode(location,source);
- const [flag,photo]=await Promise.all([code?timed(signal=>imageData('https://flagcdn.com/w160/'+code+'.png',signal),3500):null,options.photo?localPhoto(snapshot.dashboard?.station):null]);
+ const [flag,photo]=await Promise.all([code?timed(signal=>imageData('https://flagcdn.com/w160/'+code+'.png',signal),3500):null,options.photo?selectPhoto(snapshot.dashboard?.station,code,location):null]);
  if(frame.isConnected&&frame.contentDocument===d&&!options.signal?.aborted){makeCover(d,snapshot,flag,photo);await Promise.race([Promise.allSettled([...d.querySelectorAll('.kq-report-cover img')].map(img=>img.decode?.())),new Promise(resolve=>setTimeout(resolve,1500))]);}
 }
-const api={prepare,makeCover,countryCode,allowedLicense};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
+const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
 })(typeof window!=='undefined'?window:globalThis);

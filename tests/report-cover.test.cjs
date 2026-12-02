@@ -1,7 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {JSDOM}=require('jsdom');
-const {countryCode,allowedLicense,makeCover}=require('../classic/report-cover-presentation.js');
+const {countryCode,allowedLicense,makeCover,reviewedLandmark,wikiImageUrl,landmarks}=require('../classic/report-cover-presentation.js');
 test('country identification is conservative, including flags for global ISO locations',()=>{
  for(const [l,s,c] of [['Jeddah, MK, SAU','SAU_MK.epw','sa'],['Vancouver, BC, CAN','CAN_BC.epw','ca'],['Tokyo, JPN','JPN_Tokyo.epw','jp'],['San Diego, CA, USA','USA_CA.epw','us'],['London, United Kingdom','GBR_London.epw','gb'],['Unknown','ZAF_station.epw','za'],['Unknown','weather.epw',null],['Tokyo, JPN','USA_CA.epw',null]])assert.equal(countryCode(l,s),c);
 });
@@ -20,7 +20,8 @@ test('all report tiers add a cover and real section links, without duplicating s
  for(const a of d.querySelectorAll('.kq-report-contents a'))assert.ok(d.querySelector(a.getAttribute('href')));
  assert.match(d.querySelector('.kq-cover-meta').textContent,/SAU_MK_test.epw/);
  assert.match(d.querySelector('.kq-cover-meta').textContent,/Climate.OneBuilding/);
- assert.match(d.querySelector('.kq-cover-credit').textContent,/illustrative artwork/);
+ assert.equal(d.querySelector('.kq-cover-credit'),null);
+ assert.doesNotMatch(d.querySelector('.kq-report-cover').textContent,/illustrative artwork|photograph was not included/i);
  assert.match(d.querySelector('section').textContent,/Verified evidence/);
  assert.equal(d.querySelectorAll('.kq-cover-flag').length,0);
  }
@@ -32,5 +33,30 @@ test('credited photograph is inserted as safe text with one matching flag',()=>{
  assert.equal(d.querySelectorAll('.kq-cover-flag').length,1);
  assert.equal(d.querySelector('.kq-cover-flag').alt,'Flag of Saudi Arabia');
  assert.equal(d.querySelectorAll('[onerror]').length,0);
- assert.match(d.querySelector('.kq-cover-credit').textContent,/CC BY 4.0/);
+ assert.match(d.querySelector('.kq-report-contents .kq-cover-credit').textContent,/CC BY 4.0/);
+ assert.equal(d.querySelector('.kq-report-cover .kq-cover-credit'),null);
+});
+
+test('reviewed city and national fallback records match the country and location',()=>{
+ assert.equal(reviewedLandmark('id','Surabaya.Perak, JW, IDN').title,'Heroes Monument, Surabaya, Indonesia');
+ assert.equal(reviewedLandmark('id','Bandung, IDN').scope,'national');
+ assert.equal(reviewedLandmark('es','Madrid.WS, MD, ESP').scope,'city');
+ assert.equal(reviewedLandmark('us','Sandberg-Lancaster, CA, USA').scope,'national');
+ assert.equal(reviewedLandmark(null,'Surabaya'),null);
+ assert.ok(Object.keys(landmarks).length>=150);
+ for(const host of ['thumb.wikimedia.org','upload.wikimedia.org'])assert.ok(wikiImageUrl('https://'+host+'/wikipedia/commons/test.jpg'));
+ assert.equal(wikiImageUrl('https://thumb.wikimedia.org.invalid/test.jpg'),null);
+});
+test('national landmark photo is labeled without implying it is the station',()=>{
+ const d=new JSDOM('<html><head></head><body><header><h1>Full Report</h1><p class="meta">USA_station.epw</p></header><section><h2>Evidence</h2></section></body></html>').window.document;
+ const photo={...reviewedLandmark('us','Sandberg, CA, USA'),data:'data:image/jpeg;base64,AA==',artist:'Architect of the Capitol',license:'Public domain',source:'https://commons.wikimedia.org/wiki/File:United_States_Capitol_-_west_front.jpg'};
+ makeCover(d,{location:'Sandberg, CA, USA',reportSource:'USA_station.epw'},null,photo);
+ assert.match(d.querySelector('.kq-cover-hero-note').textContent,/Washington, D.C. · National landmark/);
+ assert.match(d.querySelector('.kq-cover-location').textContent,/Sandberg/);
+ assert.equal(d.querySelector('.kq-report-cover .kq-cover-credit'),null);
+ assert.match(d.querySelector('.kq-report-contents .kq-cover-credit').textContent,/Architect of the Capitol/);
+});
+
+test('country photo candidates do not contain hard-coded or unverified author and license records',()=>{
+ const p=reviewedLandmark('es','Madrid.WS, MD, ESP');assert.equal(p.file,'Royal Palace of Madrid, facade principal 01.JPG');assert.equal(p.artist,undefined);assert.equal(p.license,undefined);
 });
