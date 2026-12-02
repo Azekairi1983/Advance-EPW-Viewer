@@ -153,3 +153,29 @@ test('editorial cover uses selectable text, vector overlays, full-bleed page and
  assert.match(d.querySelector('.kq-contents-credit').textContent,/Photographer/);
  assert.equal(cover.querySelector('.kq-cover-credit'),null);
 });
+
+test('all three editions have one top-level full-page cover and location section',()=>{
+ const maps=require('../classic/report-map-presentation.js');
+ const full='<html><head></head><body><header><h1>Full Report</h1><p class="meta">8,760 hourly records · Imperial</p></header><section class="station-location"><h2>Weather station location</h2><p class="meta">Station ID: 712010 · Coordinates: 49.3, -123.1</p></section><section><h2>Evidence</h2></section></body></html>';
+ const snapshot={full,location:'Vancouver, BC, CAN',reportSource:'CAN_station.epw',dashboard:{station:{lat:49.3,lon:-123.1}}};
+ for(const html of [full,...['Executive Brief','Engineering Report'].map(kind=>'<html><head></head><body><main class="consulting-brief"><header><h1>'+kind+'</h1><p class="meta">8,760 hourly records · Imperial</p></header><section><h2>Evidence</h2></section></main></body></html>')]){
+ const doc=new JSDOM(html).window.document;
+ maps.normalizeLocation(doc,snapshot);makeCover(doc,snapshot,null,null);
+ assert.equal(doc.body.firstElementChild.className,'kq-report-cover kq-cover-no-photo');
+ assert.equal(doc.body.children[1].className,'kq-report-contents');
+ assert.equal(doc.querySelectorAll('section.station-location').length,1);
+ assert.equal(doc.querySelectorAll('.station-map').length,2);
+ assert.match(doc.querySelector('.station-location .meta').textContent,/712010/);
+ assert.ok([...doc.querySelectorAll('.kq-report-contents li a')].some(a=>a.textContent==='Weather station location'));
+ assert.equal(doc.querySelector('.kq-report-cover').parentElement,doc.body);
+ }
+});
+test('map pair is shared within the same study; unavailable tiles use honest coordinate schematics',async()=>{
+ const maps=require('../classic/report-map-presentation.js');
+ const s={dashboard:{station:{lat:49.3,lon:-123.1}}};
+ const a=maps.getMaps(s,5),b=maps.getMaps(s,5);assert.equal(a,b);
+ const pair=await a;assert.ok(pair.globe.fallback&&pair.local.fallback);
+ assert.match(decodeURIComponent(pair.globe.url),/49.3000°, -123.1000°/);
+ assert.match(decodeURIComponent(pair.local.url),/geographic basemap not captured/);
+ assert.deepEqual(await maps.getMaps({dashboard:{station:{lat:100,lon:0}}},5),{});
+});

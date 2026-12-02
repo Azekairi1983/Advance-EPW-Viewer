@@ -221,7 +221,7 @@ const css=[
 '.kq-report-contents .kq-toc-dense{columns:2;column-gap:22px}',
 '.kq-report-contents .kq-toc-dense li{padding:5px 0}',
 '@page kqCover{size:letter;margin:0}',
-'@media print{.kq-report-cover,.kq-report-contents{print-color-adjust:exact;-webkit-print-color-adjust:exact;break-inside:avoid}.kq-report-cover{page:kqCover;width:8.5in!important;max-width:none!important;height:10.99in!important;min-height:0!important;max-height:none!important;aspect-ratio:auto!important;margin:0!important}.kq-report-original-header{display:none!important}.kq-report-contents{page:auto;break-after:page;page-break-after:always}.kq-report-contents li{break-inside:avoid}}'
+'@media print{.kq-report-cover,.kq-report-contents{print-color-adjust:exact;-webkit-print-color-adjust:exact;break-inside:avoid}.kq-report-cover{page:kqCover;width:100%!important;max-width:none!important;height:10.98in!important;min-height:0!important;max-height:none!important;aspect-ratio:auto!important;margin:0!important}.kq-report-original-header{display:none!important}.kq-report-contents{page:auto;break-after:page;page-break-after:always}.kq-report-contents li{break-inside:avoid}}'
 ].join('\n');
 // Vector-only page geometry. The photo is a real, independently selected image;
 // all typography is native HTML, selectable and searchable in the PDF.
@@ -299,12 +299,14 @@ function makeCover(d,snapshot,flag,photo){
  sections.forEach(({s,heading},i)=>{let id=heading.id||s.id;if(!id){id='kq-report-section-'+(i+1);while(used.has(id))id+='x';used.add(id);heading.id=id;}const li=node(d,'li'),a=node(d,'a',null,heading.textContent.trim());a.href='#'+encodeURIComponent(id);li.append(a);list.append(li);});
  if(sections.length>14)list.className='kq-toc-dense';
  toc.append(details,list);if(photo||flag){credit.classList.add('kq-contents-credit');credit.prepend(node(d,'h3',null,'Visual sources'));toc.append(credit);}
- const st=node(d,'style');st.textContent=css;d.head.append(st);h.classList.add('kq-report-original-header');h.before(cover,toc);
+ const st=node(d,'style');st.textContent=css;d.head.append(st);h.classList.add('kq-report-original-header');// The cover and contents must be top-level siblings for every edition; nested
+ // consulting main containers otherwise change the named-page print layout.
+ d.body.insertBefore(toc,d.body.firstChild);d.body.insertBefore(cover,toc);
 }
 // Report visuals are optional: network searches never control when print opens.
 // The explicit Prepare photo action and repeat exports share one study-level search.
 const pendingStudyPhotos=new WeakMap(), failedStudyPhotos=new WeakMap();
-const studyFlags=new WeakMap();
+const studyFlags=new WeakMap(),printedFlags=new WeakMap(),printedPhotos=new WeakMap();
 function reportIdentity(snapshot,doc){
  const h=doc?.querySelector('header');
  const location=typeof snapshot.location==='string'?snapshot.location:h?.querySelector('.location')?.textContent;
@@ -337,8 +339,10 @@ function flagForStudy(snapshot,code){
 async function prepare(frame,snapshot,options={}){
  const d=frame.contentDocument,h=d?.querySelector('header');if(!h)return {photo:false};
  const {code}=reportIdentity(snapshot,d);
- const photoTask=options.photo?preparePhoto(snapshot,{doc:d,active:options.active}):null;
- const [flag,photo]=await Promise.all([boundedResult(flagForStudy(snapshot,code),900),boundedResult(photoTask,options.waitMs??2200)]);
+ const photoTask=options.photo&&!printedPhotos.has(snapshot)?preparePhoto(snapshot,{doc:d,active:options.active}):null;
+ if(!printedFlags.has(snapshot))printedFlags.set(snapshot,boundedResult(flagForStudy(snapshot,code),900));
+ if(options.photo&&!printedPhotos.has(snapshot))printedPhotos.set(snapshot,boundedResult(photoTask,options.waitMs??2200));
+ const [flag,photo]=await Promise.all([printedFlags.get(snapshot),options.photo?printedPhotos.get(snapshot):null]);
  if(!frame.isConnected||frame.contentDocument!==d||options.signal?.aborted)return {photo:false};
  makeCover(d,snapshot,flag,photo);
  // All cover images are embedded data URLs. No late remote image can block print.
