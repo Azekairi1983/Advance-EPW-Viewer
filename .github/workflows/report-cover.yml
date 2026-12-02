@@ -1,0 +1,23 @@
+name: Report presentation validation
+on:
+  pull_request:
+    branches: [main]
+    paths: ['classic/report-cover-presentation.js', 'classic/original-workspace-client.js', 'classic/ace.html', 'tests/report-cover.test.cjs', '.github/workflows/report-cover.yml']
+  push:
+    branches: [main]
+    paths: ['classic/report-cover-presentation.js', 'classic/original-workspace-client.js', 'classic/ace.html', 'tests/report-cover.test.cjs', '.github/workflows/report-cover.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  report-cover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check classic/report-cover-presentation.js && node --check classic/original-workspace-client.js
+      - run: npm install --no-save --ignore-scripts --no-audit --no-fund jsdom@26.1.0
+      - run: node --test tests/report-cover.test.cjs
