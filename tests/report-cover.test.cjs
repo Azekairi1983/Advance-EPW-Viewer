@@ -49,10 +49,14 @@ test('reviewed city and national fallback records match the country and location
 });
 test('national landmark photo is labeled without implying it is the station',()=>{
  const d=new JSDOM('<html><head></head><body><header><h1>Full Report</h1><p class="meta">USA_station.epw</p></header><section><h2>Evidence</h2></section></body></html>').window.document;
- const photo={...reviewedLandmark('us','Sandberg, CA, USA'),data:'data:image/jpeg;base64,AA=='};
+ const photo={...reviewedLandmark('us','Sandberg, CA, USA'),data:'data:image/jpeg;base64,AA==',artist:'Architect of the Capitol',license:'Public domain',source:'https://commons.wikimedia.org/wiki/File:United_States_Capitol_-_west_front.jpg'};
  makeCover(d,{location:'Sandberg, CA, USA',reportSource:'USA_station.epw'},null,photo);
  assert.match(d.querySelector('.kq-cover-hero-note').textContent,/Washington, D.C. · National landmark/);
  assert.match(d.querySelector('.kq-cover-location').textContent,/Sandberg/);
  assert.equal(d.querySelector('.kq-report-cover .kq-cover-credit'),null);
  assert.match(d.querySelector('.kq-report-contents .kq-cover-credit').textContent,/Architect of the Capitol/);
+});
+
+test('country photo candidates do not contain hard-coded or unverified author and license records',()=>{
+ const p=reviewedLandmark('es','Madrid.WS, MD, ESP');assert.equal(p.file,'Royal Palace of Madrid, facade principal 01.JPG');assert.equal(p.artist,undefined);assert.equal(p.license,undefined);
 });
