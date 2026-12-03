@@ -7,7 +7,7 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 const C=require('../homepage-climate.js');
 const archive='/WMO_Region_4_North_and_Central_America/test.zip';
 test('all modes use independent global ranges and viewport-relative heights',()=>{
- assert.equal(Object.keys(C.modes).length,25);
+ assert.equal(Object.keys(C.modes).length,28);
  const ranges={elevation:{min:-350,max:5635},heating:{min:-50,max:25}};
  assert.equal(C.beamLength('elevation',-350,300,ranges),9);
  assert.ok(Math.abs(C.beamLength('elevation',5635,300,ranges)-120)<1e-9);
@@ -81,7 +81,7 @@ test('NOAA observed layers are independently labeled and snapshot matched',async
  const result=messages.findLast(m=>m.type==='ready'),d=JSON.parse(read('atlas-data/noaa-2024.json'));
  assert.equal(messages.filter(m=>m.type==='metadata-error').length,0);
  for(const [k,r] of Object.entries(d.ranges)){const v=result.features.features.map(f=>f.properties[k]).filter(Number.isFinite).sort((a,b)=>a-b);assert.equal(v.length,d.records.length);assert.equal(v[0],r.min);assert.equal(v.at(-1),r.max);assert.equal(result.coverage[k],d.records.length);assert.equal(result.ranges[k].count,d.records.length);}
- assert.equal(result.coverage.designRH,undefined);assert.equal(result.coverage.thermalZone,JSON.parse(read('atlas-data/thermal-zones.json')).count);
+ const td=JSON.parse(read('atlas-data/noaa-2024-temperatures.json'));for(const [k,r] of Object.entries(td.ranges)){assert.equal(result.coverage[k],td.records.length);assert.equal(result.ranges[k].count,r.count);const v=result.features.features.map(f=>f.properties[k]).filter(Number.isFinite);assert.equal(Math.min(...v),r.min);assert.equal(Math.max(...v),r.max);}assert.equal(result.coverage.designRH,undefined);assert.equal(result.coverage.thermalZone,JSON.parse(read('atlas-data/thermal-zones.json')).count);
  assert.match(read('index.html'),/value="designRH" disabled/);
  assert.match(read('index.html'),/NOAA 2024 observed hot-weather state/);
 });
