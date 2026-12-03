@@ -88,7 +88,7 @@ function updateNightStations(){
  applyGeography(nightMap,true);
 }
 function ensureNightMap(){
- if(nightMap||nightUnavailable||!sunlightContext||!isSplitTheme()||!sunlightDiameter||!map.isStyleLoaded())return;
+ if(nightMap||nightUnavailable||!sunlightContext||!isSplitTheme()||!sunlightDiameter)return;
  nightContainer=document.createElement('div');
  nightContainer.setAttribute('aria-hidden','true');
  Object.assign(nightContainer.style,{
@@ -112,6 +112,7 @@ function ensureNightMap(){
    applyGeography(mirror,true);
   });
   mirror.once('load',()=>{
+   if(nightMap!==mirror||closed)return;
    nightReady=true;
    updateNightStations();
    lastSunlightFrame=-Infinity;
@@ -124,7 +125,7 @@ function applyGlobeTheme(){
  const night=!isSplitTheme()&&window.KQTheme?.isNight();
  window.KQTheme?.applyMap(map,night);
  applyGeography(map,night);
- if(!isSplitTheme())removeNightMap();
+ if(flat)removeNightMap();
  lastSunlightFrame=-Infinity;
  updateShade();
 }
@@ -133,7 +134,10 @@ function updateShade(){if(!map)return;const w=globe.clientWidth,h=globe.clientHe
  ensureNightMap();
  if(!nightMap)return;
  if(!sunlightDiameter){nightContainer.style.visibility='hidden';return;}
- nightMap.jumpTo({center:map.getCenter(),zoom:z,bearing:map.getBearing()});
+ const center=map.getCenter(),nightCenter=nightMap.getCenter(),bearing=map.getBearing();
+ if(nightCenter.lng!==center.lng||nightCenter.lat!==center.lat||nightMap.getZoom()!==z||nightMap.getBearing()!==bearing){
+  nightMap.jumpTo({center,zoom:z,bearing});
+ }
  drawSunlight(performance.now());
 }
 function resizeEarth(){if(!map)return;const old=homeZoom;homeZoom=fitZoom(globe.clientWidth||600,globe.clientHeight||600);map.resize();nightMap?.resize();if(!interacting&&Math.abs(map.getZoom()-old)<.15)map.jumpTo({zoom:homeZoom});updateShade();}
@@ -177,7 +181,7 @@ function install(){if(!map||!features||!map.isStyleLoaded())return;stationData=f
 function script(){return new Promise((resolve,reject)=>{if(window.maplibregl)return resolve();const link=document.createElement('link');link.rel='stylesheet';link.href='https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.1/dist/maplibre-gl.css';document.head.append(link);const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.1/dist/maplibre-gl.js';const timer=setTimeout(()=>{s.remove();reject(Error('Map library timed out'));},15000);s.onload=()=>{clearTimeout(timer);resolve();};s.onerror=()=>{clearTimeout(timer);reject(Error('Map library unavailable'));};document.head.append(s);});}
 function fallback(){count.textContent='Interactive globe unavailable';detail.textContent='Open the workspace to search the published station catalogue.';button.disabled=true;if(raf)cancelAnimationFrame(raf);active=false;removeNightMap();sunlight=null;resizeObserver?.disconnect();globe.classList.remove('earth-depth-active');worker?.terminate();worker=null;window.KQClimateGlobe?.destroy();map?.remove();map=null;globe.replaceChildren();const el=document.createElement('div');el.className='hero-globe-placeholder';el.textContent='◎';el.setAttribute('aria-hidden','true');globe.append(el);}
 async function start(){try{await script();if(closed)return;globe.replaceChildren();maplibregl.setWorkerCount?.(2);map=new maplibregl.Map({container:globe,style:'https://tiles.openfreemap.org/styles/liberty',center:[-20,homeLat],bearing:axialTilt,zoom:homeZoom,minZoom:0,maxZoom:13,maxPitch:0,pitchWithRotate:false,dragRotate:false,renderWorldCopies:false,fadeDuration:0,maxTileCacheSize:24,attributionControl:{compact:true},canvasContextAttributes:{alpha:true,antialias:true}});
- installSunlight();map.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-right');map.scrollZoom.disable();map.setMaxPitch(0);window.KQClimateGlobe?.attach(map,globe);map.on('style.load',()=>{map.setProjection({type:flat?'mercator':'globe'});applyGlobeTheme();install();});map.on('load',()=>{install();resizeEarth();active=true;lastInput=performance.now()-delay;updateButton();schedule();});map.on('idle',install);map.on('move',updateShade);map.on('resize',updateShade);if('ResizeObserver'in window){resizeObserver=new ResizeObserver(resizeEarth);resizeObserver.observe(globe);}
+ installSunlight();map.addControl(new maplibregl.NavigationControl({showCompass:false}),'top-right');map.scrollZoom.disable();map.setMaxPitch(0);window.KQClimateGlobe?.attach(map,globe);map.on('style.load',()=>{map.setProjection({type:flat?'mercator':'globe'});applyGlobeTheme();install();});map.on('load',()=>{install();resizeEarth();active=true;lastInput=performance.now()-delay;updateButton();schedule();});map.on('idle',()=>{install();ensureNightMap();});map.on('move',updateShade);map.on('resize',updateShade);if('ResizeObserver'in window){resizeObserver=new ResizeObserver(resizeEarth);resizeObserver.observe(globe);}
  for(const e of ['dragstart','zoomstart','rotatestart','pitchstart'])map.on(e,x=>{if(x.originalEvent)pause();});
  for(const e of ['dragend','zoomend','rotateend','pitchend'])map.on(e,x=>{if(x.originalEvent)resume();});
  // Pointer and keyboard events also handle controls, touch and interrupted gestures.
