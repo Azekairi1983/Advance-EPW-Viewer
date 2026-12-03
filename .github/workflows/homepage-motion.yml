@@ -2,10 +2,10 @@ name: Homepage accessibility validation
 on:
   pull_request:
     branches: [main]
-    paths: ['index.html','homepage-motion.js','site-theme.js','site-theme.css','classic/ace.html','classic/atlas-ui.js','homepage-globe.js','homepage-climate.js','globe-display-worker.js','atlas-data/climate-metadata.json','tests/homepage-climate.test.cjs','homepage-video.js','professional.css','tests/homepage-motion.test.cjs','.github/workflows/homepage-motion.yml']
+    paths: ['index.html','homepage-motion.js','site-theme.js','site-theme.css','classic/ace.html','classic/atlas-ui.js','homepage-globe.js','homepage-climate.js','globe-display-worker.js','atlas-data/climate-metadata.json','atlas-data/noaa-*.json','atlas-data/noaa-full/**','atlas-data/thermal-zones.json','atlas-data/climate-factual/**','tests/homepage-climate.test.cjs','homepage-video.js','professional.css','tests/homepage-motion.test.cjs','.github/workflows/homepage-motion.yml']
   push:
     branches: [main]
-    paths: ['index.html','homepage-motion.js','site-theme.js','site-theme.css','classic/ace.html','classic/atlas-ui.js','homepage-globe.js','homepage-climate.js','globe-display-worker.js','atlas-data/climate-metadata.json','tests/homepage-climate.test.cjs','homepage-video.js','professional.css','tests/homepage-motion.test.cjs','.github/workflows/homepage-motion.yml']
+    paths: ['index.html','homepage-motion.js','site-theme.js','site-theme.css','classic/ace.html','classic/atlas-ui.js','homepage-globe.js','homepage-climate.js','globe-display-worker.js','atlas-data/climate-metadata.json','atlas-data/noaa-*.json','atlas-data/noaa-full/**','atlas-data/thermal-zones.json','atlas-data/climate-factual/**','tests/homepage-climate.test.cjs','homepage-video.js','professional.css','tests/homepage-motion.test.cjs','.github/workflows/homepage-motion.yml']
 permissions:
   contents: read
 jobs:
