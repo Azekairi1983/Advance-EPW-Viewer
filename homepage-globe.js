@@ -7,7 +7,11 @@ const regions=[{id:1,name:'Africa',color:'#ffd46a'},{id:2,name:'Asia',color:'#ff
 const dynamic=()=>window.KQHomeMotion?.mode==='dynamic';let popup=null,selectedPoint=null,map=null,worker=null,features=null,active=false,visible=true,manualPause=!dynamic(),interacting=false,lastInput=performance.now(),lastFrame=0,raf=0,closed=false,seq=0,observer;
 const homeLat=0,axialTilt=23.44,rotationPeriod=90000,delay=6000;
 const radians=Math.PI/180;
-let simulatedUtc=Date.now(),sunlight,sunlightContext,sunlightImage,sunlightDiameter=0,lastSunlightFrame=-Infinity;let flat=false,climateRequested=false,climateReady=false,climateMode='coordinates';
+// Open on a daylight view with twilight near the limb. The simulation
+// advances from this time, independent of the visitor's time zone.
+const openingDate=new Date();
+openingDate.setUTCHours(10,0,0,0);
+let simulatedUtc=openingDate.getTime(),sunlight,sunlightContext,sunlightImage,sunlightDiameter=0,lastSunlightFrame=-Infinity;let flat=false,climateRequested=false,climateReady=false,climateMode='coordinates';
 window.addEventListener('kq-home-climate-request',()=>{climateRequested=true;if(climateReady)worker?.postMessage({type:'enrich'});});
 // MapLibre v5 globe radius is worldSize/(2π cos latitude). Perspective reduces its apparent limb radius.
 function globeRadius(zoom,lat,height){const r=512*Math.pow(2,zoom)/(2*Math.PI*Math.cos(lat*Math.PI/180)),d=1.5*height;return r/Math.sqrt(1+2*r/d);}
@@ -48,7 +52,7 @@ function drawSunlight(now){
   const xyScale=(1-ratio*depth)/Math.sqrt(1-ratio*ratio);
   const light=xyScale*(dx*sunX+dy*sunY)+depth*forward;
   const twilight=Math.max(0,Math.min(1,(.025-light)/.16));
-  pixels[offset+3]=Math.round(112*twilight*twilight*(3-2*twilight)*Math.min(1,(1-radial)*size));
+  pixels[offset+3]=Math.round(64*twilight*twilight*(3-2*twilight)*Math.min(1,(1-radial)*size));
  }
  sunlightContext.putImageData(sunlightImage,0,0);
 }
