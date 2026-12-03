@@ -2,6 +2,7 @@
 (function(root){
 'use strict';
 const modes={
+ thermalZone:{label:'Thermal climate zone',unit:'0–8 · degree-day screening, not official code classification',colors:['#d82638','#ff702e','#ffc43b','#d4e64a','#39d99b','#22cde1','#428dff','#9866ed','#e2d3ff']},
  obsWetBulb:{label:"Observed wet bulb",unit:"°C · NOAA 2024 hot-weather observation",colors:["#26bfff","#39e6ad","#ffe24d","#ff8b2a","#e94777"]},
  obsRH:{label:"Observed relative humidity",unit:"% · NOAA 2024 hot-weather observation",colors:["#ff9551","#ffd74d","#65e795","#27caff","#8c83ff"]},
  obsHumidityRatio:{label:"Observed humidity ratio",unit:"g/kg dry air · NOAA 2024 hot-weather observation",colors:["#a68bff","#448bff","#22dce2","#52ea78","#ffe04b"]},
@@ -44,7 +45,7 @@ function validRecord(row){
 }
 function valueOf(mode,p){if(mode==='cz')return typeof p.cz==='string'&&/^[0-8][ABC]?$/.test(p.cz)?Number(p.cz[0]):null;return Number.isFinite(p[mode])?p[mode]:null;}
 function beamLength(mode,value,radius,ranges){const t=normalize(mode,value,ranges);return t===null?0:radius*(.02+.28*t);}
-function rgbaColor(mode,value,ranges){const t=normalize(mode,value,ranges),colors=modes[mode]?.colors;if(t===null||!colors)return null;const b=ranges[mode].colorBreaks;if(Array.isArray(b)&&b.length===colors.length-1){const i=b.findIndex(x=>value<=x);return colors[i<0?colors.length-1:i];}return colors[Math.min(colors.length-1,Math.floor(t*colors.length))];}
+function rgbaColor(mode,value,ranges){const t=normalize(mode,value,ranges),colors=modes[mode]?.colors;if(t===null||!colors)return null;if(mode==='thermalZone')return Number.isInteger(value)&&value>=0&&value<=8?colors[value]:null;const b=ranges[mode].colorBreaks;if(Array.isArray(b)&&b.length===colors.length-1){const i=b.findIndex(x=>value<=x);return colors[i<0?colors.length-1:i];}return colors[Math.min(colors.length-1,Math.floor(t*colors.length))];}
 const api={modes,normalize,validRecord,valueOf,beamLength,rgbaColor};
 if(typeof module==='object'&&module.exports){module.exports=api;return;}
 root.KQClimateMetadata=api;if(typeof document==='undefined')return;
@@ -52,7 +53,7 @@ const select=document.getElementById('hero-climate-mode'),status=document.getEle
 let map=null,canvas=null,ctx=null,mode='coordinates',counts={},total=0,visible=true,closed=false,dirty=true,projected=[],stationFeatures=[],ranges={},metadataError='',metadataLoaded=false,raf=0,last=0;
 const dynamic=()=>root.KQHomeMotion?.mode==='dynamic';
 function refreshLegend(){if(!select||!status||!scale)return;const m=modes[mode];scale.replaceChildren();scale.hidden=mode==='coordinates';if(mode==='coordinates'){status.textContent='Original WMO regional station colors · no light beams.';return;}
- const range=ranges[mode],breaks=range?.colorBreaks;const ramp=document.createElement('div');ramp.className='hero-climate-bands';if(range&&Array.isArray(breaks)&&breaks.length===m.colors.length-1){const limits=[range.min,...breaks,range.max];const fmt=x=>x.toLocaleString(undefined,{maximumFractionDigits:mode==='standardDensity'?4:3});for(let i=0;i<m.colors.length;i++){const item=document.createElement('span'),swatch=document.createElement('i');swatch.style.background=m.colors[i];item.append(swatch,document.createTextNode((i===0?'':'> ')+fmt(limits[i])+' – '+fmt(limits[i+1])));ramp.append(item);}scale.append(ramp);}const label=document.createElement('span');label.textContent=range?m.unit+' · Color bands by station distribution':'Awaiting verified range';scale.append(label);
+ const range=ranges[mode],breaks=range?.colorBreaks;const ramp=document.createElement('div');ramp.className='hero-climate-bands';if(mode==='thermalZone'&&range){const names=['Extremely hot','Very hot','Hot','Warm','Mixed','Cool','Cold','Very cold','Subarctic'];for(let i=0;i<9;i++){const item=document.createElement('span'),swatch=document.createElement('i');swatch.style.background=m.colors[i];item.append(swatch,document.createTextNode(i+' '+names[i]));ramp.append(item);}scale.append(ramp);}else if(range&&Array.isArray(breaks)&&breaks.length===m.colors.length-1){const limits=[range.min,...breaks,range.max];const fmt=x=>x.toLocaleString(undefined,{maximumFractionDigits:mode==='standardDensity'?4:3});for(let i=0;i<m.colors.length;i++){const item=document.createElement('span'),swatch=document.createElement('i');swatch.style.background=m.colors[i];item.append(swatch,document.createTextNode((i===0?'':'> ')+fmt(limits[i])+' – '+fmt(limits[i+1])));ramp.append(item);}scale.append(ramp);}const label=document.createElement('span');label.textContent=range?m.unit+(mode==='thermalZone'?' · Height increases by zone number':' · Color bands by station distribution'):'Awaiting verified range';scale.append(label);
  const n=counts[mode]||0;status.textContent=n?n.toLocaleString()+' / '+total.toLocaleString()+' stations with values · '+'Global min–max · 2–30% of Earth radius.':metadataError?'Climate data loading failed: '+metadataError:metadataLoaded?'No verified values in the current catalogue. Original station points remain visible.':'Loading verified climate data…';
 }
 function clear(){if(ctx&&canvas)ctx.clearRect(0,0,canvas.width,canvas.height);}
