@@ -7,8 +7,8 @@ const modes={
  hdd:{label:'Heating degree-days',unit:'°C·days, base 18°C',min:0,max:10000,colors:['#b7efff','#58b8ff','#6573e9','#b29af7']},
  cdd:{label:'Cooling degree-days',unit:'°C·days, base 10°C',min:0,max:6000,colors:['#fff0a0','#ffc15d','#f98a57','#e96070']},
  cz:{label:'Climate zone',unit:'Published thermal zone',min:0,max:8,colors:['#ee795f','#f3bf70','#84d9ae','#70b9ed','#b6a0f4']},
- heating:{label:'Heating design DB (99%)',unit:'°C · colder = taller',min:-50,max:25,reverse:true,colors:['#b0edff','#62baf7','#7d8ee8','#b9a3fc']},
- cooling:{label:'Cooling design DB (1%)',unit:'°C · hotter = taller',min:0,max:55,colors:['#91d7ed','#e8de8d','#f5a960','#e96070']},
+ heating:{label:'Heating design DB (99%)',unit:'°C',min:-50,max:25,reverse:true,colors:['#b0edff','#62baf7','#7d8ee8','#b9a3fc']},
+ cooling:{label:'Cooling design DB (1%)',unit:'°C',min:0,max:55,colors:['#91d7ed','#e8de8d','#f5a960','#e96070']},
  standardPressure:{label:"Standard atmospheric pressure",unit:"kPa · standard atmosphere",min:30,max:110,colors:['#71d7e5','#86aee9','#bca0ef','#f3bd79']},
  standardDensity:{label:"Standard air density",unit:"kg/m³ · standard atmosphere",min:0.4,max:1.4,colors:['#71d7e5','#86aee9','#bca0ef','#f3bd79']},
  designRange:{label:"Design DB difference",unit:"°C · cooling minus heating",min:0,max:100,colors:['#71d7e5','#86aee9','#bca0ef','#f3bd79']},
@@ -21,7 +21,7 @@ const modes={
  designEnthalpy:{label:"Cooling design enthalpy",unit:"kJ/kg dry air · annual 1% DB design",min:0,max:150,colors:['#71d7e5','#86aee9','#bca0ef','#f3bd79']},
  designMoistDensity:{label:"Cooling design moist-air density",unit:"kg/m³ · annual 1% DB design",min:0.4,max:1.4,colors:['#71d7e5','#86aee9','#bca0ef','#f3bd79']}
 };
-function normalize(mode,value){const m=modes[mode];if(!m||!Number.isFinite(value)||!Number.isFinite(m.min))return null;const t=Math.max(0,Math.min(1,(value-m.min)/(m.max-m.min)));return m.reverse?1-t:t;}
+function normalize(mode,value,ranges){const m=modes[mode],r=ranges?.[mode];if(!m||!r||!Number.isFinite(value)||!Number.isFinite(r.min)||!Number.isFinite(r.max))return null;return r.max===r.min?.5:Math.max(0,Math.min(1,(value-r.min)/(r.max-r.min)));}
 function validRecord(row){
  if(!row||typeof row!=='object'||typeof row.source!=='string'||!row.source.startsWith('https://')||typeof row.archive!=='string'||!row.archive.endsWith('.zip'))return null;
  const fields={};for(const k of ['elevation','hdd','cdd','heating','cooling']){
@@ -37,39 +37,39 @@ function validRecord(row){
  return {...fields,source:row.source,archive:row.archive};
 }
 function valueOf(mode,p){if(mode==='cz')return typeof p.cz==='string'&&/^[0-8][ABC]?$/.test(p.cz)?Number(p.cz[0]):null;return Number.isFinite(p[mode])?p[mode]:null;}
-function beamLength(mode,value,radius){if(!Number.isFinite(value))return 0;if(mode==='elevation')return Math.min(40,Math.max(0,value)*100/6371000*radius);const t=normalize(mode,value);return t===null?0:t*36;}
-function rgbaColor(mode,value){const t=normalize(mode,value),colors=modes[mode]?.colors;if(t===null||!colors)return null;return colors[Math.min(colors.length-1,Math.floor(t*colors.length))];}
+function beamLength(mode,value,radius,ranges){const t=normalize(mode,value,ranges);return t===null?0:radius*(.02+.28*t);}
+function rgbaColor(mode,value,ranges){const t=normalize(mode,value,ranges),colors=modes[mode]?.colors;if(t===null||!colors)return null;const p=t*(colors.length-1),i=Math.min(colors.length-2,Math.floor(p)),f=p-i;const a=parseInt(colors[i].slice(1),16),b=parseInt(colors[i+1].slice(1),16);return '#'+[16,8,0].map(k=>Math.round(((a>>k)&255)*(1-f)+((b>>k)&255)*f).toString(16).padStart(2,'0')).join('');}
 const api={modes,normalize,validRecord,valueOf,beamLength,rgbaColor};
 if(typeof module==='object'&&module.exports){module.exports=api;return;}
 root.KQClimateMetadata=api;if(typeof document==='undefined')return;
 const select=document.getElementById('hero-climate-mode'),status=document.getElementById('hero-climate-status'),scale=document.getElementById('hero-climate-scale');
-let map=null,canvas=null,ctx=null,mode='coordinates',counts={},total=0,visible=true,closed=false,dirty=true,projected=[],stationFeatures=[],metadataError='',metadataLoaded=false,raf=0,last=0;
+let map=null,canvas=null,ctx=null,mode='coordinates',counts={},total=0,visible=true,closed=false,dirty=true,projected=[],stationFeatures=[],ranges={},metadataError='',metadataLoaded=false,raf=0,last=0;
 const dynamic=()=>root.KQHomeMotion?.mode==='dynamic';
 function refreshLegend(){if(!select||!status||!scale)return;const m=modes[mode];scale.replaceChildren();scale.hidden=mode==='coordinates';if(mode==='coordinates'){status.textContent='Original WMO regional station colors · no light beams.';return;}
  const ramp=document.createElement('div');ramp.className='hero-climate-ramp';ramp.style.background='linear-gradient(90deg,'+m.colors.join(',')+')';scale.append(ramp);
- const label=document.createElement('span');label.textContent=(m.reverse?m.max:m.min)+' → '+(m.reverse?m.min:m.max)+' · '+m.unit;scale.append(label);
- const n=counts[mode]||0;status.textContent=n?n.toLocaleString()+' / '+total.toLocaleString()+' stations with values · '+(mode==='elevation'?'100× exaggerated elevation; below sea level shown without outward height.':'Fixed visual scale; capped beyond legend range.'):metadataError?'Climate data loading failed: '+metadataError:metadataLoaded?'No verified values in the current catalogue. Original station points remain visible.':'Loading verified climate data…';
+ const label=document.createElement('span'),range=ranges[mode];label.textContent=range?range.min.toLocaleString()+' → '+range.max.toLocaleString()+' · '+m.unit:'Awaiting verified range';scale.append(label);
+ const n=counts[mode]||0;status.textContent=n?n.toLocaleString()+' / '+total.toLocaleString()+' stations with values · '+'Global min–max · 2–30% of Earth radius.':metadataError?'Climate data loading failed: '+metadataError:metadataLoaded?'No verified values in the current catalogue. Original station points remain visible.':'Loading verified climate data…';
 }
 function clear(){if(ctx&&canvas)ctx.clearRect(0,0,canvas.width,canvas.height);}
 function updateProjection(){
  projected=[];dirty=false;if(!map||!canvas||mode==='coordinates'||!map.getLayer('hero-points'))return;
  const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;const dpr=Math.min(2,root.devicePixelRatio||1);
  if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}
- const radial=map.getProjection()?.type==='globe'&&map.getZoom()<4.3,r=.465*Math.min(w,h),center=map.getCenter(),rad=Math.PI/180;
+ const radial=map.getProjection()?.type==='globe'&&map.getZoom()<4.3,r=root.KQGlobeRadius?.()||.37*Math.min(w,h),center=map.getCenter(),rad=Math.PI/180;
  const seen=new Set();for(const f of stationFeatures){
   const p=f.properties||{},id=p.id;if(seen.has(id)||f.geometry?.type!=='Point')continue;seen.add(id);
   const value=valueOf(mode,p);if(value===null)continue;
   const [lon,lat]=f.geometry.coordinates;if(radial&&(Math.sin(lat*rad)*Math.sin(center.lat*rad)+Math.cos(lat*rad)*Math.cos(center.lat*rad)*Math.cos((lon-center.lng)*rad))<=0)continue;
   const q=map.project([lon,lat]);if(q.x<0||q.y<0||q.x>w||q.y>h)continue;
   const dx=q.x-w/2,dy=q.y-h/2;if(radial&&Math.hypot(dx,dy)>r*1.12)continue;
-  const length=beamLength(mode,value,r);if(length<=0)continue;
+  const length=beamLength(mode,value,r,ranges);if(length<=0)continue;
   const x2=radial?q.x+dx/r*length:q.x,y2=radial?q.y+dy/r*length:q.y-length;
-  const color=rgbaColor(mode,value);if(!color)continue;projected.push({x:q.x,y:q.y,x2,y2,color,phase:Number(id)%4||0});
+  const color=rgbaColor(mode,value,ranges);if(!color)continue;projected.push({x:q.x,y:q.y,x2,y2,color,phase:Number(id)%4||0});
  }
 }
 function draw(now){
  if(!ctx||!canvas)return;clear();if(mode==='coordinates'||!visible||document.hidden||closed)return;
- const dpr=Math.min(2,root.devicePixelRatio||1);ctx.save();ctx.scale(dpr,dpr);ctx.lineWidth=1;ctx.lineCap='round';
+ const dpr=Math.min(2,root.devicePixelRatio||1);ctx.save();ctx.scale(dpr,dpr);ctx.lineWidth=Math.max(1.25,Math.min(3,(root.KQGlobeRadius?.()||.37*Math.min(canvas.clientWidth,canvas.clientHeight))*.012));ctx.lineCap='round';
  const paths=new Map();for(const p of projected){const key=p.color+'|'+p.phase;let group=paths.get(key);if(!group){group={color:p.color,phase:p.phase,path:new Path2D()};paths.set(key,group);}group.path.moveTo(p.x,p.y);group.path.lineTo(p.x2,p.y2);}
  for(const g of paths.values()){ctx.strokeStyle=g.color;ctx.globalAlpha=dynamic()?.65+.07*Math.sin(now/8000*2*Math.PI+g.phase*Math.PI/2):.72;ctx.stroke(g.path);}
  ctx.restore();
@@ -77,7 +77,7 @@ function draw(now){
 function frame(now){raf=0;if(closed||!visible||document.hidden||mode==='coordinates')return;if(now-last>=80||!last){last=now;if(dirty)updateProjection();draw(now);}if((dynamic()&&projected.length)||dirty)raf=requestAnimationFrame(frame);}
 function schedule(){if(raf)cancelAnimationFrame(raf);raf=0;last=0;if(closed||!visible||document.hidden||mode==='coordinates'){clear();return;}raf=requestAnimationFrame(frame);}
 function invalidate(){dirty=true;if(!raf)schedule();}
-function setMode(v){mode=modes[v]?v:'coordinates';if(select)select.value=mode;refreshLegend();dirty=true;clear();schedule();if(mode!=='coordinates')root.dispatchEvent(new CustomEvent('kq-home-climate-request'));}
-root.KQClimateGlobe={attach(m,host){map=m;canvas=document.createElement('canvas');canvas.className='hero-climate-beams';canvas.setAttribute('aria-hidden','true');host.append(canvas);ctx=canvas.getContext('2d');for(const e of ['move','resize','idle','sourcedata'])m.on(e,invalidate);invalidate();},setFeatures(f){stationFeatures=Array.isArray(f)?f:[];invalidate();},setCoverage(c,n){counts=c||{};total=n||0;if(Object.keys(counts).length)metadataLoaded=true;refreshLegend();invalidate();},setError(message){metadataError=message;refreshLegend();},setVisible(v){visible=v;schedule();},destroy(){closed=true;schedule();canvas?.remove();map=null;},describe(p){if(mode==='coordinates')return '';const v=valueOf(mode,p||{});return v===null?' · '+modes[mode].label+': unavailable':' · '+modes[mode].label+': '+(mode==='cz'?p.cz:v.toLocaleString())+' '+modes[mode].unit;}};
+function setMode(v){mode=modes[v]?v:'coordinates';if(select)select.value=mode;refreshLegend();dirty=true;clear();schedule();root.dispatchEvent(new CustomEvent('kq-home-climate-mode',{detail:mode}));if(mode!=='coordinates')root.dispatchEvent(new CustomEvent('kq-home-climate-request'));}
+root.KQClimateGlobe={attach(m,host){map=m;canvas=document.createElement('canvas');canvas.className='hero-climate-beams';canvas.setAttribute('aria-hidden','true');host.append(canvas);ctx=canvas.getContext('2d');for(const e of ['move','resize','idle','sourcedata'])m.on(e,invalidate);invalidate();},setFeatures(f){stationFeatures=Array.isArray(f)?f:[];invalidate();},setCoverage(c,n,r){counts=c||{};ranges=r||{};total=n||0;if(Object.keys(counts).length)metadataLoaded=true;refreshLegend();invalidate();},setError(message){metadataError=message;refreshLegend();},setVisible(v){visible=v;schedule();},destroy(){closed=true;schedule();canvas?.remove();map=null;},describe(p){if(mode==='coordinates')return '';const v=valueOf(mode,p||{});return v===null?' · '+modes[mode].label+': unavailable':' · '+modes[mode].label+': '+(mode==='cz'?p.cz:v.toLocaleString())+' '+modes[mode].unit;}};
 select?.addEventListener('change',()=>setMode(select.value));root.addEventListener('kq-motion-change',schedule);document.addEventListener('visibilitychange',schedule);root.addEventListener('pagehide',()=>root.KQClimateGlobe.destroy(),{once:true});setMode('coordinates');
 })(typeof window==='undefined'?globalThis:window);
