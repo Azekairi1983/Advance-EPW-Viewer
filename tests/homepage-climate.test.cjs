@@ -7,7 +7,7 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 const C=require('../homepage-climate.js');
 const archive='/WMO_Region_4_North_and_Central_America/test.zip';
 test('all modes use independent global ranges and viewport-relative heights',()=>{
- assert.equal(Object.keys(C.modes).length,18);
+ assert.equal(Object.keys(C.modes).length,24);
  const ranges={elevation:{min:-350,max:5635},heating:{min:-50,max:25}};
  assert.equal(C.beamLength('elevation',-350,300,ranges),6);
  assert.ok(Math.abs(C.beamLength('elevation',5635,300,ranges)-90)<1e-9);
@@ -72,3 +72,16 @@ test('both compact selectors are below globe and renderer receives source featur
 test('shared persistent theme covers homepage and Atlas and preserves station layers',()=>{const theme=read('site-theme.js');assert.match(theme,/prefers-color-scheme: dark/);assert.match(theme,/localStorage\.setItem\('kq-theme'/);assert.match(theme,/\^\(hero-\|kq-\)/);for(const file of ['index.html','classic/ace.html'])assert.match(read(file),/data-kq-theme-select/);for(const file of ['homepage-globe.js','classic/atlas-ui.js'])assert.match(read(file),/KQTheme\?\.applyMap\(map\)/);});
 
 test('distinct color bands use actual distribution thresholds while height stays linear',()=>{const manifest=JSON.parse(read('atlas-data/climate-metadata.json'));for(const [k,r] of Object.entries(manifest.ranges)){assert.equal(r.colorBreaks.length,4);const samples=[r.min,...r.colorBreaks.map((b,i)=>(b+(r.colorBreaks[i+1]??r.max))/2)];assert.equal(new Set(samples.map(v=>C.rgbaColor(k,v,manifest.ranges))).size,5);assert.ok(Math.abs(C.beamLength(k,r.min,100,manifest.ranges)-2)<1e-9);assert.ok(Math.abs(C.beamLength(k,r.max,100,manifest.ranges)-30)<1e-9);assert.ok(Math.abs(C.beamLength(k,(r.min+r.max)/2,100,manifest.ranges)-16)<1e-9);}});
+
+test('NOAA observed layers are independently labeled and snapshot matched',async()=>{
+ const {webcrypto}=require('node:crypto');const messages=[];
+ const sandbox={crypto:webcrypto,TextDecoder,AbortSignal,postMessage:m=>messages.push(m),fetch:async u=>{const bytes=fs.readFileSync(path.join(__dirname,'..',u.split('?')[0]));return {ok:true,arrayBuffer:async()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),json:async()=>JSON.parse(bytes)};}};
+ sandbox.self=sandbox;sandbox.globalThis=sandbox;const context=vm.createContext(sandbox);sandbox.importScripts=()=>vm.runInContext(read('homepage-climate.js'),context);vm.runInContext(read('globe-display-worker.js'),context);
+ await sandbox.onmessage({data:{type:'snapshot'}});await sandbox.onmessage({data:{type:'enrich'}});
+ const result=messages.findLast(m=>m.type==='ready'),d=JSON.parse(read('atlas-data/noaa-2024.json'));
+ assert.equal(messages.filter(m=>m.type==='metadata-error').length,0);
+ for(const [k,r] of Object.entries(d.ranges)){const v=result.features.features.map(f=>f.properties[k]).filter(Number.isFinite).sort((a,b)=>a-b);assert.equal(v.length,d.records.length);assert.equal(v[0],r.min);assert.equal(v.at(-1),r.max);assert.equal(result.coverage[k],d.records.length);assert.equal(result.ranges[k].count,d.records.length);}
+ assert.equal(result.coverage.designRH,undefined);
+ assert.match(read('index.html'),/value="designRH" disabled/);
+ assert.match(read('index.html'),/NOAA 2024 observed hot-weather state/);
+});
