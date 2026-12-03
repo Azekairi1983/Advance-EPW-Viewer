@@ -40,7 +40,7 @@ test('worker exact archive join and genuine coverage with missing values',async(
 });
 test('homepage exposes all modes and does not animate in calm mode',()=>{
  const h=read('index.html'),s=read('homepage-climate.js');
- for(const k of Object.keys(C.modes))assert.ok(h.includes('value="'+k+'"'));
+ const menu=h.match(/<select id="hero-climate-mode"[\s\S]*?<\/select>/)[0];const options=[...menu.matchAll(/<option value="([^"]+)"/g)].map(m=>m[1]);assert.deepEqual(options,C.activeModes);assert.equal(options.length,18);assert.doesNotMatch(menu,/\bdisabled\b/);
  assert.match(s,/KQHomeMotion\?\.mode==='dynamic'/);
  assert.match(s,/No verified values in the current catalogue/);
  assert.match(s,/mode==='coordinates'/);
@@ -83,7 +83,7 @@ test('NOAA observed layers are independently labeled and snapshot matched',async
  assert.equal(messages.filter(m=>m.type==='metadata-error').length,0);
  for(const [k,r] of Object.entries(d.ranges)){const v=result.features.features.map(f=>f.properties[k]).filter(Number.isFinite).sort((a,b)=>a-b);assert.equal(v.length,d.records.length);assert.equal(v[0],r.min);assert.equal(v.at(-1),r.max);assert.equal(result.coverage[k],d.records.length);assert.equal(result.ranges[k].count,d.records.length);}
  const td=readNoaa('noaa-2024-temperatures');for(const [k,r] of Object.entries(td.ranges)){assert.equal(result.coverage[k],td.records.length);assert.equal(result.ranges[k].count,r.count);const v=result.features.features.map(f=>f.properties[k]).filter(Number.isFinite);assert.equal(Math.min(...v),r.min);assert.equal(Math.max(...v),r.max);}assert.equal(result.coverage.designRH,undefined);assert.equal(result.coverage.thermalZone,JSON.parse(read('atlas-data/thermal-zones.json')).count);
- assert.match(read('index.html'),/value="designRH" disabled/);
+ assert.doesNotMatch(read('index.html'),/<option value="designRH"/);for(const k of C.activeModes.filter(k=>k!=='coordinates')){assert.ok(result.coverage[k]>0,k+' missing coverage');assert.ok(Number.isFinite(result.ranges[k].min)&&Number.isFinite(result.ranges[k].max),k+' missing scale');}
  assert.match(read('index.html'),/NOAA 2024 observed hot-weather state/);
 });
 
