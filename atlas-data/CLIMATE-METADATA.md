@@ -11,3 +11,19 @@ Version 2 manifest binds six compact data shards to the SHA-256 of the exact exi
 
 ## Independent NOAA observed hot-weather layers
 NOAA NCEI Global Hourly ISD, 2024, https://registry.opendata.aws/noaa-isd/. First bounded batch: 120 attempted stations, 46 qualified. Matched six-digit USAF identifier and coordinates within 2 km. Deduplicated UTC hours, quality flags 1/5, at least 5,000 coincident hours and 250 per month. Representative coincident observation: median dew point among hottest 1% of valid hourly observations. Not an EPW typical-year statistic or ASHRAE/DDY design value. Original observations and source hashes retained privately. Derived numeric display values only are published with snapshot identity, actual coverage, and source year. Missing stations are not estimated. No weather downloads or engineering calculations occur in the public browser.
+
+## NASA POWER fallback (2024)
+
+The compact globe catalogue uses the NASA POWER MERRA-2 hourly UTC archive for
+2024. Each Atlas coordinate is matched to its nearest native 0.5° × 0.625°
+grid cell. Cells shared by multiple locations are processed once. Shards contain
+only Atlas row IDs and two tuples of derived values. The manifest pins the Atlas
+snapshot and checksums each shard.
+
+Temperature statistics use hourly dry bulb and require at least 6,500 valid hours.
+The six psychrometric values use the median-dew-point hour among the hottest 1%
+of coincident valid hours, with at least 5,000 coincident hours. Both groups
+require at least 250 qualifying hours in every month. The public worker uses
+NOAA station values first and fills missing groups with NASA grid estimates.
+These globe values describe 2024 only. The Atlas's 75% gate applies to each
+indicator after combining sources.

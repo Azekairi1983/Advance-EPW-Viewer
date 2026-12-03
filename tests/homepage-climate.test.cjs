@@ -40,7 +40,7 @@ test('worker exact archive join and genuine coverage with missing values',async(
 });
 test('homepage exposes all modes and does not animate in calm mode',()=>{
  const h=read('index.html'),s=read('homepage-climate.js');
- const menu=h.match(/<select id="hero-climate-mode"[\s\S]*?<\/select>/)[0];const options=[...menu.matchAll(/<option value="([^"]+)"/g)].map(m=>m[1]);assert.deepEqual(options,C.activeModes);assert.equal(options.length,9);assert.doesNotMatch(menu,/\bdisabled\b/);
+ const menu=h.match(/<select id="hero-climate-mode"[\s\S]*?<\/select>/)[0];const options=[...menu.matchAll(/<option value="([^"]+)"/g)].map(m=>m[1]);assert.deepEqual(options,C.activeModes);assert.equal(options.length,18);assert.doesNotMatch(menu,/\bdisabled\b/);
  assert.match(s,/KQHomeMotion\?\.mode==='dynamic'/);
  assert.match(s,/No verified values in the current catalogue/);
  assert.match(s,/mode==='coordinates'/);
@@ -74,17 +74,43 @@ test('shared persistent theme covers homepage and Atlas and preserves station la
 
 test('distinct color bands use actual distribution thresholds while height stays linear',()=>{const manifest=JSON.parse(read('atlas-data/climate-metadata.json'));for(const [k,r] of Object.entries(manifest.ranges)){assert.equal(r.colorBreaks.length,4);const samples=[r.min,...r.colorBreaks.map((b,i)=>(b+(r.colorBreaks[i+1]??r.max))/2)];assert.equal(new Set(samples.map(v=>C.rgbaColor(k,v,manifest.ranges))).size,5);assert.ok(Math.abs(C.beamLength(k,r.min,100,manifest.ranges)-3)<1e-9);assert.ok(Math.abs(C.beamLength(k,r.max,100,manifest.ranges)-40)<1e-9);assert.ok(Math.abs(C.beamLength(k,(r.min+r.max)/2,100,manifest.ranges)-21.5)<1e-9);}});
 
-test('NOAA observed layers are independently labeled and snapshot matched',async()=>{
+test('NASA POWER fills globe gaps while retaining NOAA observations and source labels',async()=>{
  const {webcrypto}=require('node:crypto');const messages=[];
  const sandbox={crypto:webcrypto,TextDecoder,AbortSignal,postMessage:m=>messages.push(m),fetch:async u=>{const bytes=fs.readFileSync(path.join(__dirname,'..',u.split('?')[0]));return {ok:true,arrayBuffer:async()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),json:async()=>JSON.parse(bytes)};}};
  sandbox.self=sandbox;sandbox.globalThis=sandbox;const context=vm.createContext(sandbox);sandbox.importScripts=()=>vm.runInContext(read('homepage-climate.js'),context);vm.runInContext(read('globe-display-worker.js'),context);
  await sandbox.onmessage({data:{type:'snapshot'}});await sandbox.onmessage({data:{type:'enrich'}});
- const result=messages.findLast(m=>m.type==='ready'),d=readNoaa('noaa-2024');
+ const result=messages.findLast(m=>m.type==='ready');
  assert.equal(messages.filter(m=>m.type==='metadata-error').length,0);
- for(const [k,r] of Object.entries(d.ranges)){const v=result.features.features.map(f=>f.properties[k]).filter(Number.isFinite).sort((a,b)=>a-b);assert.equal(v.length,d.records.length);assert.equal(v[0],r.min);assert.equal(v.at(-1),r.max);assert.equal(result.coverage[k],d.records.length);assert.equal(result.ranges[k].count,d.records.length);}
- const td=readNoaa('noaa-2024-temperatures');for(const [k,r] of Object.entries(td.ranges)){assert.equal(result.coverage[k],td.records.length);assert.equal(result.ranges[k].count,r.count);const v=result.features.features.map(f=>f.properties[k]).filter(Number.isFinite);assert.equal(Math.min(...v),r.min);assert.equal(Math.max(...v),r.max);}assert.equal(result.coverage.designRH,undefined);assert.equal(result.coverage.thermalZone,JSON.parse(read('atlas-data/thermal-zones.json')).count);
- assert.doesNotMatch(read('index.html'),/<option value="designRH"/);for(const k of C.activeModes.filter(k=>k!=='coordinates')){assert.ok(C.meetsCoverage(k,result.coverage,result.count),k+' below 75% coverage');assert.ok(Number.isFinite(result.ranges[k].min)&&Number.isFinite(result.ranges[k].max),k+' missing scale');}
- assert.doesNotMatch(read('index.html').match(/<select id="hero-climate-mode"[\s\S]*?<\/select>/)[0],/value="obs/);
+ const props=result.features.features.map(f=>f.properties);
+ const catalogue=JSON.parse(read('atlas-data/nasa-power-2024.json'));
+ const nasa=catalogue.files.flatMap(f=>JSON.parse(read('atlas-data/nasa-power/'+f.name)));
+ assert.equal(nasa.length,result.count);
+ for(const [name,field,offset,source] of [
+  ['noaa-2024-temperatures','temperatures',1,'temperatureSource'],
+  ['noaa-2024','values',2,'moistureSource']
+ ]){
+  const measured=readNoaa(name);
+  const measuredIds=new Set(measured.records.map(record=>record.id));
+  for(const [index,key] of Object.keys(measured.ranges).entries()){
+   for(const r of measured.records)assert.equal(props[r.id][key],r[field][index]);
+   for(const r of nasa){
+    if(!r[offset]||measuredIds.has(r[0]))continue;
+    assert.equal(props[r[0]][key],r[offset][index]);
+    assert.match(props[r[0]][source],/NASA POWER.*gridded estimate/);
+   }
+   const available=props.map(p=>p[key]).filter(Number.isFinite);
+   assert.equal(result.coverage[key],available.length);
+   assert.equal(result.ranges[key].min,Math.min(...available));
+   assert.equal(result.ranges[key].max,Math.max(...available));
+  }
+ }
+ assert.equal(result.coverage.designRH,undefined);
+ assert.equal(result.coverage.thermalZone,JSON.parse(read('atlas-data/thermal-zones.json')).count);
+ for(const key of C.activeModes.filter(k=>k!=='coordinates')){
+  assert.ok(C.meetsCoverage(key,result.coverage,result.count),key+' below 75% coverage');
+  assert.ok(Number.isFinite(result.ranges[key].min)&&Number.isFinite(result.ranges[key].max),key+' missing scale');
+ }
+ assert.match(read('index.html'),/<option value="obsRH" hidden>/);
 });
 
 test('needles project base and radial altitude through the same transform, omit hidden stations',()=>{
