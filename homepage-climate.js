@@ -3,17 +3,17 @@
 'use strict';
 const modes={
  coordinates:{label:'Coordinates',unit:'Regional colors'},
- elevation:{label:'Elevation',unit:'m above sea level',min:-500,max:6000,colors:['#47d8b0','#e0dc75','#f5a65d','#f7f0df']},
- hdd:{label:'Heating degree-days',unit:'°C·days, base 18°C',min:0,max:10000,colors:['#b7efff','#58b8ff','#6573e9','#b29af7']},
- cdd:{label:'Cooling degree-days',unit:'°C·days, base 10°C',min:0,max:6000,colors:['#fff0a0','#ffc15d','#f98a57','#e96070']},
+ elevation:{label:'Elevation',unit:'m above sea level',min:-500,max:6000,colors:["#3289ff","#00d5a4","#ffe04b","#ff852d","#fff4e5"]},
+ hdd:{label:'Heating degree-days',unit:'°C·days, base 18°C',min:0,max:10000,colors:["#ffd447","#2ddd9b","#25dfff","#4387ff","#c078ff"]},
+ cdd:{label:'Cooling degree-days',unit:'°C·days, base 10°C',min:0,max:6000,colors:["#28d8f0","#ffe34f","#ff9a31","#ff4242","#f456d8"]},
  cz:{label:'Climate zone',unit:'Published thermal zone',min:0,max:8,colors:['#ee795f','#f3bf70','#84d9ae','#70b9ed','#b6a0f4']},
  heating:{label:'Heating design DB (99%)',unit:'°C',min:-50,max:25,reverse:true,colors:['#b0edff','#62baf7','#7d8ee8','#b9a3fc']},
  cooling:{label:'Cooling design DB (1%)',unit:'°C',min:0,max:55,colors:['#91d7ed','#e8de8d','#f5a960','#e96070']},
- standardPressure:{label:"Standard atmospheric pressure",unit:"kPa · standard atmosphere",min:30,max:110,colors:['#71d7e5','#86aee9','#bca0ef','#f3bd79']},
- standardDensity:{label:"Standard air density",unit:"kg/m³ · standard atmosphere",min:0.4,max:1.4,colors:['#71d7e5','#86aee9','#bca0ef','#f3bd79']},
+ standardPressure:{label:"Standard atmospheric pressure",unit:"kPa · standard atmosphere",min:30,max:110,colors:["#cb72ff","#438bff","#24e4e0","#78eb47","#ffcd32"]},
+ standardDensity:{label:"Standard air density",unit:"kg/m³ · standard atmosphere",min:0.4,max:1.4,colors:["#ff7850","#ffd34d","#31df9b","#28c9ff","#af82ff"]},
  designRange:{label:"Design DB difference",unit:"°C · cooling minus heating",min:0,max:100,colors:['#71d7e5','#86aee9','#bca0ef','#f3bd79']},
- maxDaylight:{label:"Maximum geometric daylight",unit:"hours · geometric horizon",min:12,max:24,colors:['#71d7e5','#86aee9','#bca0ef','#f3bd79']},
- minDaylight:{label:"Minimum geometric daylight",unit:"hours · geometric horizon",min:0,max:12,colors:['#71d7e5','#86aee9','#bca0ef','#f3bd79']},
+ maxDaylight:{label:"Maximum geometric daylight",unit:"hours · geometric horizon",min:12,max:24,colors:["#8e91ff","#32baff","#21e8c2","#ffdf45","#ff8d2f"]},
+ minDaylight:{label:"Minimum geometric daylight",unit:"hours · geometric horizon",min:0,max:12,colors:["#b08aff","#4289ff","#20dce0","#a3ed47","#ffdc40"]},
  designWetBulb:{label:"Cooling coincident wet bulb",unit:"°C · annual 1% DB design",min:0,max:40,colors:['#71d7e5','#86aee9','#bca0ef','#f3bd79']},
  designRH:{label:"Cooling design relative humidity",unit:"% · annual 1% DB design",min:0,max:100,colors:['#71d7e5','#86aee9','#bca0ef','#f3bd79']},
  designHumidityRatio:{label:"Cooling design humidity ratio",unit:"g/kg dry air · annual 1% DB design",min:0,max:40,colors:['#71d7e5','#86aee9','#bca0ef','#f3bd79']},
@@ -38,7 +38,7 @@ function validRecord(row){
 }
 function valueOf(mode,p){if(mode==='cz')return typeof p.cz==='string'&&/^[0-8][ABC]?$/.test(p.cz)?Number(p.cz[0]):null;return Number.isFinite(p[mode])?p[mode]:null;}
 function beamLength(mode,value,radius,ranges){const t=normalize(mode,value,ranges);return t===null?0:radius*(.02+.28*t);}
-function rgbaColor(mode,value,ranges){const t=normalize(mode,value,ranges),colors=modes[mode]?.colors;if(t===null||!colors)return null;const p=t*(colors.length-1),i=Math.min(colors.length-2,Math.floor(p)),f=p-i;const a=parseInt(colors[i].slice(1),16),b=parseInt(colors[i+1].slice(1),16);return '#'+[16,8,0].map(k=>Math.round(((a>>k)&255)*(1-f)+((b>>k)&255)*f).toString(16).padStart(2,'0')).join('');}
+function rgbaColor(mode,value,ranges){const t=normalize(mode,value,ranges),colors=modes[mode]?.colors;if(t===null||!colors)return null;const b=ranges[mode].colorBreaks;if(Array.isArray(b)&&b.length===colors.length-1){const i=b.findIndex(x=>value<=x);return colors[i<0?colors.length-1:i];}return colors[Math.min(colors.length-1,Math.floor(t*colors.length))];}
 const api={modes,normalize,validRecord,valueOf,beamLength,rgbaColor};
 if(typeof module==='object'&&module.exports){module.exports=api;return;}
 root.KQClimateMetadata=api;if(typeof document==='undefined')return;
@@ -46,8 +46,7 @@ const select=document.getElementById('hero-climate-mode'),status=document.getEle
 let map=null,canvas=null,ctx=null,mode='coordinates',counts={},total=0,visible=true,closed=false,dirty=true,projected=[],stationFeatures=[],ranges={},metadataError='',metadataLoaded=false,raf=0,last=0;
 const dynamic=()=>root.KQHomeMotion?.mode==='dynamic';
 function refreshLegend(){if(!select||!status||!scale)return;const m=modes[mode];scale.replaceChildren();scale.hidden=mode==='coordinates';if(mode==='coordinates'){status.textContent='Original WMO regional station colors · no light beams.';return;}
- const ramp=document.createElement('div');ramp.className='hero-climate-ramp';ramp.style.background='linear-gradient(90deg,'+m.colors.join(',')+')';scale.append(ramp);
- const label=document.createElement('span'),range=ranges[mode];label.textContent=range?range.min.toLocaleString()+' → '+range.max.toLocaleString()+' · '+m.unit:'Awaiting verified range';scale.append(label);
+ const range=ranges[mode],breaks=range?.colorBreaks;const ramp=document.createElement('div');ramp.className='hero-climate-bands';if(range&&Array.isArray(breaks)&&breaks.length===m.colors.length-1){const limits=[range.min,...breaks,range.max];const fmt=x=>x.toLocaleString(undefined,{maximumFractionDigits:mode==='standardDensity'?4:3});for(let i=0;i<m.colors.length;i++){const item=document.createElement('span'),swatch=document.createElement('i');swatch.style.background=m.colors[i];item.append(swatch,document.createTextNode((i===0?'':'> ')+fmt(limits[i])+' – '+fmt(limits[i+1])));ramp.append(item);}scale.append(ramp);}const label=document.createElement('span');label.textContent=range?m.unit+' · Color bands by station distribution':'Awaiting verified range';scale.append(label);
  const n=counts[mode]||0;status.textContent=n?n.toLocaleString()+' / '+total.toLocaleString()+' stations with values · '+'Global min–max · 2–30% of Earth radius.':metadataError?'Climate data loading failed: '+metadataError:metadataLoaded?'No verified values in the current catalogue. Original station points remain visible.':'Loading verified climate data…';
 }
 function clear(){if(ctx&&canvas)ctx.clearRect(0,0,canvas.width,canvas.height);}
@@ -71,7 +70,7 @@ function draw(now){
  if(!ctx||!canvas)return;clear();if(mode==='coordinates'||!visible||document.hidden||closed)return;
  const dpr=Math.min(2,root.devicePixelRatio||1);ctx.save();ctx.scale(dpr,dpr);ctx.lineWidth=Math.max(1.25,Math.min(3,(root.KQGlobeRadius?.()||.37*Math.min(canvas.clientWidth,canvas.clientHeight))*.012));ctx.lineCap='round';
  const paths=new Map();for(const p of projected){const key=p.color+'|'+p.phase;let group=paths.get(key);if(!group){group={color:p.color,phase:p.phase,path:new Path2D()};paths.set(key,group);}group.path.moveTo(p.x,p.y);group.path.lineTo(p.x2,p.y2);}
- for(const g of paths.values()){ctx.strokeStyle=g.color;ctx.globalAlpha=dynamic()?.65+.07*Math.sin(now/8000*2*Math.PI+g.phase*Math.PI/2):.72;ctx.stroke(g.path);}
+ for(const g of paths.values()){ctx.strokeStyle=g.color;ctx.globalAlpha=dynamic()?.88+.08*Math.sin(now/8000*2*Math.PI+g.phase*Math.PI/2):.94;ctx.stroke(g.path);}
  ctx.restore();
 }
 function frame(now){raf=0;if(closed||!visible||document.hidden||mode==='coordinates')return;if(now-last>=80||!last){last=now;if(dirty)updateProjection();draw(now);}if((dynamic()&&projected.length)||dirty)raf=requestAnimationFrame(frame);}
