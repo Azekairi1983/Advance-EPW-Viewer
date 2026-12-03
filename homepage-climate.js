@@ -26,7 +26,9 @@ function validRecord(row){
 function valueOf(mode,p){if(mode==='cz')return typeof p.cz==='string'&&/^[0-8][ABC]?$/.test(p.cz)?Number(p.cz[0]):null;return Number.isFinite(p[mode])?p[mode]:null;}
 function beamLength(mode,value,radius){if(!Number.isFinite(value))return 0;if(mode==='elevation')return Math.min(40,Math.max(0,value)*100/6371000*radius);const t=normalize(mode,value);return t===null?0:t*36;}
 function rgbaColor(mode,value){const t=normalize(mode,value),colors=modes[mode]?.colors;if(t===null||!colors)return null;return colors[Math.min(colors.length-1,Math.floor(t*colors.length))];}
-if(typeof module==='object'&&module.exports){module.exports={modes,normalize,validRecord,valueOf,beamLength,rgbaColor};return;}
+const api={modes,normalize,validRecord,valueOf,beamLength,rgbaColor};
+if(typeof module==='object'&&module.exports){module.exports=api;return;}
+root.KQClimateMetadata=api;if(typeof document==='undefined')return;
 const select=document.getElementById('hero-climate-mode'),status=document.getElementById('hero-climate-status'),scale=document.getElementById('hero-climate-scale');
 let map=null,canvas=null,ctx=null,mode='coordinates',counts={},total=0,visible=true,closed=false,dirty=true,projected=[],raf=0,last=0;
 const dynamic=()=>root.KQHomeMotion?.mode==='dynamic';
@@ -59,7 +61,7 @@ function draw(now){
  for(const g of paths.values()){ctx.strokeStyle=g.color;ctx.globalAlpha=dynamic()?.65+.07*Math.sin(now/8000*2*Math.PI+g.phase*Math.PI/2):.72;ctx.stroke(g.path);}
  ctx.restore();
 }
-function frame(now){raf=0;if(closed||!visible||document.hidden||mode==='coordinates')return;if(now-last>=80||!last){last=now;if(dirty)updateProjection();draw(now);}if(dynamic()||dirty)raf=requestAnimationFrame(frame);}
+function frame(now){raf=0;if(closed||!visible||document.hidden||mode==='coordinates')return;if(now-last>=80||!last){last=now;if(dirty)updateProjection();draw(now);}if((dynamic()&&projected.length)||dirty)raf=requestAnimationFrame(frame);}
 function schedule(){if(raf)cancelAnimationFrame(raf);raf=0;last=0;if(closed||!visible||document.hidden||mode==='coordinates'){clear();return;}raf=requestAnimationFrame(frame);}
 function invalidate(){dirty=true;if(!raf)schedule();}
 function setMode(v){mode=modes[v]?v:'coordinates';if(select)select.value=mode;refreshLegend();dirty=true;clear();schedule();}
