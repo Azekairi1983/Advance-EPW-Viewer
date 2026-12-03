@@ -129,6 +129,17 @@ function prepareReportPrint(doc,snapshot){
  body>*:not(.kq-report-cover),main,section,article,figure,div:not(.kq-report-cover *){min-width:0!important;max-width:100%!important}
  table{width:100%!important;max-width:100%!important;table-layout:fixed!important}
  th,td,td.numeric-value{min-width:0!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:break-word!important}
+ /* Component schedules need narrative room, unlike equal-width numeric evidence tables. */
+ .kq-component-performance table{table-layout:fixed!important}
+ .kq-component-performance table th:nth-child(1),.kq-component-performance table td:nth-child(1){width:23%!important}
+ .kq-component-performance table th:nth-child(2),.kq-component-performance table td:nth-child(2){width:21%!important}
+ .kq-component-performance table th:nth-child(3),.kq-component-performance table td:nth-child(3){width:56%!important}
+ .kq-component-performance table th,.kq-component-performance table td{padding:5px 5px!important;vertical-align:top!important}
+ .kq-component-performance table td{font-size:8.3pt!important;line-height:1.32!important}
+ .kq-component-performance table td:nth-child(3){font-size:8pt!important;line-height:1.3!important}
+ .kq-component-performance table td:first-child p.meta{font-size:7.5pt!important;line-height:1.3!important;margin:4px 0 0!important}
+ .kq-component-performance table thead{display:table-header-group}
+
  p,li,figcaption,a,pre,code{overflow-wrap:anywhere!important;word-break:break-word}
  pre,code{white-space:pre-wrap!important}
  svg,img{max-width:100%!important}
