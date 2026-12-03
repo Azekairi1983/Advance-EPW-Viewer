@@ -24,7 +24,7 @@ test('invalid bases, undocumented design conditions, and unverified zone systems
  assert.equal(v.cz,'4C');assert.equal(v.hdd,1500);assert.equal(v.cooling,32);
 });
 test('worker exact archive join and genuine coverage with missing values',async()=>{
- const messages=[];const sandbox={fetch:async u=>({ok:true,json:async()=>u.includes('climate-metadata')?{version:1,records:[{source:'https://example.org/catalogue',archive,elevation:100,hdd:1200,degreeDayBaseC:18}]}:{version:1,stations:[['A',1,2,'123456','USA',[archive]],['B',4,5,'123457','USA',['/WMO_Region_4_North_and_Central_America/other.zip']]]}}),AbortSignal,postMessage:m=>messages.push(m)};
+ const messages=[];const sandbox={fetch:async u=>({ok:true,json:async()=>u.includes('climate-metadata')?{version:1,records:[{source:'https://example.org/catalogue',archive,elevation:100,hdd:1200,hddBaseC:18,cddBaseC:10}]}:{version:1,stations:[['A',1,2,'123456','USA',[archive]],['B',4,5,'123457','USA',['/WMO_Region_4_North_and_Central_America/other.zip']]]}}),AbortSignal,postMessage:m=>messages.push(m)};
  sandbox.self=sandbox;sandbox.globalThis=sandbox;
  const context=vm.createContext(sandbox);sandbox.importScripts=()=>vm.runInContext(read('homepage-climate.js'),context);
  vm.runInContext(read('globe-display-worker.js'),context);
