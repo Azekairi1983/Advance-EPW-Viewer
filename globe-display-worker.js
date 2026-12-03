@@ -1,8 +1,8 @@
 /* Presentation only: public station metadata. No EPW downloads or engineering analysis. */
 'use strict';
-importScripts('homepage-climate.js?v=6');
+importScripts('homepage-climate.js?v=8');
 const {validRecord,valueOf,modes}=self.KQClimateMetadata;
-let rows=[],properties=[],enriched=false,snapshotBytes=null,globalRanges={},observed=new Map();
+let rows=[],properties=[],enriched=false,snapshotBytes=null,globalRanges={},observed=new Map(),thermalZones=new Map();
 async function metadata(){
  try{
   const res=await fetch('atlas-data/climate-metadata.json?v=20261203contrast',{credentials:'same-origin',cache:'reload',signal:AbortSignal.timeout(20000)});
@@ -12,13 +12,18 @@ async function metadata(){
    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',snapshotBytes)),x=>x.toString(16).padStart(2,'0')).join('');if(digest!==d.snapshotSha256)throw Error('Climate snapshot checksum mismatch');
    const chunks=await Promise.all(d.files.map(async f=>{if(!/^part-\d{2}\.json$/.test(f.name))throw Error('Invalid shard');const r=await fetch('atlas-data/climate-factual/'+f.name+'?v=20261203contrast',{credentials:'same-origin',cache:'reload',signal:AbortSignal.timeout(30000)});if(!r.ok)throw Error('Climate shard unavailable');const a=await r.json();if(!Array.isArray(a)||a.length!==f.count)throw Error('Climate shard mismatch');return a;}));
    const seen=new Set(),map=new Map();for(const a of chunks.flat()){if(!Array.isArray(a)||a.length!==10||!Number.isInteger(a[0])||seen.has(a[0])||!Number.isInteger(a[1])||!Number.isInteger(a[2]))throw Error('Invalid climate record');seen.add(a[0]);const archive=rows[a[0]]?.[5]?.[a[1]],source=d.sources[a[2]];const v=validRecord({archive,source,elevation:a[3],hdd:a[4],cdd:a[5],hddBaseC:18,cddBaseC:10,standardPressure:a[6],standardDensity:a[7],maxDaylight:a[8],minDaylight:a[9]});if(!v||map.has(archive))throw Error('Invalid climate identity');map.set(archive,v);}
-   if(map.size!==d.count)throw Error('Incomplete climate payload');globalRanges=d.ranges||{};try{await loadObserved(digest);}catch(e){postMessage({type:'metadata-error',message:'NOAA: '+e.message});}snapshotBytes=null;return map;
+   if(map.size!==d.count)throw Error('Incomplete climate payload');globalRanges=d.ranges||{};try{await loadObserved(digest);}catch(e){postMessage({type:'metadata-error',message:'NOAA: '+e.message});}try{await loadThermal(digest);}catch(e){postMessage({type:'metadata-error',message:'Thermal zones: '+e.message});}snapshotBytes=null;return map;
   }
   if(d.version!==1||!Array.isArray(d.records)||d.records.length>150000)return new Map();
   const map=new Map();for(const row of d.records){const v=validRecord(row);if(!v)continue;if(map.has(v.archive)){map.set(v.archive,null);continue;}map.set(v.archive,v);}return map;
  }catch(e){postMessage({type:'metadata-error',message:e.message||'Climate data request failed'});return new Map();}
 }
 
+async function loadThermal(digest){
+ const res=await fetch('atlas-data/thermal-zones.json?v=1',{credentials:'same-origin',signal:AbortSignal.timeout(20000)});if(!res.ok)throw Error('Thermal zone catalogue unavailable');const d=await res.json();if(d.version!==1||d.snapshotSha256!==digest||!Array.isArray(d.records)||d.count!==d.records.length||d.count>rows.length)throw Error('Thermal zone snapshot mismatch');
+ const next=new Map(),counts=Array(9).fill(0);for(const a of d.records){if(!Array.isArray(a)||a.length!==2||!Number.isInteger(a[0])||!rows[a[0]]||next.has(a[0])||!Number.isInteger(a[1])||a[1]<0||a[1]>8)throw Error('Invalid thermal zone');next.set(a[0],a[1]);counts[a[1]]++;}
+ if(JSON.stringify(counts)!==JSON.stringify(d.counts))throw Error('Thermal zone counts mismatch');thermalZones=next;globalRanges.thermalZone={min:0,max:8,count:next.size};
+}
 async function loadObserved(digest){
  const res=await fetch('atlas-data/noaa-2024.json?v=1',{credentials:'same-origin',signal:AbortSignal.timeout(20000)});if(!res.ok)throw Error('Observation catalogue unavailable');const d=await res.json();
  if(d.version!==1||d.year!==2024||d.snapshotSha256!==digest||!Array.isArray(d.records)||d.records.length>rows.length)throw Error('Observation identity mismatch');
@@ -43,7 +48,7 @@ self.onmessage=async({data:m})=>{
     counts[region]++;
     // Never combine climate fields across different dataset periods. Prefer the latest known TMYx period.
     const end=p=>Number(String(p).match(/(?:19|20)\d{2}-((?:19|20)\d{2})\.zip$/)?.[1]||0);const paths=[...a[5]].sort((a,b)=>end(b)-end(a)||String(a).localeCompare(String(b))),match=paths.map(p=>records.get(p)).find(Boolean);
-    const props={id,region,datasets:a[5].length,...(match||{}),...(observed.get(id)||{})};properties[id]=props;
+    const props={id,region,datasets:a[5].length,...(match||{}),...(observed.get(id)||{}),...(thermalZones.has(id)?{thermalZone:thermalZones.get(id)}:{})};properties[id]=props;
     for(const k of Object.keys(modes).filter(k=>k!=='coordinates'))if(valueOf(k,props)!==null)coverage[k]=(coverage[k]||0)+1;
     features.push({type:'Feature',geometry:{type:'Point',coordinates:[a[2],a[1]]},properties:props});
    }
