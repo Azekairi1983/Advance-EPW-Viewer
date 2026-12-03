@@ -1,0 +1,42 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const vm=require('node:vm');
+const fs=require('node:fs');
+const path=require('node:path');
+const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
+const {effectiveMode}=require('../homepage-motion.js');
+test('calm default, explicit opt-in, device preference always wins',()=>{
+ assert.equal(effectiveMode(null,false),'calm');
+ assert.equal(effectiveMode('dynamic',false),'dynamic');
+ assert.equal(effectiveMode('dynamic',true),'reduced');
+ assert.equal(effectiveMode('reduced',false),'reduced');
+});
+test('shared preference stops decorative video and prevents loading until opt-in',()=>{
+ const listeners={};const docListeners={};const events={};const attrs={};let plays=0,pauses=0,loads=0;
+ const video={dataset:{src:'decorative.mp4'},classList:{add(){},remove(){}},hasAttribute:k=>k in attrs,removeAttribute:k=>delete attrs[k],get src(){return attrs.src||''},set src(v){attrs.src=v},load(){loads++},play(){plays++;return Promise.resolve()},pause(){pauses++},addEventListener(k,f){events[k]=f}};
+ const control={value:'calm',addEventListener(k,f){events['control-'+k]=f}};
+ const note={};let saved=null;const query={matches:false,addEventListener(k,f){events['os-'+k]=f}};
+ const document={documentElement:{dataset:{}},hidden:false,getElementById:id=>({'hero-background-video':video,'hero-motion-mode':control,'hero-motion-note':note})[id],addEventListener(k,f){docListeners[k]=f}};
+ const window={matchMedia:()=>query,localStorage:{getItem:()=>saved,setItem(k,v){saved=v}},addEventListener(k,f){(listeners[k]??=[]).push(f)},dispatchEvent(e){for(const f of listeners[e.type]||[])f(e)}};
+ const context=vm.createContext({window,document,navigator:{},CustomEvent:class{constructor(type,options){this.type=type;this.detail=options.detail;}}});
+ vm.runInContext(read('homepage-motion.js'),context);
+ vm.runInContext(read('homepage-video.js'),context);
+ assert.equal(plays,0);assert.equal(loads,0);assert.equal(window.KQHomeMotion.mode,'calm');
+ control.value='dynamic';events['control-change']();
+ assert.equal(saved,'dynamic');assert.equal(plays,1);assert.equal(video.playbackRate,.75);assert.equal(attrs.src,'decorative.mp4');
+ query.matches=true;events['os-change']();
+ assert.equal(window.KQHomeMotion.mode,'reduced');assert.equal(control.disabled,true);assert.equal(attrs.src,undefined);assert.ok(pauses>0);
+ query.matches=false;events['os-change']();assert.equal(window.KQHomeMotion.mode,'dynamic');
+ control.value='calm';events['control-change']();assert.equal(attrs.src,undefined);
+});
+test('globe animation loop and homepage styles are gated',()=>{
+ const globe=read('homepage-globe.js'),html=read('index.html'),css=read('professional.css');
+ new Function(globe);
+ assert.match(globe,/manualPause=!dynamic\(\)/);
+ assert.match(globe,/!closed&&dynamic\(\)&&!manualPause&&!flat/);
+ assert.match(globe,/kq-motion-change/);
+ assert.match(html,/data-kq-motion="calm"/);
+ assert.ok(html.indexOf('homepage-motion.js')<html.indexOf('homepage-globe.js'));
+ assert.match(html,/id="hero-motion-mode"/);
+ assert.match(css,/data-kq-motion="reduced"/);
+});
