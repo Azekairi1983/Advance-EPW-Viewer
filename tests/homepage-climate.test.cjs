@@ -102,3 +102,5 @@ test('thermal screening has nine discrete colors and ascending heights; actual s
  const by=new Map(d.records);let count=0;for(const f of m.files){for(const a of JSON.parse(read('atlas-data/climate-factual/'+f.name))){const h=a[4],c=a[5];if(!Number.isFinite(h)||h<0||h>25000||!Number.isFinite(c)||c<0||c>25000)continue;const z=c>6000?0:c>5000?1:c>3500?2:h<=2000?3:h<=3000?4:h<=4000?5:h<=5000?6:h<=7000?7:8;const candidates=(c>3500?1:h<=4000?1:0)+(h>4000?1:0);if(candidates===1){assert.equal(by.get(a[0]),z);count++;}else assert.equal(by.has(a[0]),false);}}
  assert.equal(count,d.count);
 });
+
+test('geography-first rendering preserves station coverage and prioritizes map labels',()=>{const c=read('homepage-climate.js'),g=read('homepage-globe.js');assert.match(c,/for\(const f of stationFeatures\)/);assert.match(c,/\[\.48,\.27,\.12\]/);assert.match(c,/label_country\|label_continent/);assert.ok(c.indexOf('ctx.fillText(name')>c.indexOf('ctx.stroke(g.lines)'));assert.match(g,/boundary_2/);assert.match(g,/climateMode==='coordinates'\?\.95:\.22/);});

@@ -74,7 +74,7 @@ function updateProjection(){
  const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;const dpr=Math.min(2,root.devicePixelRatio||1);
  if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}
  const radial=map.getProjection()?.type==='globe'&&map.getZoom()<4.3,r=root.KQGlobeRadius?.()||.32*Math.min(w,h);
- const seen=new Set(),groups=new Map();
+ const seen=new Set(),groups=new Map(),cells=new Map();
  for(const f of stationFeatures){
   const p=f.properties||{},id=p.id;if(seen.has(id)||f.geometry?.type!=='Point')continue;seen.add(id);
   const value=valueOf(mode,p);if(value===null)continue;
@@ -82,24 +82,27 @@ function updateProjection(){
   let q;try{q=needleProjection(map,f.geometry.coordinates,length,r,radial);}catch{continue;}
   if(!q||q.x<0||q.y<0||q.x>w||q.y>h)continue;
   const color=rgbaColor(mode,value,ranges);if(!color)continue;
-  let g=groups.get(color);if(!g){g={color,lines:new Path2D(),bases:new Path2D(),tips:new Path2D(),points:[]};groups.set(color,g);}
-  g.lines.moveTo(q.x,q.y);g.lines.lineTo(q.x2,q.y2);
-  g.bases.moveTo(q.x+.65,q.y);g.bases.arc(q.x,q.y,.65,0,Math.PI*2);
-  g.tips.moveTo(q.x2+.9,q.y2);g.tips.arc(q.x2,q.y2,.9,0,Math.PI*2);
-  g.points.push({...q,phase:(Number(id)%32)/32});
+  const key=Math.floor(q.x/14)+'|'+Math.floor(q.y/14);cells.set(key,(cells.get(key)||0)+1);let g=groups.get(color);if(!g){g={color,points:[]};groups.set(color,g);}
+  g.points.push({...q,key,phase:(Number(id)%32)/32});
  }
- projected=[...groups.values()];
+ const bins=new Map();for(const g of groups.values())for(const p of g.points){const n=cells.get(p.key),density=n>=24?2:n>=7?1:0,key=g.color+'|'+density;let b=bins.get(key);if(!b){b={color:g.color,density,lines:new Path2D(),bases:new Path2D(),tips:new Path2D(),points:[]};bins.set(key,b);}b.lines.moveTo(p.x,p.y);b.lines.lineTo(p.x2,p.y2);b.bases.moveTo(p.x+.5,p.y);b.bases.arc(p.x,p.y,.5,0,Math.PI*2);b.tips.moveTo(p.x2+.8,p.y2);b.tips.arc(p.x2,p.y2,.8,0,Math.PI*2);b.points.push(p);}projected=[...bins.values()];
 }
 function draw(now){
  if(!ctx||!canvas)return;clear();if(mode==='coordinates'||!visible||document.hidden||closed)return;
  const dpr=Math.min(2,root.devicePixelRatio||1);ctx.save();ctx.scale(dpr,dpr);
  ctx.lineWidth=Math.max(1,Math.min(1.5,(root.KQGlobeRadius?.()||.32*Math.min(canvas.clientWidth,canvas.clientHeight))*.006));ctx.lineCap='round';
  for(const g of projected){
-  ctx.strokeStyle=g.color;ctx.fillStyle=g.color;ctx.globalAlpha=.65;ctx.stroke(g.lines);
-  ctx.globalAlpha=.8;ctx.fill(g.bases);ctx.globalAlpha=.96;ctx.fill(g.tips);
+  ctx.strokeStyle=g.color;ctx.fillStyle=g.color;ctx.globalAlpha=[.48,.27,.12][g.density];ctx.stroke(g.lines);
+  ctx.globalAlpha=[.65,.38,.18][g.density];ctx.fill(g.bases);ctx.globalAlpha=[.86,.53,.26][g.density];ctx.fill(g.tips);
   if(dynamic()){const pulse=new Path2D();for(const p of g.points){const t=(now/8000+p.phase)%1,dx=p.x2-p.x,dy=p.y2-p.y;if(Math.hypot(dx,dy)<3)continue;const a=Math.max(0,t-.075),b=Math.min(1,t+.075);pulse.moveTo(p.x+dx*a,p.y+dy*a);pulse.lineTo(p.x+dx*b,p.y+dy*b);}
-   ctx.globalAlpha=.85;ctx.strokeStyle='#f6fbff';ctx.stroke(pulse);}
+   ctx.globalAlpha=[.58,.31,.13][g.density];ctx.strokeStyle='#f6fbff';ctx.stroke(pulse);}
  }
+ // Repaint already visible country/continent labels above climate needles.
+ try{
+ const layers=map.getStyle().layers.filter(l=>l.type==='symbol'&&/label_country|label_continent/.test(l.id)&&map.getLayer(l.id)).map(l=>l.id);
+ const labels=layers.length?map.queryRenderedFeatures({layers}):[],placed=[],names=new Set();ctx.globalAlpha=1;ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='600 10px system-ui';ctx.lineJoin='round';ctx.lineWidth=3;ctx.strokeStyle=root.KQTheme?.isNight()?'#102534':'#eff1df';ctx.fillStyle=root.KQTheme?.isNight()?'#fff8e4':'#172c35';
+ for(const f of labels){if(f.geometry?.type!=='Point')continue;const name=f.properties?.['name:en']||f.properties?.name_en||f.properties?.name;if(typeof name!=='string'||names.has(name))continue;const loc=f.geometry.coordinates;if(map.getProjection()?.type==='globe'&&map.transform?.isLocationOccluded?.({lng:loc[0],lat:loc[1]}))continue;const p=map.project(loc),half=ctx.measureText(name).width/2+4;if(p.x<half||p.x>canvas.clientWidth-half||p.y<8||p.y>canvas.clientHeight-8)continue;if(placed.some(b=>Math.abs(p.y-b.y)<13&&Math.abs(p.x-b.x)<half+b.half))continue;names.add(name);placed.push({x:p.x,y:p.y,half});ctx.strokeText(name,p.x,p.y);ctx.fillText(name,p.x,p.y);}
+ }catch{}
  ctx.restore();
 }
 function frame(now){raf=0;if(closed||!visible||document.hidden||mode==='coordinates')return;if(dirty||now-last>=80||!last){last=now;if(dirty)updateProjection();draw(now);}if((dynamic()&&projected.length)||dirty)raf=requestAnimationFrame(frame);}

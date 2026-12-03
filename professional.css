@@ -160,3 +160,6 @@ html[data-kq-motion="reduced"]{scroll-behavior:auto!important}
 .product-site .hero-globe-controls select{background:transparent;font-size:11px}
 .product-site .globe-spin-control{top:12px}
 @media(hover:none),(max-width:780px){.product-site .hero-globe-controls select{font-size:12px;min-height:44px}.product-site .globe-spin-control{top:12px}}
+
+/* Keep continent shading subordinate to climate and boundary information. */
+.product-site #hero-globe.earth-depth-active::after{background:radial-gradient(ellipse at 31% 25%,#ffffff0a,transparent 52%),linear-gradient(125deg,transparent 50%,#06132b25 100%);box-shadow:inset 0 0 8px #b5e7ff29,0 0 16px #8bc4e325}
