@@ -122,3 +122,8 @@ html[data-kq-motion="reduced"] .product-site *,html[data-kq-motion="reduced"] .p
 html[data-kq-motion="reduced"]{scroll-behavior:auto!important}
 @media(prefers-reduced-motion:reduce){.product-site *, .product-site *::before,.product-site *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.product-site .hero-background-video{visibility:hidden!important;opacity:0!important}}
 @media(max-width:780px){.hero-experience select{min-height:44px;font-size:16px}.product-site .globe-spin-control{width:44px;height:44px;top:96px}}
+
+/* Climate presentation overlay; original map remains interactive. */
+.hero-climate-beams{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+.hero-climate-controls{position:relative;z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:7px 12px;padding:9px 12px;color:#eaf7f6;background:#102f32e8;border:1px solid #82b8b55c;border-radius:10px;font:13px/1.4 system-ui}
+.hero-climate-controls label{display:flex;align-items:center;gap:6px;font-weight:650}.hero-climate-controls select{background:#193e47;color:#f2fbfa;border:1px solid #82b8b5;border-radius:6px;padding:7px 10px;min-height:44px;font:inherit;max-width:100%}.hero-climate-controls select:focus-visible{outline:2px solid #b2f9eb;outline-offset:3px}.hero-climate-controls p{flex-basis:100%;margin:0;color:#c1dcdd;font-size:11px}.hero-climate-controls #hero-climate-scale{flex-basis:100%;font-size:11px;color:#e6f5f4}.hero-climate-ramp{height:6px;border-radius:3px;margin:1px 0 4px}.hero-climate-controls [hidden]{display:none!important}@media(max-width:780px){.hero-climate-controls select{font-size:16px;width:100%}}
