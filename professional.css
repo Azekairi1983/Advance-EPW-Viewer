@@ -106,3 +106,19 @@ body:has(.professional-workspace){background:#edf2f7;color:#18283c;font-family:I
 .product-site .method-photo[data-scene="physics"] img{object-position:50% 52%}
 .product-site .method-photo[data-scene="engineering"] img{object-position:50% 45%}
 @media(max-width:620px){.product-site .method-photo{margin-top:14px}}
+
+/* Homepage motion selector: no hiding essential accessibility controls on touchscreens. */
+.hero-experience{position:relative;z-index:5;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:8px 12px;background:#102f32d9;border:1px solid #82b8b55c;border-radius:10px;color:#edf8f8;font:13px/1.4 system-ui}
+.hero-experience label{display:flex;align-items:center;gap:6px;font-weight:650}
+.hero-experience select{color:#f1fbfa;background:#193e47;border:1px solid #82b8b5;border-radius:6px;padding:7px 10px;min-height:40px;font:inherit;max-width:100%}
+.hero-experience select:focus-visible,.globe-spin-control:focus-visible{outline:2px solid #b2f9eb;outline-offset:3px}
+.hero-experience span{flex-basis:100%;font-size:11px;color:#c1dcdd}
+.product-site .globe-spin-control{top:90px;opacity:1}
+.product-site .globe-spin-control:disabled{opacity:.5;cursor:default}
+.product-site .hero-atlas .maplibregl-ctrl-top-right{opacity:1}
+html:not([data-kq-motion="dynamic"]) .product-site .hero-background-video{opacity:0!important;visibility:hidden}
+html:not([data-kq-motion="dynamic"]) .product-site .hero-background-video,html:not([data-kq-motion="dynamic"]) .product-site .globe-spin-control{transition:none}
+html[data-kq-motion="reduced"] .product-site *,html[data-kq-motion="reduced"] .product-site *::before,html[data-kq-motion="reduced"] .product-site *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+html[data-kq-motion="reduced"]{scroll-behavior:auto!important}
+@media(prefers-reduced-motion:reduce){.product-site *, .product-site *::before,.product-site *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.product-site .hero-background-video{visibility:hidden!important;opacity:0!important}}
+@media(max-width:780px){.hero-experience select{min-height:44px;font-size:16px}.product-site .globe-spin-control{width:44px;height:44px;top:96px}}
