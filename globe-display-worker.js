@@ -1,16 +1,16 @@
 /* Presentation only: public station metadata. No EPW downloads or engineering analysis. */
 'use strict';
-importScripts('homepage-climate.js?v=4');
+importScripts('homepage-climate.js?v=5');
 const {validRecord,valueOf,modes}=self.KQClimateMetadata;
 let rows=[],properties=[],enriched=false,snapshotBytes=null,globalRanges={};
 async function metadata(){
  try{
-  const res=await fetch('atlas-data/climate-metadata.json?v=20261203scale',{credentials:'same-origin',cache:'reload',signal:AbortSignal.timeout(20000)});
+  const res=await fetch('atlas-data/climate-metadata.json?v=20261203contrast',{credentials:'same-origin',cache:'reload',signal:AbortSignal.timeout(20000)});
   if(!res.ok)return new Map();const d=await res.json();
   if(d.version===2){
    if(!snapshotBytes||!Array.isArray(d.files)||d.files.length>20||d.snapshotCount!==rows.length||!Array.isArray(d.sources))throw Error('Climate snapshot mismatch');
    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',snapshotBytes)),x=>x.toString(16).padStart(2,'0')).join('');if(digest!==d.snapshotSha256)throw Error('Climate snapshot checksum mismatch');
-   const chunks=await Promise.all(d.files.map(async f=>{if(!/^part-\d{2}\.json$/.test(f.name))throw Error('Invalid shard');const r=await fetch('atlas-data/climate-factual/'+f.name+'?v=20261203scale',{credentials:'same-origin',cache:'reload',signal:AbortSignal.timeout(30000)});if(!r.ok)throw Error('Climate shard unavailable');const a=await r.json();if(!Array.isArray(a)||a.length!==f.count)throw Error('Climate shard mismatch');return a;}));
+   const chunks=await Promise.all(d.files.map(async f=>{if(!/^part-\d{2}\.json$/.test(f.name))throw Error('Invalid shard');const r=await fetch('atlas-data/climate-factual/'+f.name+'?v=20261203contrast',{credentials:'same-origin',cache:'reload',signal:AbortSignal.timeout(30000)});if(!r.ok)throw Error('Climate shard unavailable');const a=await r.json();if(!Array.isArray(a)||a.length!==f.count)throw Error('Climate shard mismatch');return a;}));
    const seen=new Set(),map=new Map();for(const a of chunks.flat()){if(!Array.isArray(a)||a.length!==10||!Number.isInteger(a[0])||seen.has(a[0])||!Number.isInteger(a[1])||!Number.isInteger(a[2]))throw Error('Invalid climate record');seen.add(a[0]);const archive=rows[a[0]]?.[5]?.[a[1]],source=d.sources[a[2]];const v=validRecord({archive,source,elevation:a[3],hdd:a[4],cdd:a[5],hddBaseC:18,cddBaseC:10,standardPressure:a[6],standardDensity:a[7],maxDaylight:a[8],minDaylight:a[9]});if(!v||map.has(archive))throw Error('Invalid climate identity');map.set(archive,v);}
    if(map.size!==d.count)throw Error('Incomplete climate payload');globalRanges=d.ranges||{};snapshotBytes=null;return map;
   }
@@ -24,7 +24,7 @@ self.onmessage=async({data:m})=>{
    if(m.type==='enrich'&&(!rows.length||enriched))return;
    if(m.type==='enrich')enriched=true;
    const records=m.type==='enrich'?await metadata():new Map();
-   let s={version:1,stations:rows};if(m.type==='snapshot'){const r=await fetch('atlas-data/stations.json?v=20261203scale',{credentials:'same-origin',signal:AbortSignal.timeout(30000)});if(!r.ok)throw Error('Station catalogue unavailable');if(typeof r.arrayBuffer==='function'){snapshotBytes=await r.arrayBuffer();s=JSON.parse(new TextDecoder().decode(snapshotBytes));}else s=await r.json();}else enriched=true;
+   let s={version:1,stations:rows};if(m.type==='snapshot'){const r=await fetch('atlas-data/stations.json?v=20261203contrast',{credentials:'same-origin',signal:AbortSignal.timeout(30000)});if(!r.ok)throw Error('Station catalogue unavailable');if(typeof r.arrayBuffer==='function'){snapshotBytes=await r.arrayBuffer();s=JSON.parse(new TextDecoder().decode(snapshotBytes));}else s=await r.json();}else enriched=true;
    if(s.version!==1||!Array.isArray(s.stations)||s.stations.length>150000)throw Error('Invalid display data');
    const counts=Array(8).fill(0),features=[],coverage={};rows=s.stations;properties=[];
    for(let id=0;id<rows.length;id++){
