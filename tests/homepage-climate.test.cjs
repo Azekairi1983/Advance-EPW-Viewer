@@ -6,12 +6,15 @@ const path=require('node:path');
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 const C=require('../homepage-climate.js');
 const archive='/WMO_Region_4_North_and_Central_America/test.zip';
-test('all modes have fixed, independent scales; elevation preserves 100x height and signed value',()=>{
+test('all modes use independent global ranges and viewport-relative heights',()=>{
  assert.equal(Object.keys(C.modes).length,18);
- assert.equal(C.beamLength('elevation',1000,300),1000*100/6371000*300);
- assert.equal(C.beamLength('elevation',-10,300),0);
- assert.equal(C.beamLength('heating',-50,300),36);
- assert.equal(C.beamLength('heating',25,300),0);
+ const ranges={elevation:{min:-350,max:5635},heating:{min:-50,max:25}};
+ assert.equal(C.beamLength('elevation',-350,300,ranges),6);
+ assert.ok(Math.abs(C.beamLength('elevation',5635,300,ranges)-90)<1e-9);
+ assert.equal(C.beamLength('heating',-50,300,ranges),6);
+ assert.ok(Math.abs(C.beamLength('heating',25,300,ranges)-90)<1e-9);
+ for(const size of [280,320,390,430,680,900])assert.ok(.37*size*1.30+1.5<size/2);
+ assert.equal(C.beamLength('elevation',null,300,ranges),0);
  assert.equal(C.valueOf('hdd',{}),null);
  assert.equal(C.valueOf('hdd',{hdd:0}),0);
  assert.equal(C.valueOf('cz',{cz:'4C'}),4);
@@ -59,8 +62,11 @@ test('production factual payload loads lazily and matches exact station snapshot
  await sandbox.onmessage({data:{type:'enrich'}});const result=messages[1],manifest=JSON.parse(read('atlas-data/climate-metadata.json'));
  assert.equal(result.type,'ready');assert.equal(result.count,manifest.snapshotCount);
  for(const k of Object.keys(manifest.coverage))assert.ok(result.coverage[k]>=manifest.coverage[k]*.995,k+' coverage '+result.coverage[k]);
+ for(const [k,r] of Object.entries(manifest.ranges)){const v=result.features.features.map(f=>f.properties[k]).filter(Number.isFinite);assert.equal(r.min,Math.min(...v));assert.equal(r.max,Math.max(...v));assert.equal(r.count,v.length);assert.equal(result.ranges[k].max,r.max);}
  assert.equal(result.coverage.heating,undefined);assert.equal(result.coverage.designRH,undefined);
  const n=requests.length;await sandbox.onmessage({data:{type:'enrich'}});assert.equal(requests.length,n);
 });
 
 test('both compact selectors are below globe and renderer receives source feature array',()=>{const h=read('index.html');assert.ok(h.indexOf('id="hero-globe"')<h.indexOf('class="hero-globe-controls"'));assert.match(read('homepage-globe.js'),/setFeatures\(m\.features\.features\)/);assert.match(read('homepage-climate.js'),/for\(const f of stationFeatures\)/);});
+
+test('shared persistent theme covers homepage and Atlas and preserves station layers',()=>{const theme=read('site-theme.js');assert.match(theme,/prefers-color-scheme: dark/);assert.match(theme,/localStorage\.setItem\('kq-theme'/);assert.match(theme,/\^\(hero-\|kq-\)/);for(const file of ['index.html','classic/ace.html'])assert.match(read(file),/data-kq-theme-select/);for(const file of ['homepage-globe.js','classic/atlas-ui.js'])assert.match(read(file),/KQTheme\?\.applyMap\(map\)/);});
