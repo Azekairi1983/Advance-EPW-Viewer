@@ -151,7 +151,8 @@ async function boundedReportMaps(pdfFrame,snapshot,hasMaps){
  try{return await Promise.race([Promise.resolve().then(()=>window.KQReportMaps.prepare(pdfFrame,snapshot,ctl.signal)).catch(()=>0),new Promise(resolve=>{timer=setTimeout(()=>{ctl.abort();resolve(0);},11500);})]);}
  finally{clearTimeout(timer);ctl.abort();}
 }
-const PDF_PHOTO_WAIT=15000;
+// Honor the complete provider chain rather than stopping after the first slow source.
+const PDF_PHOTO_WAIT=window.KQReportCover?.PHOTO_SEARCH_BUDGET_MS??65000;
 let pdfProgress=null;
 function setPDFProgress(percent,message,visible=true){
  const box=$('pdfExportProgress'),bar=$('pdfExportBar'),label=$('pdfExportLabel'),number=$('pdfExportPercent');
@@ -323,7 +324,7 @@ document.addEventListener('DOMContentLoaded',()=>{document.addEventListener('cli
  const deadline=performance.now()+PDF_PHOTO_WAIT;
  const [n,cover]=await Promise.all([boundedReportMaps(pdfFrame,snapshot,hasMaps),window.KQReportCover?.prepare(pdfFrame,snapshot,{photo:wantPhoto,signal:ctl.signal,active:()=>active()&&performance.now()<deadline,waitMs:wantPhoto?PDF_PHOTO_WAIT:0})]);
  if(!active())return;stopPDFProgress();setPDFProgress(95,'Finalizing report…');
- const message=wantPhoto&&!cover?.photo?'Report ready without photograph. '+(window.KQReportCover?.photoDiagnostic(snapshot)||'Photo unavailable within preparation limit.'):'Report ready';
+ const message=wantPhoto&&!cover?.photo?'Report ready without photograph. '+(cover?.state==='unavailable'?'No qualifying photograph across available providers. ':'Photo search did not finish within the preparation limit. ')+(window.KQReportCover?.photoDiagnostic(snapshot)||''): 'Report ready'+(cover?.photo?' with verified cover photograph.':'.');
  setPDFProgress(100,message);status(message);
  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
  if(active())printWeatherReport(pdfFrame,snapshot);
