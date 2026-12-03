@@ -52,13 +52,15 @@ test('psychrometric fields without matched design provenance are withheld',()=>{
 
 test('production factual payload loads lazily and matches exact station snapshot',async()=>{
  const {webcrypto}=require('node:crypto');const messages=[],requests=[];
- const sandbox={crypto:webcrypto,TextDecoder,AbortSignal,postMessage:m=>messages.push(m),fetch:async u=>{requests.push(u);const bytes=fs.readFileSync(path.join(__dirname,'..',u));return {ok:true,arrayBuffer:async()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),json:async()=>JSON.parse(bytes)};}};
+ const sandbox={crypto:webcrypto,TextDecoder,AbortSignal,postMessage:m=>messages.push(m),fetch:async u=>{requests.push(u);const bytes=fs.readFileSync(path.join(__dirname,'..',u.split('?')[0]));return {ok:true,arrayBuffer:async()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),json:async()=>JSON.parse(bytes)};}};
  sandbox.self=sandbox;sandbox.globalThis=sandbox;const context=vm.createContext(sandbox);sandbox.importScripts=()=>vm.runInContext(read('homepage-climate.js'),context);
  vm.runInContext(read('globe-display-worker.js'),context);
- await sandbox.onmessage({data:{type:'snapshot'}});assert.deepEqual(requests,['atlas-data/stations.json']);assert.equal(messages[0].coverage.elevation,undefined);
+ await sandbox.onmessage({data:{type:'snapshot'}});assert.deepEqual(requests.map(u=>u.split('?')[0]),['atlas-data/stations.json']);assert.equal(messages[0].coverage.elevation,undefined);
  await sandbox.onmessage({data:{type:'enrich'}});const result=messages[1],manifest=JSON.parse(read('atlas-data/climate-metadata.json'));
  assert.equal(result.type,'ready');assert.equal(result.count,manifest.snapshotCount);
  for(const k of Object.keys(manifest.coverage))assert.ok(result.coverage[k]>=manifest.coverage[k]*.995,k+' coverage '+result.coverage[k]);
  assert.equal(result.coverage.heating,undefined);assert.equal(result.coverage.designRH,undefined);
  const n=requests.length;await sandbox.onmessage({data:{type:'enrich'}});assert.equal(requests.length,n);
 });
+
+test('both compact selectors are below globe and renderer receives source feature array',()=>{const h=read('index.html');assert.ok(h.indexOf('id="hero-globe"')<h.indexOf('class="hero-globe-controls"'));assert.match(read('homepage-globe.js'),/setFeatures\(m\.features\.features\)/);assert.match(read('homepage-climate.js'),/for\(const f of stationFeatures\)/);});

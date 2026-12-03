@@ -43,12 +43,12 @@ const api={modes,normalize,validRecord,valueOf,beamLength,rgbaColor};
 if(typeof module==='object'&&module.exports){module.exports=api;return;}
 root.KQClimateMetadata=api;if(typeof document==='undefined')return;
 const select=document.getElementById('hero-climate-mode'),status=document.getElementById('hero-climate-status'),scale=document.getElementById('hero-climate-scale');
-let map=null,canvas=null,ctx=null,mode='coordinates',counts={},total=0,visible=true,closed=false,dirty=true,projected=[],raf=0,last=0;
+let map=null,canvas=null,ctx=null,mode='coordinates',counts={},total=0,visible=true,closed=false,dirty=true,projected=[],stationFeatures=[],metadataError='',metadataLoaded=false,raf=0,last=0;
 const dynamic=()=>root.KQHomeMotion?.mode==='dynamic';
 function refreshLegend(){if(!select||!status||!scale)return;const m=modes[mode];scale.replaceChildren();scale.hidden=mode==='coordinates';if(mode==='coordinates'){status.textContent='Original WMO regional station colors · no light beams.';return;}
  const ramp=document.createElement('div');ramp.className='hero-climate-ramp';ramp.style.background='linear-gradient(90deg,'+m.colors.join(',')+')';scale.append(ramp);
  const label=document.createElement('span');label.textContent=(m.reverse?m.max:m.min)+' → '+(m.reverse?m.min:m.max)+' · '+m.unit;scale.append(label);
- const n=counts[mode]||0;status.textContent=n?n.toLocaleString()+' / '+total.toLocaleString()+' stations with values · '+(mode==='elevation'?'100× exaggerated elevation; below sea level shown without outward height.':'Fixed visual scale; capped beyond legend range.'):'No verified values in the current catalogue. Original station points remain visible.';
+ const n=counts[mode]||0;status.textContent=n?n.toLocaleString()+' / '+total.toLocaleString()+' stations with values · '+(mode==='elevation'?'100× exaggerated elevation; below sea level shown without outward height.':'Fixed visual scale; capped beyond legend range.'):metadataError?'Climate data loading failed: '+metadataError:metadataLoaded?'No verified values in the current catalogue. Original station points remain visible.':'Loading verified climate data…';
 }
 function clear(){if(ctx&&canvas)ctx.clearRect(0,0,canvas.width,canvas.height);}
 function updateProjection(){
@@ -56,7 +56,7 @@ function updateProjection(){
  const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;const dpr=Math.min(2,root.devicePixelRatio||1);
  if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}
  const radial=map.getProjection()?.type==='globe'&&map.getZoom()<4.3,r=.465*Math.min(w,h),center=map.getCenter(),rad=Math.PI/180;
- const seen=new Set();for(const f of map.queryRenderedFeatures({layers:['hero-points']})){
+ const seen=new Set();for(const f of stationFeatures){
   const p=f.properties||{},id=p.id;if(seen.has(id)||f.geometry?.type!=='Point')continue;seen.add(id);
   const value=valueOf(mode,p);if(value===null)continue;
   const [lon,lat]=f.geometry.coordinates;if(radial&&(Math.sin(lat*rad)*Math.sin(center.lat*rad)+Math.cos(lat*rad)*Math.cos(center.lat*rad)*Math.cos((lon-center.lng)*rad))<=0)continue;
@@ -78,6 +78,6 @@ function frame(now){raf=0;if(closed||!visible||document.hidden||mode==='coordina
 function schedule(){if(raf)cancelAnimationFrame(raf);raf=0;last=0;if(closed||!visible||document.hidden||mode==='coordinates'){clear();return;}raf=requestAnimationFrame(frame);}
 function invalidate(){dirty=true;if(!raf)schedule();}
 function setMode(v){mode=modes[v]?v:'coordinates';if(select)select.value=mode;refreshLegend();dirty=true;clear();schedule();if(mode!=='coordinates')root.dispatchEvent(new CustomEvent('kq-home-climate-request'));}
-root.KQClimateGlobe={attach(m,host){map=m;canvas=document.createElement('canvas');canvas.className='hero-climate-beams';canvas.setAttribute('aria-hidden','true');host.append(canvas);ctx=canvas.getContext('2d');for(const e of ['move','resize','idle','sourcedata'])m.on(e,invalidate);invalidate();},setCoverage(c,n){counts=c||{};total=n||0;refreshLegend();invalidate();},setVisible(v){visible=v;schedule();},destroy(){closed=true;schedule();canvas?.remove();map=null;},describe(p){if(mode==='coordinates')return '';const v=valueOf(mode,p||{});return v===null?' · '+modes[mode].label+': unavailable':' · '+modes[mode].label+': '+(mode==='cz'?p.cz:v.toLocaleString())+' '+modes[mode].unit;}};
+root.KQClimateGlobe={attach(m,host){map=m;canvas=document.createElement('canvas');canvas.className='hero-climate-beams';canvas.setAttribute('aria-hidden','true');host.append(canvas);ctx=canvas.getContext('2d');for(const e of ['move','resize','idle','sourcedata'])m.on(e,invalidate);invalidate();},setFeatures(f){stationFeatures=Array.isArray(f)?f:[];invalidate();},setCoverage(c,n){counts=c||{};total=n||0;if(Object.keys(counts).length)metadataLoaded=true;refreshLegend();invalidate();},setError(message){metadataError=message;refreshLegend();},setVisible(v){visible=v;schedule();},destroy(){closed=true;schedule();canvas?.remove();map=null;},describe(p){if(mode==='coordinates')return '';const v=valueOf(mode,p||{});return v===null?' · '+modes[mode].label+': unavailable':' · '+modes[mode].label+': '+(mode==='cz'?p.cz:v.toLocaleString())+' '+modes[mode].unit;}};
 select?.addEventListener('change',()=>setMode(select.value));root.addEventListener('kq-motion-change',schedule);document.addEventListener('visibilitychange',schedule);root.addEventListener('pagehide',()=>root.KQClimateGlobe.destroy(),{once:true});setMode('coordinates');
 })(typeof window==='undefined'?globalThis:window);
