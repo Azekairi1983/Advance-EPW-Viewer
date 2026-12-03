@@ -7,13 +7,13 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 const C=require('../homepage-climate.js');
 const archive='/WMO_Region_4_North_and_Central_America/test.zip';
 test('all modes use independent global ranges and viewport-relative heights',()=>{
- assert.equal(Object.keys(C.modes).length,24);
+ assert.equal(Object.keys(C.modes).length,25);
  const ranges={elevation:{min:-350,max:5635},heating:{min:-50,max:25}};
- assert.equal(C.beamLength('elevation',-350,300,ranges),6);
- assert.ok(Math.abs(C.beamLength('elevation',5635,300,ranges)-90)<1e-9);
- assert.equal(C.beamLength('heating',-50,300,ranges),6);
- assert.ok(Math.abs(C.beamLength('heating',25,300,ranges)-90)<1e-9);
- for(const size of [280,320,390,430,680,900])assert.ok(.37*size*1.30+1.5<size/2);
+ assert.equal(C.beamLength('elevation',-350,300,ranges),9);
+ assert.ok(Math.abs(C.beamLength('elevation',5635,300,ranges)-120)<1e-9);
+ assert.equal(C.beamLength('heating',-50,300,ranges),9);
+ assert.ok(Math.abs(C.beamLength('heating',25,300,ranges)-120)<1e-9);
+ for(const size of [280,320,390,430,680,900])assert.ok(.32*size*1.40+1.5<size/2);
  assert.equal(C.beamLength('elevation',null,300,ranges),0);
  assert.equal(C.valueOf('hdd',{}),null);
  assert.equal(C.valueOf('hdd',{hdd:0}),0);
@@ -71,7 +71,7 @@ test('both compact selectors are below globe and renderer receives source featur
 
 test('shared persistent theme covers homepage and Atlas and preserves station layers',()=>{const theme=read('site-theme.js');assert.match(theme,/prefers-color-scheme: dark/);assert.match(theme,/localStorage\.setItem\('kq-theme'/);assert.match(theme,/\^\(hero-\|kq-\)/);for(const file of ['index.html','classic/ace.html'])assert.match(read(file),/data-kq-theme-select/);for(const file of ['homepage-globe.js','classic/atlas-ui.js'])assert.match(read(file),/KQTheme\?\.applyMap\(map\)/);});
 
-test('distinct color bands use actual distribution thresholds while height stays linear',()=>{const manifest=JSON.parse(read('atlas-data/climate-metadata.json'));for(const [k,r] of Object.entries(manifest.ranges)){assert.equal(r.colorBreaks.length,4);const samples=[r.min,...r.colorBreaks.map((b,i)=>(b+(r.colorBreaks[i+1]??r.max))/2)];assert.equal(new Set(samples.map(v=>C.rgbaColor(k,v,manifest.ranges))).size,5);assert.ok(Math.abs(C.beamLength(k,r.min,100,manifest.ranges)-2)<1e-9);assert.ok(Math.abs(C.beamLength(k,r.max,100,manifest.ranges)-30)<1e-9);assert.ok(Math.abs(C.beamLength(k,(r.min+r.max)/2,100,manifest.ranges)-16)<1e-9);}});
+test('distinct color bands use actual distribution thresholds while height stays linear',()=>{const manifest=JSON.parse(read('atlas-data/climate-metadata.json'));for(const [k,r] of Object.entries(manifest.ranges)){assert.equal(r.colorBreaks.length,4);const samples=[r.min,...r.colorBreaks.map((b,i)=>(b+(r.colorBreaks[i+1]??r.max))/2)];assert.equal(new Set(samples.map(v=>C.rgbaColor(k,v,manifest.ranges))).size,5);assert.ok(Math.abs(C.beamLength(k,r.min,100,manifest.ranges)-3)<1e-9);assert.ok(Math.abs(C.beamLength(k,r.max,100,manifest.ranges)-40)<1e-9);assert.ok(Math.abs(C.beamLength(k,(r.min+r.max)/2,100,manifest.ranges)-21.5)<1e-9);}});
 
 test('NOAA observed layers are independently labeled and snapshot matched',async()=>{
  const {webcrypto}=require('node:crypto');const messages=[];
@@ -81,7 +81,24 @@ test('NOAA observed layers are independently labeled and snapshot matched',async
  const result=messages.findLast(m=>m.type==='ready'),d=JSON.parse(read('atlas-data/noaa-2024.json'));
  assert.equal(messages.filter(m=>m.type==='metadata-error').length,0);
  for(const [k,r] of Object.entries(d.ranges)){const v=result.features.features.map(f=>f.properties[k]).filter(Number.isFinite).sort((a,b)=>a-b);assert.equal(v.length,d.records.length);assert.equal(v[0],r.min);assert.equal(v.at(-1),r.max);assert.equal(result.coverage[k],d.records.length);assert.equal(result.ranges[k].count,d.records.length);}
- assert.equal(result.coverage.designRH,undefined);
+ assert.equal(result.coverage.designRH,undefined);assert.equal(result.coverage.thermalZone,JSON.parse(read('atlas-data/thermal-zones.json')).count);
  assert.match(read('index.html'),/value="designRH" disabled/);
  assert.match(read('index.html'),/NOAA 2024 observed hot-weather state/);
+});
+
+test('needles project base and radial altitude through the same transform, omit hidden stations',()=>{
+ const calls=[],loc=[30,45];let hidden=false;
+ const map={project(a){calls.push(['base',a]);return {x:50,y:60}},transform:{isLocationOccluded(){return hidden},locationToScreenPoint(ll,t){calls.push(['tip',ll,t.getElevationForLngLatZoom()]);return {x:80,y:90}}}};
+ assert.deepEqual(C.needleProjection(map,loc,40,100,true),{x:50,y:60,x2:80,y2:90});assert.equal(calls[1][2],.4*6371008.8);
+ hidden=true;assert.equal(C.needleProjection(map,loc,40,100,true),null);
+ assert.deepEqual(C.needleProjection(map,loc,40,100,false),{x:50,y:60,x2:50,y2:20});
+ assert.equal(C.needleProjection({project:map.project},loc,40,100,true),null);
+});
+test('thermal screening has nine discrete colors and ascending heights; actual station records match cached degree days',()=>{
+ const d=JSON.parse(read('atlas-data/thermal-zones.json')),m=JSON.parse(read('atlas-data/climate-metadata.json')),ranges={thermalZone:{min:0,max:8}};
+ assert.equal(d.snapshotSha256,m.snapshotSha256);assert.equal(d.count,d.records.length);
+ assert.equal(new Set(Array.from({length:9},(_,i)=>C.rgbaColor('thermalZone',i,ranges))).size,9);
+ assert.equal(C.beamLength('thermalZone',0,100,ranges),3);assert.equal(C.beamLength('thermalZone',8,100,ranges),40);
+ const by=new Map(d.records);let count=0;for(const f of m.files){for(const a of JSON.parse(read('atlas-data/climate-factual/'+f.name))){const h=a[4],c=a[5];if(!Number.isFinite(h)||h<0||h>25000||!Number.isFinite(c)||c<0||c>25000)continue;const z=c>6000?0:c>5000?1:c>3500?2:h<=2000?3:h<=3000?4:h<=4000?5:h<=5000?6:h<=7000?7:8;const candidates=(c>3500?1:h<=4000?1:0)+(h>4000?1:0);if(candidates===1){assert.equal(by.get(a[0]),z);count++;}else assert.equal(by.has(a[0]),false);}}
+ assert.equal(count,d.count);
 });
