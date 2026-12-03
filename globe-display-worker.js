@@ -19,8 +19,22 @@ async function metadata(){
  }catch(e){postMessage({type:'metadata-error',message:e.message||'Climate data request failed'});return new Map();}
 }
 
+async function readNoaa(name,digest){
+ const res=await fetch('atlas-data/'+name+'.json?v=full1',{credentials:'same-origin',cache:'reload',signal:AbortSignal.timeout(20000)});if(!res.ok)throw Error('NOAA catalogue unavailable');const d=await res.json();
+ if(d.year!==2024||d.snapshotSha256!==digest)throw Error('NOAA snapshot mismatch');
+ if(d.version===1)return d;
+ if(d.version!==2||!Number.isInteger(d.count)||d.count<1||d.count>rows.length||!Number.isInteger(d.attempted)||d.attempted<d.count||d.attempted>rows.length||!Array.isArray(d.files)||d.files.length<1||d.files.length>42)throw Error('Invalid NOAA manifest');
+ const names=new Set(),records=[];
+ for(let i=0;i<d.files.length;i+=4){
+  const chunks=await Promise.all(d.files.slice(i,i+4).map(async f=>{
+   if(!f||typeof f.name!=='string'||!f.name.startsWith(name+'-')||!/^\d{2}\.json$/.test(f.name.slice(name.length+1))||names.has(f.name)||!Number.isInteger(f.count)||f.count<1||f.count>500||!/^[a-f0-9]{64}$/.test(f.sha256))throw Error('Invalid NOAA shard');names.add(f.name);
+   const r=await fetch('atlas-data/noaa-full/'+f.name+'?sha='+f.sha256,{credentials:'same-origin',signal:AbortSignal.timeout(30000)});if(!r.ok)throw Error('NOAA shard unavailable');const b=await r.arrayBuffer(),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');if(hash!==f.sha256)throw Error('NOAA shard checksum mismatch');const a=JSON.parse(new TextDecoder().decode(b));if(!Array.isArray(a)||a.length!==f.count)throw Error('NOAA shard count mismatch');return a;
+  }));for(const a of chunks)records.push(...a);
+ }
+ if(records.length!==d.count)throw Error('Incomplete NOAA catalogue');return {...d,version:1,records};
+}
 async function loadTemperatures(digest){
- const res=await fetch('atlas-data/noaa-2024-temperatures.json?v=1',{credentials:'same-origin',signal:AbortSignal.timeout(20000)});if(!res.ok)throw Error('Temperature catalogue unavailable');const d=await res.json();
+ const d=await readNoaa('noaa-2024-temperatures',digest);
  if(d.version!==1||d.year!==2024||d.snapshotSha256!==digest||!Array.isArray(d.records)||d.records.length>rows.length)throw Error('Temperature snapshot mismatch');
  const keys=['obsCold','obsHot','obsTemperatureRange'],next=new Map();
  for(const r of d.records){if(!Number.isInteger(r.id)||!rows[r.id]||next.has(r.id)||!/^\d{11}$/.test(r.noaa)||String(rows[r.id][3]).trim()!==r.noaa.slice(0,6)||!Number.isInteger(r.temperatureHours)||r.temperatureHours<6500||r.temperatureHours>8784||!Array.isArray(r.temperatures)||r.temperatures.length!==3||r.temperatures.some(v=>!Number.isFinite(v))||r.temperatures[0]<-80||r.temperatures[1]>65||r.temperatures[1]<r.temperatures[0]||Math.abs(r.temperatures[1]-r.temperatures[0]-r.temperatures[2])>.001)throw Error('Invalid temperature record');next.set(r.id,Object.fromEntries(keys.map((k,i)=>[k,r.temperatures[i]])));}
@@ -33,7 +47,7 @@ async function loadThermal(digest){
  if(JSON.stringify(counts)!==JSON.stringify(d.counts))throw Error('Thermal zone counts mismatch');thermalZones=next;globalRanges.thermalZone={min:0,max:8,count:next.size};
 }
 async function loadObserved(digest){
- const res=await fetch('atlas-data/noaa-2024.json?v=1',{credentials:'same-origin',signal:AbortSignal.timeout(20000)});if(!res.ok)throw Error('Observation catalogue unavailable');const d=await res.json();
+ const d=await readNoaa('noaa-2024',digest);
  if(d.version!==1||d.year!==2024||d.snapshotSha256!==digest||!Array.isArray(d.records)||d.records.length>rows.length)throw Error('Observation identity mismatch');
  const keys=['obsWetBulb','obsRH','obsHumidityRatio','obsDewPoint','obsEnthalpy','obsMoistDensity'];const limits=[[-80,65],[0,100],[0,100],[-80,65],[-100,300],[.2,2]];
  const next=new Map();
