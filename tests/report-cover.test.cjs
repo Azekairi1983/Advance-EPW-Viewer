@@ -227,3 +227,18 @@ test('a timed-out print does not permanently cache a missing photograph',async()
  const second=await mod.exports.prepare(frame(),snap,{photo:true,waitMs:100});
  assert.equal(second.photo,true);assert.equal(second.state,'ready');
 });
+
+test('reviewed Yemen images use original licensed files with city versus national labeling',async()=>{
+ const api=require('../classic/report-cover-presentation.js');
+ const candidates=api.verifiedCommonsCandidates('ye','Sanaa Intl AP, SH, YEM');
+ assert.equal(candidates.length,2);
+ for(const p of candidates){assert.equal(p.scope,'city');assert.equal(p.provider,'Wikimedia Commons');assert.ok(api.allowedLicense(p.license));assert.match(p.url,/^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\//);assert.ok(p.artist);}
+ assert.ok(api.verifiedCommonsCandidates('ye','Aden, YEM').every(p=>p.scope==='national'));
+ assert.equal(api.verifiedCommonsCandidates('ca','Vancouver').length,0);
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
+ const calls=[],photo={data:'data:image/jpeg;base64,AA==',title:'Qualified second original'};
+ const patched=source.replace("()=>directPhoto(p)","()=>mock(p)");
+ const mod={exports:{}};new Function('module','mock',patched)(mod,async p=>{calls.push(p.artist);return calls.length===2?photo:null;});
+ assert.equal(await mod.exports.selectPhoto(null,'ye','Sanaa Intl AP, SH, YEM',()=>true,{}),photo);
+ assert.deepEqual(calls,['stepnout','Matt May']);
+});

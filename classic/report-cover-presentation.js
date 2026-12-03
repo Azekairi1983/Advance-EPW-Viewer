@@ -32,16 +32,16 @@ async function localPhoto(station){
    const license=text(m.LicenseShortName?.value),artist=text(m.Artist?.value);
    if(!i||i.mime!=='image/jpeg'||i.width<1600||i.height<900||i.width/i.height<1.1||!allowedLicense(license)||!artist||artist.length>200||m.Restrictions?.value||!p.coordinates?.length)continue;
    if(!/\b(building|architecture|skyline|tower|cityscape|terminal|palace|mosque|church|cathedral|hotel|museum|station|city hall|office|facade|façade|skyscraper)\b/i.test(label)||/\b(interior|portrait|selfie|diagram|map|logo|aerial map|construction site|aircraft)\b/i.test(title))continue;
-   const url=wikiImageUrl(i.thumburl)||wikiImageUrl(i.url),source=urlAt(i.descriptionurl,'commons.wikimedia.org');
+   const urls=[...new Set([wikiImageUrl(i.thumburl),wikiImageUrl(i.url)].filter(Boolean))],source=urlAt(i.descriptionurl,'commons.wikimedia.org');
    const licenseUrl=urlAt(m.LicenseUrl?.value,'creativecommons.org');
-   if(!url||!source||(/^CC /i.test(license)&&!licenseUrl))continue;
+   if(!urls.length||!source||(/^CC /i.test(license)&&!licenseUrl))continue;
    const q=p.coordinates[0];if(!Number.isFinite(q.lat)||!Number.isFinite(q.lon))continue;
    const delta=Math.hypot((q.lat-lat)*111,(q.lon-lon)*111*Math.cos(lat*Math.PI/180));if(delta>12)continue;
    const score=(/\b(skyline|cityscape|architecture|building|tower|skyscraper)\b/i.test(title)?5:0)+Math.min(i.width/2000,2)-delta/12;
-   candidates.push({title,artist,license,licenseUrl,source,url,score});
+   candidates.push({title,artist,license,licenseUrl,source,urls,score});
   }
   candidates.sort((a,b)=>b.score-a.score);
-  for(const p of candidates.slice(0,3)){try{const data=await hdImage(p.url,signal);if(data)return {...p,data};}catch{if(signal.aborted)break;}}
+  for(const p of candidates.slice(0,3))for(const url of p.urls){if(signal.aborted)return null;try{const data=await hdImage(url,signal);if(data)return {...p,data};}catch{if(signal.aborted)return null;}}
   return null;
  },8000);
 }
@@ -75,6 +75,17 @@ const directPhotos={
  us:{title:'United States Capitol, Washington, D.C.',artist:'Optical Chemist',source:'https://www.pexels.com/photo/united-states-capitol-building-in-washington-dc-33347798/',url:'https://images.pexels.com/photos/33347798/pexels-photo-33347798.jpeg?cs=srgb&fm=jpg&w=1920',scope:'national'},
  id:{title:'Selamat Datang Monument and skyline, Jakarta, Indonesia',artist:'Jeffry Surianto',source:'https://www.pexels.com/photo/jakarta-cityscape-with-iconic-landmark-34786065/',url:'https://images.pexels.com/photos/34786065/pexels-photo-34786065.jpeg?cs=srgb&fm=jpg&w=1920',scope:'national'}
 };
+// Reviewed original image links with explicit attribution and license, no persistent image copy.
+const verifiedCommons={
+ ye:[
+ {title:"Old Sana'a architecture, Yemen",artist:"stepnout",source:"https://commons.wikimedia.org/wiki/File:Old_Sana%27a_skyline.jpg",url:"https://upload.wikimedia.org/wikipedia/commons/4/44/Old_Sana%27a_skyline.jpg",provider:"Wikimedia Commons",license:"CC BY 2.0",licenseUrl:"https://creativecommons.org/licenses/by/2.0/"},
+ {title:"Old City of Sana'a skyline, Yemen",artist:"Matt May",source:"https://commons.wikimedia.org/wiki/File:Old_City_Sana%27a_skyline.jpg",url:"https://upload.wikimedia.org/wikipedia/commons/6/60/Old_City_Sana%27a_skyline.jpg",provider:"Wikimedia Commons",license:"CC BY 2.0",licenseUrl:"https://creativecommons.org/licenses/by/2.0/"}
+ ]
+};
+function verifiedCommonsCandidates(code,location){
+ const city=code==='ye'&&/\bsan(?:a[.'’\s]?a|aa)\b/i.test(String(location||'').replace(/\./g,' '));
+ return (verifiedCommons[code]||[]).map(p=>({...p,scope:city?'city':'national'}));
+}
 function verifiedDirect(code,location){let p;if(code==='id'&&/\bsurabaya\b/i.test(location||''))p=directPhotos.surabaya;else if(code==='es'&&/\bmadrid\b/i.test(location||''))p={...directPhotos.es,scope:'city'};else p=directPhotos[code];return p?{...p,provider:'Pexels',license:'Pexels License',licenseUrl:'https://www.pexels.com/legal-pages/license/'}:null;}
 async function directPhoto(p){if(!p)return null;const url=urlAt(p.url,'images.pexels.com')||wikiImageUrl(p.url);if(!url)return null;
  const data=await timed(signal=>hdImage(url,signal),4500);return data?{...p,data}:null;
@@ -126,7 +137,7 @@ const photoDiagnostics=new WeakMap();
 function photoDiagnostic(snapshot){return (photoDiagnostics.get(snapshot)||[]).join('; ');}
 function photoNote(snapshot,message){if(snapshot)photoDiagnostics.set(snapshot,[...(photoDiagnostics.get(snapshot)||[]),message]);}
 // Upper bound covers every sequential provider's timeout, including nested Commons lookups.
-const PHOTO_SEARCH_BUDGET_MS=65000;
+const PHOTO_SEARCH_BUDGET_MS=75000;
 async function pixabayPhoto(code,snapshot){
  if(!code||!root.firebaseAuth?.currentUser){if(snapshot)photoNote(snapshot,'Pixabay sign-in unavailable');return null;}
  return timed(async signal=>{
@@ -171,8 +182,9 @@ async function openversePhoto(code){
 async function selectPhoto(station,code,location,active=()=>true,snapshot){
  if(!code)return null;
  if(snapshot)photoDiagnostics.delete(snapshot);
- const candidate=verifiedDirect(code,location),review=reviewedLandmark(code,location);
+ const candidate=verifiedDirect(code,location),review=reviewedLandmark(code,location),commons=verifiedCommonsCandidates(code,location);
  const sources=[
+ ...commons.map(p=>['Wikimedia reviewed original',()=>directPhoto(p)]),
  ...(candidate?[['Pexels',()=>directPhoto(candidate)]]:[]),
  ['Pixabay',()=>pixabayPhoto(code,snapshot)],
  ['Openverse',()=>openversePhoto(code)],
@@ -374,5 +386,5 @@ async function prepare(frame,snapshot,options={}){
  await boundedResult(Promise.allSettled([...d.querySelectorAll('.kq-report-cover img')].map(img=>img.decode?.())),500);
  return {photo:Boolean(photo),state:photoState(snapshot)};
 }
-const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect,firstQualified,reuseStudyPhoto,preparePhoto,photoState,pendingPhoto,boundedResult,photoDiagnostic,coverArt,PHOTO_SEARCH_BUDGET_MS,selectPhoto};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
+const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect,firstQualified,reuseStudyPhoto,preparePhoto,photoState,pendingPhoto,boundedResult,photoDiagnostic,coverArt,PHOTO_SEARCH_BUDGET_MS,selectPhoto,verifiedCommonsCandidates};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
 })(typeof window!=='undefined'?window:globalThis);
