@@ -1,6 +1,6 @@
 /* Presentation only: public station metadata. No EPW downloads or engineering analysis. */
 'use strict';
-importScripts('homepage-climate.js?v=7');
+importScripts('homepage-climate.js?v=8');
 const {validRecord,valueOf,modes}=self.KQClimateMetadata;
 let rows=[],properties=[],enriched=false,snapshotBytes=null,globalRanges={},observed=new Map(),thermalZones=new Map();
 async function metadata(){
