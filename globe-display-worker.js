@@ -15,6 +15,7 @@ self.onmessage=async({data:m})=>{
  try{
   if(m.type==='snapshot'||m.type==='enrich'){
    if(m.type==='enrich'&&(!rows.length||enriched))return;
+   if(m.type==='enrich')enriched=true;
    const records=m.type==='enrich'?await metadata():new Map();
    let s={version:1,stations:rows};if(m.type==='snapshot'){const r=await fetch('atlas-data/stations.json',{credentials:'same-origin',signal:AbortSignal.timeout(30000)});if(!r.ok)throw Error('Station catalogue unavailable');s=await r.json();}else enriched=true;
    if(s.version!==1||!Array.isArray(s.stations)||s.stations.length>150000)throw Error('Invalid display data');
