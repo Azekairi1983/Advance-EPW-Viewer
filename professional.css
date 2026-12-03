@@ -139,3 +139,17 @@ html[data-kq-motion="reduced"]{scroll-behavior:auto!important}
 .product-site .hero-climate-controls .hero-climate-ramp{height:4px;margin:0 0 2px}
 @media (hover:none),(max-width:780px){.product-site .hero-climate-controls select{min-height:44px;font-size:16px;max-width:190px}.product-site .hero-climate-controls{max-width:215px}}
 @media(prefers-reduced-motion:reduce){.product-site .hero-climate-controls select{transition:none}}
+
+/* One small row; preserve native dropdown behavior and accessible names. */
+.product-site .hero-globe-controls{position:relative;z-index:5;display:flex;align-items:center;justify-content:center;gap:8px;max-width:100%;margin:0 auto;min-height:34px}
+.product-site .hero-globe-controls .hero-climate-controls,.product-site .hero-globe-controls .hero-experience{display:flex;align-items:center;gap:3px;flex:0 1 auto;min-width:0;width:auto;margin:0;padding:0;border:0;background:transparent;border-radius:0;color:#c1dcdd;font:11px/1.3 system-ui}
+.product-site .hero-globe-controls label{flex:none;opacity:.75}
+.product-site .hero-globe-controls select{appearance:auto;min-width:0;width:auto;max-width:155px;min-height:32px;padding:3px 4px;border:1px solid transparent;background:#102f3240;border-radius:4px;color:#d0e5e5;font:11px/1.3 system-ui;text-overflow:ellipsis;cursor:pointer}
+.product-site .hero-globe-controls .hero-experience select{max-width:115px}
+.product-site .hero-globe-controls select:hover,.product-site .hero-globe-controls select:focus{border-color:#82b8b580;background:#193e47}
+.product-site .hero-climate-feedback{width:min(100%,260px);margin:0 auto;font:10px/1.3 system-ui;color:#c1dcdd}
+.product-site .hero-climate-feedback p{margin:2px 0 0}
+.product-site .hero-climate-feedback [hidden]{display:none!important}
+.product-site .hero-atlas:has(#hero-climate-mode option[value="coordinates"]:checked) .hero-climate-feedback{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+.product-site .globe-spin-control{top:48px}
+@media(hover:none),(max-width:780px){.product-site .hero-globe-controls select{min-height:44px;font-size:16px;max-width:clamp(90px,39vw,155px)}.product-site .hero-globe-controls .hero-experience select{max-width:clamp(75px,30vw,115px)}.product-site .globe-spin-control{top:56px}}
