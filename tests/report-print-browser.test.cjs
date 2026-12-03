@@ -51,3 +51,16 @@ test('Chromium prints the same full-size Letter cover for every edition, includi
   }
  }finally{await browser.close();fs.rmSync(temp,{recursive:true,force:true});}
 });
+
+test('component schedule gives the rationale a majority of printable width and wraps long labels',async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/google-chrome',args:['--no-sandbox']});
+ try{
+  const page=await browser.newPage({viewport:{width:800,height:1050}});
+  await page.setContent('<html><head><style>table{width:100%;border-collapse:collapse;font-size:9pt}th,td{text-align:left;padding:6px}</style></head><body><header><h1>Engineering Report</h1></header><section class="kq-component-performance"><table><thead><tr><th>Component / application</th><th>Performance range to evaluate</th><th>Climate rationale and qualification</th></tr></thead><tbody><tr><td>Above-grade wall · steel-framed U<p class="meta">Nonresidential; conditional zone 3; check assembly and exceptions.</p></td><td>0.0284–0.077 Btu/h·ft²·°F</td><td>Target 0.0284 Btu/h·ft²·°F. '+('Wall conduction and thermal bridges govern the heat flux. '.repeat(12))+'</td></tr></tbody></table></section><table id="other"><tr><td>Reference</td><td>Value</td><td>Notes</td></tr></table></body></html>');
+  await page.addScriptTag({content:formatter});await page.evaluate(sample=>prepareReportPrint(document,sample),sample);
+  await page.emulateMedia({media:'print'});
+  const m=await page.evaluate(()=>{const t=document.querySelector('.kq-component-performance table'),c=[...t.tBodies[0].rows[0].cells],w=t.getBoundingClientRect().width;return {shares:c.map(x=>x.getBoundingClientRect().width/w),wrap:c.map(x=>getComputedStyle(x).whiteSpace),fonts:c.map(x=>parseFloat(getComputedStyle(x).fontSize)),meta:parseFloat(getComputedStyle(c[0].querySelector('.meta')).fontSize),other:[...document.querySelector('#other tr').cells].map(x=>x.getBoundingClientRect().width/document.querySelector('#other').getBoundingClientRect().width),overflow:c.some(x=>x.scrollWidth>x.clientWidth+2)};});
+  assert.ok(m.shares[2]>.54&&m.shares[2]<.58,JSON.stringify(m));assert.ok(m.shares[0]<.25&&m.shares[1]<.23);
+  assert.ok(m.wrap.every(x=>x==='normal'));assert.ok(m.fonts[2]<m.fonts[0]&&m.fonts[2]>=10.5);assert.ok(m.meta<m.fonts[0]);assert.ok(!m.overflow);assert.ok(m.other.every(x=>Math.abs(x-1/3)<.03));
+ }finally{await browser.close();}
+});
