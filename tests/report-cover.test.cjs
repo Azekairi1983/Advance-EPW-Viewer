@@ -191,3 +191,39 @@ test('PDF export names are concise and distinguish editions while preserving sou
  const doc=new JSDOM('<html><head></head><body><header><h1>Full Report</h1></header></body></html>').window.document;
  assert.equal(formatter(doc,{location:'São Paulo, BRA',reportSource:'BRA_station.epw'}),'KlimaKoIQ_São_Paulo_BRA_Full');
 });
+
+test('quality-rejected Pixabay advances to Openverse and then Wikimedia',async()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
+ const calls=[],photo={title:'Qualified Commons photo',data:'data:image/jpeg;base64,AA==',scope:'national'};
+ // Inject provider outcomes at the actual selector boundary without live network or credentials.
+ const patched=source
+ .replace("()=>pixabayPhoto(code,snapshot)","()=>mock('Pixabay')")
+ .replace("()=>openversePhoto(code)","()=>mock('Openverse')")
+ .replace("const local=await localPhoto(station)","const local=await mock('Wikimedia nearby')")
+ .replace("()=>nationalPhoto(code)","()=>mock('Wikimedia national')");
+ const mod={exports:{}};new Function('module','mock',patched)(mod,async name=>{calls.push(name);return name==='Wikimedia national'?photo:null;});
+ const snapshot={};assert.equal(await mod.exports.selectPhoto(null,'ca','Vancouver, CAN',()=>true,snapshot),photo);
+ assert.deepEqual(calls,['Pixabay','Openverse','Wikimedia nearby','Wikimedia national']);
+ assert.match(mod.exports.photoDiagnostic(snapshot),/Pixabay no qualifying photograph.*Openverse no qualifying photograph.*Wikimedia national qualified/);
+ assert.ok(mod.exports.PHOTO_SEARCH_BUDGET_MS>=56500);
+});
+test('canceled photo searches are immediately retryable instead of cached as failures',async()=>{
+ const snapshot={},photo={title:'HD'};let active=true;
+ assert.equal(await pendingPhoto(snapshot,async()=>{active=false;return null;},()=>active),null);
+ assert.equal(photoState(snapshot),'idle');
+ assert.equal(await pendingPhoto(snapshot,async()=>photo),photo);
+});
+test('a timed-out print does not permanently cache a missing photograph',async()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
+ const patched=source.replace("flagForStudy(snapshot,code),900","Promise.resolve(null),900")
+ .replace("()=>selectPhoto(snapshot.dashboard?.station,code,location,active,snapshot)","()=>mock()");
+ let finish;const photo={title:'Qualified later',data:'data:image/jpeg;base64,AA==',scope:'national',artist:'Test',license:'Public domain',source:'https://commons.wikimedia.org/wiki/File:Test.jpg'};
+ const mod={exports:{}};new Function('module','mock',patched)(mod,()=>new Promise(resolve=>{finish=resolve;}));
+ const snap={location:'Vancouver, CAN',reportSource:'CAN_station.epw'};
+ const frame=()=>({isConnected:true,contentDocument:new JSDOM('<html><head></head><body><header><h1>Engineering Report</h1></header></body></html>').window.document});
+ const first=await mod.exports.prepare(frame(),snap,{photo:true,waitMs:5});
+ assert.equal(first.photo,false);assert.equal(first.state,'preparing');
+ finish(photo);await Promise.resolve();await Promise.resolve();await Promise.resolve();
+ const second=await mod.exports.prepare(frame(),snap,{photo:true,waitMs:100});
+ assert.equal(second.photo,true);assert.equal(second.state,'ready');
+});
