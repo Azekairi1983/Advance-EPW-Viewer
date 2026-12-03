@@ -4,6 +4,7 @@ const vm=require('node:vm');
 const fs=require('node:fs');
 const path=require('node:path');
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
+const readNoaa=name=>{const d=JSON.parse(read('atlas-data/'+name+'.json'));return d.version===1?d:{...d,records:d.files.flatMap(f=>JSON.parse(read('atlas-data/noaa-full/'+f.name)))};};
 const C=require('../homepage-climate.js');
 const archive='/WMO_Region_4_North_and_Central_America/test.zip';
 test('all modes use independent global ranges and viewport-relative heights',()=>{
@@ -78,10 +79,10 @@ test('NOAA observed layers are independently labeled and snapshot matched',async
  const sandbox={crypto:webcrypto,TextDecoder,AbortSignal,postMessage:m=>messages.push(m),fetch:async u=>{const bytes=fs.readFileSync(path.join(__dirname,'..',u.split('?')[0]));return {ok:true,arrayBuffer:async()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),json:async()=>JSON.parse(bytes)};}};
  sandbox.self=sandbox;sandbox.globalThis=sandbox;const context=vm.createContext(sandbox);sandbox.importScripts=()=>vm.runInContext(read('homepage-climate.js'),context);vm.runInContext(read('globe-display-worker.js'),context);
  await sandbox.onmessage({data:{type:'snapshot'}});await sandbox.onmessage({data:{type:'enrich'}});
- const result=messages.findLast(m=>m.type==='ready'),d=JSON.parse(read('atlas-data/noaa-2024.json'));
+ const result=messages.findLast(m=>m.type==='ready'),d=readNoaa('noaa-2024');
  assert.equal(messages.filter(m=>m.type==='metadata-error').length,0);
  for(const [k,r] of Object.entries(d.ranges)){const v=result.features.features.map(f=>f.properties[k]).filter(Number.isFinite).sort((a,b)=>a-b);assert.equal(v.length,d.records.length);assert.equal(v[0],r.min);assert.equal(v.at(-1),r.max);assert.equal(result.coverage[k],d.records.length);assert.equal(result.ranges[k].count,d.records.length);}
- const td=JSON.parse(read('atlas-data/noaa-2024-temperatures.json'));for(const [k,r] of Object.entries(td.ranges)){assert.equal(result.coverage[k],td.records.length);assert.equal(result.ranges[k].count,r.count);const v=result.features.features.map(f=>f.properties[k]).filter(Number.isFinite);assert.equal(Math.min(...v),r.min);assert.equal(Math.max(...v),r.max);}assert.equal(result.coverage.designRH,undefined);assert.equal(result.coverage.thermalZone,JSON.parse(read('atlas-data/thermal-zones.json')).count);
+ const td=readNoaa('noaa-2024-temperatures');for(const [k,r] of Object.entries(td.ranges)){assert.equal(result.coverage[k],td.records.length);assert.equal(result.ranges[k].count,r.count);const v=result.features.features.map(f=>f.properties[k]).filter(Number.isFinite);assert.equal(Math.min(...v),r.min);assert.equal(Math.max(...v),r.max);}assert.equal(result.coverage.designRH,undefined);assert.equal(result.coverage.thermalZone,JSON.parse(read('atlas-data/thermal-zones.json')).count);
  assert.match(read('index.html'),/value="designRH" disabled/);
  assert.match(read('index.html'),/NOAA 2024 observed hot-weather state/);
 });
@@ -104,3 +105,11 @@ test('thermal screening has nine discrete colors and ascending heights; actual s
 });
 
 test('geography-first rendering preserves station coverage and prioritizes map labels',()=>{const c=read('homepage-climate.js'),g=read('homepage-globe.js');assert.match(c,/for\(const f of stationFeatures\)/);assert.match(c,/\[\.48,\.27,\.12\]/);assert.match(c,/label_country\|label_continent/);assert.ok(c.indexOf('ctx.fillText(name')>c.indexOf('ctx.stroke(g.lines)'));assert.match(g,/boundary_2/);assert.match(g,/climateMode==='coordinates'\?\.95:\.22/);});
+
+test('full NOAA manifest loader validates checksum and rejects damaged shards',async()=>{
+ const {webcrypto,createHash}=require('node:crypto');const data=[{id:5,values:[1,2,3,4,5,6]}],bytes=Buffer.from(JSON.stringify(data)),digest='a'.repeat(64),hash=createHash('sha256').update(bytes).digest('hex');let damaged=false;
+ const manifest={version:2,year:2024,snapshotSha256:digest,count:1,attempted:1,files:[{name:'noaa-2024-00.json',count:1,sha256:hash}]};
+ const sandbox={crypto:webcrypto,TextDecoder,AbortSignal,postMessage:()=>{},fetch:async u=>u.includes('noaa-full/')?{ok:true,arrayBuffer:async()=>{const b=damaged?Buffer.from('[]'):bytes;return b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength)}}:{ok:true,json:async()=>manifest}};
+ sandbox.self=sandbox;const context=vm.createContext(sandbox);sandbox.importScripts=()=>vm.runInContext(read('homepage-climate.js'),context);vm.runInContext(read('globe-display-worker.js')+'\nrows=Array(10).fill([]);',context);
+ const good=await vm.runInContext('readNoaa("noaa-2024","'+digest+'")',context);assert.equal(good.records.length,1);damaged=true;await assert.rejects(vm.runInContext('readNoaa("noaa-2024","'+digest+'")',context),/checksum mismatch/);
+});
