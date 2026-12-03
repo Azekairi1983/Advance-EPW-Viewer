@@ -1,8 +1,8 @@
 /* Presentation only: public station metadata. No EPW downloads or engineering analysis. */
 'use strict';
-importScripts('homepage-climate.js?v=1');
-const {validRecord,valueOf}=self.KQClimateMetadata;
-let rows=[],properties=[];
+importScripts('homepage-climate.js?v=2');
+const {validRecord,valueOf,modes}=self.KQClimateMetadata;
+let rows=[],properties=[],enriched=false;
 async function metadata(){
  try{
   const res=await fetch('atlas-data/climate-metadata.json',{credentials:'same-origin',signal:AbortSignal.timeout(10000)});
@@ -13,9 +13,10 @@ async function metadata(){
 }
 self.onmessage=async({data:m})=>{
  try{
-  if(m.type==='snapshot'){
-   const [r,records]=await Promise.all([fetch('atlas-data/stations.json',{credentials:'same-origin',signal:AbortSignal.timeout(30000)}),metadata()]);
-   if(!r.ok)throw Error('Station catalogue unavailable');const s=await r.json();
+  if(m.type==='snapshot'||m.type==='enrich'){
+   if(m.type==='enrich'&&(!rows.length||enriched))return;
+   const records=m.type==='enrich'?await metadata():new Map();
+   let s={version:1,stations:rows};if(m.type==='snapshot'){const r=await fetch('atlas-data/stations.json',{credentials:'same-origin',signal:AbortSignal.timeout(30000)});if(!r.ok)throw Error('Station catalogue unavailable');s=await r.json();}else enriched=true;
    if(s.version!==1||!Array.isArray(s.stations)||s.stations.length>150000)throw Error('Invalid display data');
    const counts=Array(8).fill(0),features=[],coverage={};rows=s.stations;properties=[];
    for(let id=0;id<rows.length;id++){
@@ -23,9 +24,9 @@ self.onmessage=async({data:m})=>{
     const region=Number(String(a[5][0]||'').match(/^\/WMO_Region_([1-7])_/i)?.[1]||0);
     counts[region]++;
     // Never combine climate fields across different dataset periods. Prefer the latest known TMYx period.
-    const paths=[...a[5]].sort((a,b)=>String(b).localeCompare(String(a))),match=paths.map(p=>records.get(p)).find(Boolean);
+    const end=p=>Number(String(p).match(/(?:19|20)\d{2}-((?:19|20)\d{2})\.zip$/)?.[1]||0);const paths=[...a[5]].sort((a,b)=>end(b)-end(a)||String(a).localeCompare(String(b))),match=paths.map(p=>records.get(p)).find(Boolean);
     const props={id,region,datasets:a[5].length,...(match||{})};properties[id]=props;
-    for(const k of ['elevation','hdd','cdd','cz','heating','cooling','datasets'])if(valueOf(k,props)!==null)coverage[k]=(coverage[k]||0)+1;
+    for(const k of Object.keys(modes).filter(k=>k!=='coordinates'))if(valueOf(k,props)!==null)coverage[k]=(coverage[k]||0)+1;
     features.push({type:'Feature',geometry:{type:'Point',coordinates:[a[2],a[1]]},properties:props});
    }
    postMessage({type:'ready',count:features.length,counts,coverage,features:{type:'FeatureCollection',features}});
