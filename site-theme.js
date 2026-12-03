@@ -18,12 +18,12 @@ function palette(layer){
  if(layer.type==='symbol')return {'text-color':'#c4d4dd','text-halo-color':'#14232e'};
  return {};
 }
-function applyMap(map){
+function applyMap(map,night=dark()){
  if(!map||!map.getStyle()?.layers)return;
  let saved=original.get(map);if(!saved){saved=new Map();original.set(map,saved);}
- for(const layer of map.getStyle().layers){const changes=palette(layer);for(const [prop,value] of Object.entries(changes)){const id=layer.id+'|'+prop;try{if(!saved.has(id))saved.set(id,map.getPaintProperty(layer.id,prop));map.setPaintProperty(layer.id,prop,dark()?value:saved.get(id));}catch{}}}
+ for(const layer of map.getStyle().layers){const changes=palette(layer);for(const [prop,value] of Object.entries(changes)){const id=layer.id+'|'+prop;try{if(!saved.has(id))saved.set(id,map.getPaintProperty(layer.id,prop));map.setPaintProperty(layer.id,prop,night?value:saved.get(id));}catch{}}}
 }
-root.KQTheme={setMode,applyMap,isNight:dark};
+root.KQTheme={setMode,applyMap,isNight:dark,getMode:()=>mode};
 function init(){for(const el of document.querySelectorAll('[data-kq-theme-select]'))el.addEventListener('change',()=>setMode(el.value));apply();}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 media.addEventListener?.('change',()=>{if(mode==='auto')apply();});root.addEventListener('storage',e=>{if(e.key==='kq-theme'&&['auto','day','night'].includes(e.newValue)){mode=e.newValue;apply();}});
