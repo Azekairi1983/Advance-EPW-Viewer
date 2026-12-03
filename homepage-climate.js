@@ -2,6 +2,12 @@
 (function(root){
 'use strict';
 const modes={
+ obsWetBulb:{label:"Observed wet bulb",unit:"°C · NOAA 2024 hot-weather observation",colors:["#26bfff","#39e6ad","#ffe24d","#ff8b2a","#e94777"]},
+ obsRH:{label:"Observed relative humidity",unit:"% · NOAA 2024 hot-weather observation",colors:["#ff9551","#ffd74d","#65e795","#27caff","#8c83ff"]},
+ obsHumidityRatio:{label:"Observed humidity ratio",unit:"g/kg dry air · NOAA 2024 hot-weather observation",colors:["#a68bff","#448bff","#22dce2","#52ea78","#ffe04b"]},
+ obsDewPoint:{label:"Observed dew point",unit:"°C · NOAA 2024 hot-weather observation",colors:["#857aff","#36b3ff","#2ce5b1","#ffdc45","#ff673e"]},
+ obsEnthalpy:{label:"Observed enthalpy",unit:"kJ/kg dry air · NOAA 2024 hot-weather observation",colors:["#2cbbff","#36e5a2","#ffdb42","#ff7b36","#f153bc"]},
+ obsMoistDensity:{label:"Observed moist-air density",unit:"kg/m³ · NOAA 2024 hot-weather observation",colors:["#ff7948","#ffe04b","#34df9b","#24cfff","#ab84ff"]},
  coordinates:{label:'Coordinates',unit:'Regional colors'},
  elevation:{label:'Elevation',unit:'m above sea level',min:-500,max:6000,colors:["#3289ff","#00d5a4","#ffe04b","#ff852d","#fff4e5"]},
  hdd:{label:'Heating degree-days',unit:'°C·days, base 18°C',min:0,max:10000,colors:["#ffd447","#2ddd9b","#25dfff","#4387ff","#c078ff"]},
@@ -77,6 +83,6 @@ function frame(now){raf=0;if(closed||!visible||document.hidden||mode==='coordina
 function schedule(){if(raf)cancelAnimationFrame(raf);raf=0;last=0;if(closed||!visible||document.hidden||mode==='coordinates'){clear();return;}raf=requestAnimationFrame(frame);}
 function invalidate(){dirty=true;if(!raf)schedule();}
 function setMode(v){mode=modes[v]?v:'coordinates';if(select)select.value=mode;refreshLegend();dirty=true;clear();schedule();root.dispatchEvent(new CustomEvent('kq-home-climate-mode',{detail:mode}));if(mode!=='coordinates')root.dispatchEvent(new CustomEvent('kq-home-climate-request'));}
-root.KQClimateGlobe={attach(m,host){map=m;canvas=document.createElement('canvas');canvas.className='hero-climate-beams';canvas.setAttribute('aria-hidden','true');host.append(canvas);ctx=canvas.getContext('2d');for(const e of ['move','resize','idle','sourcedata'])m.on(e,invalidate);invalidate();},setFeatures(f){stationFeatures=Array.isArray(f)?f:[];invalidate();},setCoverage(c,n,r){counts=c||{};ranges=r||{};total=n||0;if(Object.keys(counts).length)metadataLoaded=true;refreshLegend();invalidate();},setError(message){metadataError=message;refreshLegend();},setVisible(v){visible=v;schedule();},destroy(){closed=true;schedule();canvas?.remove();map=null;},describe(p){if(mode==='coordinates')return '';const v=valueOf(mode,p||{});return v===null?' · '+modes[mode].label+': unavailable':' · '+modes[mode].label+': '+(mode==='cz'?p.cz:v.toLocaleString())+' '+modes[mode].unit;}};
+root.KQClimateGlobe={attach(m,host){map=m;canvas=document.createElement('canvas');canvas.className='hero-climate-beams';canvas.setAttribute('aria-hidden','true');host.append(canvas);ctx=canvas.getContext('2d');for(const e of ['move','resize','idle','sourcedata'])m.on(e,invalidate);invalidate();},setFeatures(f){stationFeatures=Array.isArray(f)?f:[];invalidate();},setCoverage(c,n,r){counts=c||{};ranges=r||{};total=n||0;if(Object.keys(counts).length)metadataLoaded=true;refreshLegend();invalidate();},setError(message){metadataError=message;refreshLegend();},setVisible(v){visible=v;schedule();},destroy(){closed=true;schedule();canvas?.remove();map=null;},describe(p){if(mode==='coordinates')return '';const v=valueOf(mode,p||{});return v===null?' · '+modes[mode].label+': unavailable':' · '+modes[mode].label+': '+(mode==='cz'?p.cz:v.toLocaleString())+' '+modes[mode].unit+(mode.startsWith('obs')?' · representative hour '+p.noaaObservation+' UTC':'');}};
 select?.addEventListener('change',()=>setMode(select.value));root.addEventListener('kq-motion-change',schedule);document.addEventListener('visibilitychange',schedule);root.addEventListener('pagehide',()=>root.KQClimateGlobe.destroy(),{once:true});setMode('coordinates');
 })(typeof window==='undefined'?globalThis:window);
