@@ -153,3 +153,10 @@ html[data-kq-motion="reduced"]{scroll-behavior:auto!important}
 .product-site .hero-atlas:has(#hero-climate-mode option[value="coordinates"]:checked) .hero-climate-feedback{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
 .product-site .globe-spin-control{top:48px}
 @media(hover:none),(max-width:780px){.product-site .hero-globe-controls select{min-height:44px;font-size:16px;max-width:clamp(90px,39vw,155px)}.product-site .hero-globe-controls .hero-experience select{max-width:clamp(75px,30vw,115px)}.product-site .globe-spin-control{top:56px}}
+
+/* Controls below the globe, not across its top. */
+.product-site .hero-globe-controls{min-height:32px;gap:6px;opacity:.82;margin:2px auto 0}
+.product-site .hero-globe-controls:hover,.product-site .hero-globe-controls:focus-within{opacity:1}
+.product-site .hero-globe-controls select{background:transparent;font-size:11px}
+.product-site .globe-spin-control{top:12px}
+@media(hover:none),(max-width:780px){.product-site .hero-globe-controls select{font-size:12px;min-height:44px}.product-site .globe-spin-control{top:12px}}
