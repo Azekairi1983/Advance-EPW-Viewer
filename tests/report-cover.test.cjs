@@ -199,13 +199,14 @@ test('quality-rejected Pixabay advances to Openverse and then Wikimedia',async()
  const patched=source
  .replace("()=>pixabayPhoto(code,snapshot)","()=>mock('Pixabay')")
  .replace("()=>openversePhoto(code)","()=>mock('Openverse')")
+ .replace("()=>pixabayPhoto(code,snapshot,locality)","()=>mock('Pixabay city')")
  .replace("()=>openversePhoto(code,locality)","()=>mock('Openverse city')")
  .replace("()=>cityCommonsPhoto(code,locality)","()=>mock('Wikimedia city')")
  .replace("const local=await localPhoto(station)","const local=await mock('Wikimedia nearby')")
  .replace("()=>nationalPhoto(code)","()=>mock('Wikimedia national')");
  const mod={exports:{}};new Function('module','mock',patched)(mod,async name=>{calls.push(name);return name==='Wikimedia national'?photo:null;});
  const snapshot={};assert.equal(await mod.exports.selectPhoto(null,'ca','Vancouver, CAN',()=>true,snapshot),photo);
- assert.deepEqual(calls,['Wikimedia nearby','Openverse city','Wikimedia city','Pixabay','Openverse','Wikimedia national']);
+ assert.deepEqual(calls,['Wikimedia nearby','Pixabay city','Openverse city','Wikimedia city','Pixabay','Openverse','Wikimedia national']);
  assert.match(mod.exports.photoDiagnostic(snapshot),/Pixabay no qualifying photograph.*Openverse no qualifying photograph.*Wikimedia national qualified/);
  assert.ok(mod.exports.PHOTO_SEARCH_BUDGET_MS>=56500);
 });
@@ -250,6 +251,7 @@ test('US city cover never falls back to the Capitol outside Washington DC',async
  const calls=[];
  const patched=source
  .replace("const local=await localPhoto(station)","const local=await mock('nearby')")
+ .replace("()=>pixabayPhoto(code,snapshot,locality)","()=>mock('Pixabay city')")
  .replace("()=>openversePhoto(code,locality)","()=>mock('city index')")
  .replace("()=>cityCommonsPhoto(code,locality)","()=>mock('city commons')")
  .replace("()=>directPhoto(candidate)","()=>mock('national Pexels')")
@@ -257,7 +259,7 @@ test('US city cover never falls back to the Capitol outside Washington DC',async
  .replace("()=>nationalPhoto(code)","()=>mock('national Commons')");
  const mod={exports:{}};new Function('module','mock',patched)(mod,async n=>{calls.push(n);return null;});
  assert.equal(await mod.exports.selectPhoto({lat:32.7,lon:-117.1},'us','San Diego.Intl AP, CA, USA'),null);
- assert.deepEqual(calls,['nearby','city index','city commons']);
+ assert.deepEqual(calls,['nearby','Pixabay city','city index','city commons']);
  assert.equal(mod.exports.photoLocality('us','San Diego.Intl AP, CA, USA').city,'San Diego');
  assert.equal(mod.exports.photoLocality('us','Washington, DC, USA').dc,true);
  assert.equal(mod.exports.photoLocality('us','Washington, WA, USA').dc,false);
