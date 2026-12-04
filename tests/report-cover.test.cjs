@@ -264,3 +264,14 @@ test('US city cover never falls back to the Capitol outside Washington DC',async
  assert.equal(mod.exports.photoLocality('us','Washington, DC, USA').dc,true);
  assert.equal(mod.exports.photoLocality('us','Washington, WA, USA').dc,false);
 });
+
+test('report globe and local radius use the same qualified private-engine result',async()=>{
+ const api=require('../classic/report-map-presentation.js');
+ const q={lat:32.7,lon:-117.1},benchmarking={anchor:q,reference:{name:'Selected'},status:'screened',radiusMiles:25,radiusKm:25*1.609344,peers:[{lat:32.8,lon:-117.1,distanceKm:11.12,station:'P'}],representative:{station:'P'}};
+ const study={dashboard:{station:q},benchmarking};assert.equal(api.reportBenchmark(study,q),benchmarking);
+ const ring=api.radiusGeometry(q,benchmarking).geometry.coordinates;assert.equal(ring.length,121);
+ const rad=Math.PI/180;const north=ring[0];assert.ok(Math.abs((north[1]-q.lat)*rad*6371-benchmarking.radiusKm)<.00001);
+ const maps=await api.getMaps(study,5);assert.equal(maps.globe.radiusMiles,25);assert.equal(maps.local.radiusMiles,25);assert.match(decodeURIComponent(maps.local.url),/25 mi search/);
+ assert.equal(api.reportBenchmark({...study,benchmarking:{...benchmarking,anchor:{lat:0,lon:0}}},q),null);
+ const d=new JSDOM('<html><head></head><body><header><h1>Report</h1></header></body></html>').window.document;api.normalizeLocation(d,study);assert.match(d.querySelector('.station-location').textContent,/25 mi .*1 qualified peers/);
+});
