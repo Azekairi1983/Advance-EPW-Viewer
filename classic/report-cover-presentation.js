@@ -138,15 +138,16 @@ function photoDiagnostic(snapshot){return (photoDiagnostics.get(snapshot)||[]).j
 function photoNote(snapshot,message){if(snapshot)photoDiagnostics.set(snapshot,[...(photoDiagnostics.get(snapshot)||[]),message]);}
 // Upper bound covers every sequential provider's timeout, including nested Commons lookups.
 const PHOTO_SEARCH_BUDGET_MS=95000;
-async function pixabayPhoto(code,snapshot){
+async function pixabayPhoto(code,snapshot,locality=null){
  if(!code||!root.firebaseAuth?.currentUser){if(snapshot)photoNote(snapshot,'Pixabay sign-in unavailable');return null;}
  return timed(async signal=>{
  const token=await root.firebaseAuth.currentUser.getIdToken();
- const response=await fetch('https://klimakoiq-skin-pilot.cutiehunk17.workers.dev/v1/report-photo?country='+encodeURIComponent(code),{signal,credentials:'omit',headers:{Authorization:'Bearer '+token},cache:'no-store',referrerPolicy:'no-referrer'});
+ const query=new URLSearchParams({country:code});if(locality){query.set('city',locality.city);if(locality.region)query.set('region',locality.region);}
+ const response=await fetch('https://klimakoiq-skin-pilot.cutiehunk17.workers.dev/v1/report-photo?'+query,{signal,credentials:'omit',headers:{Authorization:'Bearer '+token},cache:'no-store',referrerPolicy:'no-referrer'});
  if(!response.ok){let reason='HTTP '+response.status;try{const j=await response.json();if(['rate_limit','provider_request_rejected','provider_error','no_matching_metadata','download_failed','service_error'].includes(j.reason))reason=j.reason;}catch{}if(snapshot)photoNote(snapshot,'Pixabay: '+reason);return null;}
- const p=await response.json();if(p.provider!=='Pixabay'||!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p.data||'')||p.data.length>12*1024*1024||!urlAt(p.source,'pixabay.com'))return null;
+ const p=await response.json();if(p.provider!=='Pixabay'||(locality&&p.scope!=='city')||!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p.data||'')||p.data.length>12*1024*1024||!urlAt(p.source,'pixabay.com'))return null;
  const img=new Image();img.src=p.data;await img.decode();if(img.naturalWidth<1600||img.naturalHeight<900||img.naturalWidth/img.naturalHeight<1.1){if(snapshot)photoNote(snapshot,'Pixabay: downloaded image below print-quality minimum');return null;}
- return {...p,width:img.naturalWidth,height:img.naturalHeight,title:String(p.title||'Architecture'),scope:'national'};
+ return {...p,width:img.naturalWidth,height:img.naturalHeight,title:String(p.title||'Architecture'),scope:locality?'city':'national'};
  },12000);
 }
 // A provider is invoked only after all higher-priority providers fail.
@@ -165,7 +166,9 @@ function photoLocality(code,location){
  const fields=String(location||'').split(',').map(v=>v.trim()).filter(Boolean);
  if(fields.length<2)return null;
  let city=fields[0].replace(/\.(?=[A-Za-z])/g,' ').replace(/\b(?:international airport|intl airport|international|intl|airport|airfield|weather station|met station|ap|cs|ws|tmyx)\b.*$/i,'').trim();
- const region=fields.length>=3?fields[1]:'';
+ let region=fields.length>=3?fields[1]:'';
+ const states={AL:'Alabama',AK:'Alaska',AZ:'Arizona',AR:'Arkansas',CA:'California',CO:'Colorado',CT:'Connecticut',DE:'Delaware',DC:'District of Columbia',FL:'Florida',GA:'Georgia',HI:'Hawaii',ID:'Idaho',IL:'Illinois',IN:'Indiana',IA:'Iowa',KS:'Kansas',KY:'Kentucky',LA:'Louisiana',ME:'Maine',MD:'Maryland',MA:'Massachusetts',MI:'Michigan',MN:'Minnesota',MS:'Mississippi',MO:'Missouri',MT:'Montana',NE:'Nebraska',NV:'Nevada',NH:'New Hampshire',NJ:'New Jersey',NM:'New Mexico',NY:'New York',NC:'North Carolina',ND:'North Dakota',OH:'Ohio',OK:'Oklahoma',OR:'Oregon',PA:'Pennsylvania',RI:'Rhode Island',SC:'South Carolina',SD:'South Dakota',TN:'Tennessee',TX:'Texas',UT:'Utah',VT:'Vermont',VA:'Virginia',WA:'Washington',WV:'West Virginia',WI:'Wisconsin',WY:'Wyoming'};
+ if(code==='us')region=states[region.toUpperCase()]||region;
  if(!city||city.length>100||region.length>60)return null;
  const dc=code==='us'&&/^(?:DC|D\.C\.|District of Columbia)$/i.test(region)&&/^washington\b/i.test(city);
  return {city,region,dc,allowNational:code!=='us'||dc};
@@ -221,6 +224,7 @@ async function selectPhoto(station,code,location,active=()=>true,snapshot){
  ...(review?.scope==='city'?[['Wikimedia reviewed city',()=>loadReviewed(review)]]:[]),
  ['Wikimedia nearby',async()=>{const local=await localPhoto(station);return local?{...local,scope:'local'}:null;}],
  ...(locality?[
+ ['Pixabay city',()=>pixabayPhoto(code,snapshot,locality)],
  ['Openverse city',()=>openversePhoto(code,locality)],
  ['Wikimedia city',()=>cityCommonsPhoto(code,locality)]
  ]:[]),
