@@ -199,11 +199,14 @@ test('quality-rejected Pixabay advances to Openverse and then Wikimedia',async()
  const patched=source
  .replace("()=>pixabayPhoto(code,snapshot)","()=>mock('Pixabay')")
  .replace("()=>openversePhoto(code)","()=>mock('Openverse')")
+ .replace("()=>pixabayPhoto(code,snapshot,locality)","()=>mock('Pixabay city')")
+ .replace("()=>openversePhoto(code,locality)","()=>mock('Openverse city')")
+ .replace("()=>cityCommonsPhoto(code,locality)","()=>mock('Wikimedia city')")
  .replace("const local=await localPhoto(station)","const local=await mock('Wikimedia nearby')")
  .replace("()=>nationalPhoto(code)","()=>mock('Wikimedia national')");
  const mod={exports:{}};new Function('module','mock',patched)(mod,async name=>{calls.push(name);return name==='Wikimedia national'?photo:null;});
  const snapshot={};assert.equal(await mod.exports.selectPhoto(null,'ca','Vancouver, CAN',()=>true,snapshot),photo);
- assert.deepEqual(calls,['Pixabay','Openverse','Wikimedia nearby','Wikimedia national']);
+ assert.deepEqual(calls,['Wikimedia nearby','Pixabay city','Openverse city','Wikimedia city','Pixabay','Openverse','Wikimedia national']);
  assert.match(mod.exports.photoDiagnostic(snapshot),/Pixabay no qualifying photograph.*Openverse no qualifying photograph.*Wikimedia national qualified/);
  assert.ok(mod.exports.PHOTO_SEARCH_BUDGET_MS>=56500);
 });
@@ -241,4 +244,34 @@ test('reviewed Yemen images use original licensed files with city versus nationa
  const mod={exports:{}};new Function('module','mock',patched)(mod,async p=>{calls.push(p.artist);return calls.length===2?photo:null;});
  assert.equal(await mod.exports.selectPhoto(null,'ye','Sanaa Intl AP, SH, YEM',()=>true,{}),photo);
  assert.deepEqual(calls,['stepnout','Matt May']);
+});
+
+test('US city cover never falls back to the Capitol outside Washington DC',async()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
+ const calls=[];
+ const patched=source
+ .replace("const local=await localPhoto(station)","const local=await mock('nearby')")
+ .replace("()=>pixabayPhoto(code,snapshot,locality)","()=>mock('Pixabay city')")
+ .replace("()=>openversePhoto(code,locality)","()=>mock('city index')")
+ .replace("()=>cityCommonsPhoto(code,locality)","()=>mock('city commons')")
+ .replace("()=>directPhoto(candidate)","()=>mock('national Pexels')")
+ .replace("()=>pixabayPhoto(code,snapshot)","()=>mock('national Pixabay')")
+ .replace("()=>nationalPhoto(code)","()=>mock('national Commons')");
+ const mod={exports:{}};new Function('module','mock',patched)(mod,async n=>{calls.push(n);return null;});
+ assert.equal(await mod.exports.selectPhoto({lat:32.7,lon:-117.1},'us','San Diego.Intl AP, CA, USA'),null);
+ assert.deepEqual(calls,['nearby','Pixabay city','city index','city commons']);
+ assert.equal(mod.exports.photoLocality('us','San Diego.Intl AP, CA, USA').city,'San Diego');
+ assert.equal(mod.exports.photoLocality('us','Washington, DC, USA').dc,true);
+ assert.equal(mod.exports.photoLocality('us','Washington, WA, USA').dc,false);
+});
+
+test('report globe and local radius use the same qualified private-engine result',async()=>{
+ const api=require('../classic/report-map-presentation.js');
+ const q={lat:32.7,lon:-117.1},benchmarking={anchor:q,reference:{name:'Selected'},status:'screened',radiusMiles:25,radiusKm:25*1.609344,peers:[{lat:32.8,lon:-117.1,distanceKm:11.12,station:'P'}],representative:{station:'P'}};
+ const study={dashboard:{station:q},benchmarking};assert.equal(api.reportBenchmark(study,q),benchmarking);
+ const ring=api.radiusGeometry(q,benchmarking).geometry.coordinates;assert.equal(ring.length,121);
+ const rad=Math.PI/180;const north=ring[0];assert.ok(Math.abs((north[1]-q.lat)*rad*6371-benchmarking.radiusKm)<.00001);
+ const maps=await api.getMaps(study,5);assert.equal(maps.globe.radiusMiles,25);assert.equal(maps.local.radiusMiles,25);assert.match(decodeURIComponent(maps.local.url),/25 mi search/);
+ assert.equal(api.reportBenchmark({...study,benchmarking:{...benchmarking,anchor:{lat:0,lon:0}}},q),null);
+ const d=new JSDOM('<html><head></head><body><header><h1>Report</h1></header></body></html>').window.document;api.normalizeLocation(d,study);assert.match(d.querySelector('.station-location').textContent,/25 mi .*1 qualified peers/);
 });
