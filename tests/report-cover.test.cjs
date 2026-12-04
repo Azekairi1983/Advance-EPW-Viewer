@@ -273,5 +273,12 @@ test('report globe and local radius use the same qualified private-engine result
  const rad=Math.PI/180;const north=ring[0];assert.ok(Math.abs((north[1]-q.lat)*rad*6371-benchmarking.radiusKm)<.00001);
  const maps=await api.getMaps(study,5);assert.equal(maps.globe.radiusMiles,25);assert.equal(maps.local.radiusMiles,25);assert.match(decodeURIComponent(maps.local.url),/25 mi search/);
  assert.equal(api.reportBenchmark({...study,benchmarking:{...benchmarking,anchor:{lat:0,lon:0}}},q),null);
- const d=new JSDOM('<html><head></head><body><header><h1>Report</h1></header></body></html>').window.document;api.normalizeLocation(d,study);assert.match(d.querySelector('.station-location').textContent,/25 mi .*1 qualified peers/);
+ const d=new JSDOM('<html><head></head><body><header><h1>Report</h1></header></body></html>').window.document;api.normalizeLocation(d,study);assert.match(d.querySelector('.station-location').textContent,/25 mi .*1 retained peers/);
+});
+
+test('report map accepts expanded 1000-mile radius and stays centered on selected weather station',async()=>{
+ const api=require('../classic/report-map-presentation.js');const q={lat:32.7,lon:-117.1};
+ const benchmarking={anchor:q,reference:{name:'Selected'},status:'screened',radiusMiles:1000,radiusKm:1000*1.609344,peers:[{lat:40,lon:-117.1,distanceKm:812,station:'P',refNo:1}]};
+ const study={dashboard:{station:q},benchmarking};assert.equal(api.reportBenchmark(study,q),benchmarking);
+ const maps=await api.getMaps(study,5);assert.equal(maps.globe.radiusMiles,1000);assert.equal(maps.local.radiusMiles,1000);assert.match(decodeURIComponent(maps.local.url),/1000 mi search/);
 });
