@@ -137,7 +137,7 @@ const photoDiagnostics=new WeakMap();
 function photoDiagnostic(snapshot){return (photoDiagnostics.get(snapshot)||[]).join('; ');}
 function photoNote(snapshot,message){if(snapshot)photoDiagnostics.set(snapshot,[...(photoDiagnostics.get(snapshot)||[]),message]);}
 // Upper bound covers every sequential provider's timeout, including nested Commons lookups.
-const PHOTO_SEARCH_BUDGET_MS=75000;
+const PHOTO_SEARCH_BUDGET_MS=95000;
 async function pixabayPhoto(code,snapshot){
  if(!code||!root.firebaseAuth?.currentUser){if(snapshot)photoNote(snapshot,'Pixabay sign-in unavailable');return null;}
  return timed(async signal=>{
@@ -160,10 +160,40 @@ async function reuseStudyPhoto(snapshot,load){
  if(studyPhotos.has(snapshot))return studyPhotos.get(snapshot);
  const result=await load();if(result)studyPhotos.set(snapshot,result);return result;
 }
-async function openversePhoto(code){
+const localityNorm=v=>String(v||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+function photoLocality(code,location){
+ const fields=String(location||'').split(',').map(v=>v.trim()).filter(Boolean);
+ if(fields.length<2)return null;
+ let city=fields[0].replace(/\.(?=[A-Za-z])/g,' ').replace(/\b(?:international airport|intl airport|international|intl|airport|airfield|weather station|met station|ap|cs|ws|tmyx)\b.*$/i,'').trim();
+ const region=fields.length>=3?fields[1]:'';
+ if(!city||city.length>100||region.length>60)return null;
+ const dc=code==='us'&&/^(?:DC|D\.C\.|District of Columbia)$/i.test(region)&&/^washington\b/i.test(city);
+ return {city,region,dc,allowNational:code!=='us'||dc};
+}
+function localityMatch(locality,value){
+ const hay=' '+localityNorm(value)+' ',city=localityNorm(locality?.city);
+ if(!city)return false;
+ return hay.includes(' '+city+' ');
+}
+async function cityCommonsPhoto(code,locality){
+ if(!locality)return null;
+ const country=names.of(code.toUpperCase());if(!country)return null;
+ return timed(async signal=>{
+ const city=locality.city.replace(/"/g,''),region=locality.region.replace(/"/g,'');
+ const query='"'+city+'" '+(region?'"'+region+'" ':'')+'"'+country+'" (architecture OR building OR skyline OR cityscape OR landmark) filetype:bitmap';
+ const result=await jsonAPI('commons.wikimedia.org',{list:'search',srnamespace:'6',srlimit:'12',srsearch:query},signal);
+ for(const item of result?.query?.search||[]){
+  const f=String(item.title||'').replace(/^File:/,'');
+  if(!/\.(jpe?g)$/i.test(f)||!localityMatch(locality,f)||/\b(interior|map|plan|portrait|detail|diagram)\b/i.test(f))continue;
+  try{const p=await photoForFile(f,{title:f.replace(/\.[^.]+$/,'').replace(/_/g,' '),scope:'city'},signal);if(p)return p;}catch{if(signal.aborted)break;}
+ }
+ return null;
+ },8000);
+}
+async function openversePhoto(code,locality=null){
  if(!code)return null;
  const country=names.of(code.toUpperCase());if(!country)return null;
- const landmark=landmarks[code],q=(landmark||country+' architecture')+' '+country;
+ const landmark=landmarks[code],q=locality?[locality.city,locality.region,country,'architecture skyline'].filter(Boolean).join(' '):(landmark||country+' architecture')+' '+country;
  return timed(async signal=>{
  const u=new URL('https://api.openverse.org/v1/images/');
  u.search=new URLSearchParams({q,license:'cc0,pdm,by,by-sa',category:'photograph',aspect_ratio:'wide',size:'large',page_size:'12'}).toString();
@@ -173,8 +203,9 @@ async function openversePhoto(code){
  // file and current license can be checked using the existing Commons verifier.
  for(const p of results.slice(0,8)){
   const source=urlAt(p.foreign_landing_url,'commons.wikimedia.org');if(!source||p.mature||p.width<1600||p.height<900||p.width/p.height<1.1||!/\b(architecture|building|buildings|city|skyline|palace|tower|cathedral|mosque|landmark|cityscape|skyscraper|castle|monument)\b/i.test([p.title,...(p.tags||[]).map(t=>t.name)].join(' ')))continue;
+  if(locality&&!localityMatch(locality,[p.title,...(p.tags||[]).map(t=>t.name)].join(' ')))continue;
   const match=new URL(source).pathname.match(/^\/wiki\/File:(.+)$/i);if(!match)continue;
-  try{const file=decodeURIComponent(match[1]);const photo=await photoForFile(file,{title:String(p.title||file).slice(0,180)+' · '+country,scope:'national'},signal);if(photo)return photo;}catch{if(signal.aborted)break;}
+  try{const file=decodeURIComponent(match[1]);const photo=await photoForFile(file,{title:String(p.title||file).slice(0,180)+' · '+country,scope:locality?'city':'national'},signal);if(photo)return photo;}catch{if(signal.aborted)break;}
  }
  return null;
  },8000);
@@ -182,15 +213,24 @@ async function openversePhoto(code){
 async function selectPhoto(station,code,location,active=()=>true,snapshot){
  if(!code)return null;
  if(snapshot)photoDiagnostics.delete(snapshot);
- const candidate=verifiedDirect(code,location),review=reviewedLandmark(code,location),commons=verifiedCommonsCandidates(code,location);
+ const candidate=verifiedDirect(code,location),review=reviewedLandmark(code,location),commons=verifiedCommonsCandidates(code,location),locality=photoLocality(code,location);
+ const allowNational=code!=='us'||locality?.dc===true;
  const sources=[
- ...commons.map(p=>['Wikimedia reviewed original',()=>directPhoto(p)]),
- ...(candidate?[['Pexels',()=>directPhoto(candidate)]]:[]),
- ['Pixabay',()=>pixabayPhoto(code,snapshot)],
- ['Openverse',()=>openversePhoto(code)],
+ ...commons.filter(p=>p.scope==='city').map(p=>['Wikimedia reviewed original',()=>directPhoto(p)]),
+ ...(candidate?.scope==='city'?[['Pexels city',()=>directPhoto(candidate)]]:[]),
  ...(review?.scope==='city'?[['Wikimedia reviewed city',()=>loadReviewed(review)]]:[]),
  ['Wikimedia nearby',async()=>{const local=await localPhoto(station);return local?{...local,scope:'local'}:null;}],
+ ...(locality?[
+ ['Openverse city',()=>openversePhoto(code,locality)],
+ ['Wikimedia city',()=>cityCommonsPhoto(code,locality)]
+ ]:[]),
+ ...(allowNational?[
+ ...commons.filter(p=>p.scope!=='city').map(p=>['Wikimedia reviewed national',()=>directPhoto(p)]),
+ ...(candidate&&candidate.scope!=='city'?[['Pexels national',()=>directPhoto(candidate)]]:[]),
+ ['Pixabay',()=>pixabayPhoto(code,snapshot)],
+ ['Openverse',()=>openversePhoto(code)],
  ['Wikimedia national',()=>nationalPhoto(code)]
+ ]:[])
  ];
  const result=await firstQualified(sources.map(([name,load])=>async()=>{
   if(!active())return null;
@@ -386,5 +426,5 @@ async function prepare(frame,snapshot,options={}){
  await boundedResult(Promise.allSettled([...d.querySelectorAll('.kq-report-cover img')].map(img=>img.decode?.())),500);
  return {photo:Boolean(photo),state:photoState(snapshot)};
 }
-const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect,firstQualified,reuseStudyPhoto,preparePhoto,photoState,pendingPhoto,boundedResult,photoDiagnostic,coverArt,PHOTO_SEARCH_BUDGET_MS,selectPhoto,verifiedCommonsCandidates};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
+const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect,firstQualified,reuseStudyPhoto,preparePhoto,photoState,pendingPhoto,boundedResult,photoDiagnostic,coverArt,PHOTO_SEARCH_BUDGET_MS,selectPhoto,verifiedCommonsCandidates,photoLocality,localityMatch};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
 })(typeof window!=='undefined'?window:globalThis);
