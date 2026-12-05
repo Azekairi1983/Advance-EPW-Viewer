@@ -42,3 +42,19 @@ test('globe animation loop and homepage styles are gated',()=>{
  assert.match(html,/id="hero-motion-mode"/);
  assert.match(css,/data-kq-motion="reduced"/);
 });
+
+test('workspace export cards and guidance use high-contrast night-only surfaces',()=>{
+ const css=read('site-theme.css'),html=read('classic/ace.html');
+ const rules=css.slice(css.indexOf('/* Export controls and upload guidance'));
+ const selector='html[data-kq-theme=night] .professional-workspace ';
+ for(const target of [':is(.kq-export-workspace,.analysis-note)','.kq-export-panel','.kq-csv-actions button','.kq-export-panel select','.kq-export-panel #downloadPDFReport']){
+  const start=rules.indexOf(selector+target+'{');assert.ok(start>=0,target);
+  const rule=rules.slice(start,rules.indexOf('}',start));assert.match(rule,/background:/);assert.match(rule,/color:/);
+ }
+ for(const line of rules.split('\n').filter(x=>x.includes('{')))assert.ok(line.startsWith(selector));
+ const luminance=hex=>hex.match(/../g).map(x=>parseInt(x,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+ for(const [fg,bg] of [['e3edf2','192630'],['e3edf2','13202a'],['b4c5cf','13202a'],['78d4c8','192630'],['e3edf2','244453'],['ffffff','176b64']]){
+  assert.ok(css.includes('#'+fg)&&css.includes('#'+bg));assert.ok((luminance(fg)+.05)/(luminance(bg)+.05)>=4.5);
+ }
+ assert.match(html,/site-theme\.css\?v=night-export-20261205/);
+});
