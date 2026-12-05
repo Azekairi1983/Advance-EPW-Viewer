@@ -282,3 +282,19 @@ test('report map accepts expanded 1000-mile radius and stays centered on selecte
  const study={dashboard:{station:q},benchmarking};assert.equal(api.reportBenchmark(study,q),benchmarking);
  const maps=await api.getMaps(study,5);assert.equal(maps.globe.radiusMiles,1000);assert.equal(maps.local.radiusMiles,1000);assert.match(decodeURIComponent(maps.local.url),/1000 mi search/);
 });
+
+
+test('cover accepts standard and portrait native-resolution images but rejects tiny thumbnails',()=>{
+ const {usablePhotoSize}=require('../classic/report-cover-presentation.js');
+ for(const [w,h] of [[1280,720],[720,1280],[1200,1200],[1920,1080]])assert.equal(usablePhotoSize(w,h),true);
+ for(const [w,h] of [[640,480],[1199,720],[1920,719],[undefined,1080]])assert.equal(usablePhotoSize(w,h),false);
+});
+
+test('Pixabay 429 suppresses subsequent city and national requests during cooldown',async()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
+ const mod={exports:{}};let requests=0;
+ const patched=source.replace('photoLocality,localityMatch,usablePhotoSize};','photoLocality,localityMatch,usablePhotoSize,pixabayPhoto};');
+ new Function('module','window','fetch',patched)(mod,{firebaseAuth:{currentUser:{getIdToken:async()=> 'token'}}},async()=>{requests++;return new Response(JSON.stringify({reason:'rate_limit'}),{status:429,headers:{'Retry-After':'60'}});});
+ const snap={};await mod.exports.pixabayPhoto('ca',snap,{city:'Vancouver',region:'British Columbia'});await mod.exports.pixabayPhoto('ca',snap);
+ assert.equal(requests,1);assert.match(mod.exports.photoDiagnostic(snap),/rate_limit.*cooldown/);
+});
