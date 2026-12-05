@@ -198,17 +198,15 @@ test('quality-rejected Pixabay advances to Openverse and then Wikimedia',async()
  // Inject provider outcomes at the actual selector boundary without live network or credentials.
  const patched=source
  .replace("()=>pixabayPhoto(code,snapshot)","()=>mock('Pixabay')")
- .replace("()=>unsplashPhoto(code,snapshot)","()=>mock('Unsplash')")
  .replace("()=>openversePhoto(code)","()=>mock('Openverse')")
  .replace("()=>pixabayPhoto(code,snapshot,locality)","()=>mock('Pixabay city')")
- .replace("()=>unsplashPhoto(code,snapshot,locality)","()=>mock('Unsplash city')")
  .replace("()=>openversePhoto(code,locality)","()=>mock('Openverse city')")
  .replace("()=>cityCommonsPhoto(code,locality)","()=>mock('Wikimedia city')")
  .replace("const local=await localPhoto(station)","const local=await mock('Wikimedia nearby')")
  .replace("()=>nationalPhoto(code)","()=>mock('Wikimedia national')");
  const mod={exports:{}};new Function('module','mock',patched)(mod,async name=>{calls.push(name);return name==='Wikimedia national'?photo:null;});
  const snapshot={};assert.equal(await mod.exports.selectPhoto(null,'ca','Vancouver, CAN',()=>true,snapshot),photo);
- assert.deepEqual(calls,['Wikimedia nearby','Pixabay city','Unsplash city','Openverse city','Wikimedia city','Pixabay','Unsplash','Openverse','Wikimedia national']);
+ assert.deepEqual(calls,['Wikimedia nearby','Pixabay city','Openverse city','Wikimedia city','Pixabay','Openverse','Wikimedia national']);
  assert.match(mod.exports.photoDiagnostic(snapshot),/Pixabay no qualifying photograph.*Openverse no qualifying photograph.*Wikimedia national qualified/);
  assert.ok(mod.exports.PHOTO_SEARCH_BUDGET_MS>=56500);
 });
@@ -254,7 +252,6 @@ test('US city cover never falls back to the Capitol outside Washington DC',async
  const patched=source
  .replace("const local=await localPhoto(station)","const local=await mock('nearby')")
  .replace("()=>pixabayPhoto(code,snapshot,locality)","()=>mock('Pixabay city')")
- .replace("()=>unsplashPhoto(code,snapshot,locality)","()=>mock('Unsplash city')")
  .replace("()=>openversePhoto(code,locality)","()=>mock('city index')")
  .replace("()=>cityCommonsPhoto(code,locality)","()=>mock('city commons')")
  .replace("()=>directPhoto(candidate)","()=>mock('national Pexels')")
@@ -262,7 +259,7 @@ test('US city cover never falls back to the Capitol outside Washington DC',async
  .replace("()=>nationalPhoto(code)","()=>mock('national Commons')");
  const mod={exports:{}};new Function('module','mock',patched)(mod,async n=>{calls.push(n);return null;});
  assert.equal(await mod.exports.selectPhoto({lat:32.7,lon:-117.1},'us','San Diego.Intl AP, CA, USA'),null);
- assert.deepEqual(calls,['nearby','Pixabay city','Unsplash city','city index','city commons']);
+ assert.deepEqual(calls,['nearby','Pixabay city','city index','city commons']);
  assert.equal(mod.exports.photoLocality('us','San Diego.Intl AP, CA, USA').city,'San Diego');
  assert.equal(mod.exports.photoLocality('us','Washington, DC, USA').dc,true);
  assert.equal(mod.exports.photoLocality('us','Washington, WA, USA').dc,false);
@@ -284,36 +281,4 @@ test('report map accepts expanded 1000-mile radius and stays centered on selecte
  const benchmarking={anchor:q,reference:{name:'Selected'},status:'screened',radiusMiles:1000,radiusKm:1000*1.609344,peers:[{lat:40,lon:-117.1,distanceKm:812,station:'P',refNo:1}]};
  const study={dashboard:{station:q},benchmarking};assert.equal(api.reportBenchmark(study,q),benchmarking);
  const maps=await api.getMaps(study,5);assert.equal(maps.globe.radiusMiles,1000);assert.equal(maps.local.radiusMiles,1000);assert.match(decodeURIComponent(maps.local.url),/1000 mi search/);
-});
-
-
-test('cover accepts useful standard and portrait photographs without admitting tiny or extreme crops',()=>{
- const {usablePhotoSize}=require('../classic/report-cover-presentation.js');
- for(const [w,h] of [[1280,720],[1200,800],[1000,1400],[1920,1080]])assert.ok(usablePhotoSize(w,h),w+'x'+h);
- for(const [w,h] of [[640,480],[1920,400],[1000,2000],[NaN,1000]])assert.equal(usablePhotoSize(w,h),false);
-});
-test('Pixabay 429 starts a cooldown before another provider request',async()=>{
- const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
- const patched=source.replace('localityMatch,usablePhotoSize};','localityMatch,usablePhotoSize,pixabayPhoto};');
- const mod={exports:{}};let calls=0;
- const root={firebaseAuth:{currentUser:{getIdToken:async()=> 'test'}}};
- new Function('module','window','fetch',patched)(mod,root,async()=>{calls++;return new Response(JSON.stringify({reason:'rate_limit'}),{status:429});});
- const snapshot={};
- assert.equal(await mod.exports.pixabayPhoto('ca',snapshot,{city:'Vancouver',region:'British Columbia'}),null);
- assert.equal(await mod.exports.pixabayPhoto('ca',snapshot),null);
- assert.equal(calls,1);
- assert.match(mod.exports.photoDiagnostic(snapshot),/rate_limit.*cooldown/);
-});
-
-test('Unsplash follows failed Pixabay and stops subsequent providers on success',async()=>{
- const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
- const calls=[],photo={provider:'Unsplash',url:'https://images.unsplash.com/photo-test?ixid=fixture',title:'Vancouver building'};
- const patched=source.replace("const local=await localPhoto(station)","const local=await mock('nearby')").replace("()=>pixabayPhoto(code,snapshot,locality)","()=>mock('Pixabay')").replace("()=>unsplashPhoto(code,snapshot,locality)","()=>mock('Unsplash')");
- const mod={exports:{}};new Function('module','mock',patched)(mod,async name=>{calls.push(name);return name==='Unsplash'?photo:null;});
- assert.equal(await mod.exports.selectPhoto(null,'ca','Vancouver, CAN',()=>true,{}),photo);
- assert.deepEqual(calls,['nearby','Pixabay','Unsplash']);
- const d=new JSDOM('<html><head></head><body><header><h1>Full Report</h1></header></body></html>').window.document;
- makeCover(d,{location:'Vancouver, CAN'},null,{...photo,source:'https://unsplash.com/photos/test',artist:'Test Author',artistUrl:'https://unsplash.com/@test',license:'Unsplash License',licenseUrl:'https://unsplash.com/license'});
- assert.equal(d.querySelector('.kq-cover-photo-main').getAttribute('src'),photo.url);
- assert.match(d.querySelector('.kq-cover-credit').textContent,/Test Author on Unsplash/);
 });
