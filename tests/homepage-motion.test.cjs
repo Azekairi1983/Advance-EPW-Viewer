@@ -56,5 +56,25 @@ test('workspace export cards and guidance use high-contrast night-only surfaces'
  for(const [fg,bg] of [['e3edf2','192630'],['e3edf2','13202a'],['b4c5cf','13202a'],['78d4c8','192630'],['e3edf2','244453'],['ffffff','176b64']]){
   assert.ok(css.includes('#'+fg)&&css.includes('#'+bg));assert.ok((luminance(fg)+.05)/(luminance(bg)+.05)>=4.5);
  }
- assert.match(html,/site-theme\.css\?v=night-export-20261205/);
+ assert.match(html,/site-theme\.css\?v=workspace-night-audit-20261205/);
+});
+
+test('night palette covers legacy and dynamic climate workspace surfaces',()=>{
+ const css=read('site-theme.css'),section=css.slice(css.indexOf('/* Workspace-wide night palette'),css.indexOf('/* Export controls and upload guidance'));
+ for(const selector of ['.climate-zone-card','.kq-zone-item','.kq-zone-evidence','#verified-summary','#verified-detail','.recommendation-card','.facade-card','.polar-chart-container','.sunpath-container','.analysis-section','.reg-model','.kq-tab-intelligence','.kq-interpretation','.kq-method-grid article','#hourly-schedule','.risk-item','.good-traits','.performance-item','.stat-card']){
+  assert.ok(section.includes(selector),selector);
+ }
+ assert.match(section,/background:var\(--kq-night-panel\)!important;color:var\(--kq-night-ink\)!important/);
+ assert.match(section,/html\[data-kq-theme=night\] \.professional-workspace/);
+});
+test('chart night palette preserves source data and day settings',()=>{
+ const document={documentElement:{dataset:{},style:{}},readyState:'loading',addEventListener(){},querySelectorAll(){return []}};
+ const window={matchMedia:()=>({matches:false,addEventListener(){}}),addEventListener(){}};
+ vm.runInNewContext(read('site-theme.js'),{window,document,localStorage:{getItem(){return null}}});
+ const theme=window.KQTheme;
+ const chart={library:'chartjs',config:{data:{datasets:[{data:[1,2,3],backgroundColor:'#ff6600'}]},options:{scales:{x:{ticks:{maxTicksLimit:6},grid:{display:true}}},plugins:{legend:{display:true}}}}};
+ const before=JSON.stringify(chart),night=theme.chartAppearance(chart,true);
+ assert.equal(JSON.stringify(chart),before);assert.equal(JSON.stringify(night.config.data),JSON.stringify(chart.config.data));assert.equal(night.config.options.scales.x.ticks.color,'#e3edf2');assert.equal(night.config.options.scales.x.ticks.maxTicksLimit,6);assert.equal(theme.chartAppearance(chart,false),chart);
+ const plot={library:'plotly',data:[{x:[1,2],y:[3,4],marker:{color:'red'}}],layout:{paper_bgcolor:'white',polar:{radialaxis:{tickfont:{size:12}},angularaxis:{}},scene:{xaxis:{},yaxis:{},zaxis:{}}}};
+ const themed=theme.chartAppearance(plot,true);assert.equal(themed.layout.paper_bgcolor,'#192630');assert.equal(themed.layout.polar.radialaxis.tickfont.color,'#e3edf2');assert.equal(themed.layout.scene.xaxis.backgroundcolor,'#192630');assert.equal(JSON.stringify(themed.data),JSON.stringify(plot.data));assert.equal(plot.layout.paper_bgcolor,'white');
 });

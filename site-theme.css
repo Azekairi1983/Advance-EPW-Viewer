@@ -28,6 +28,47 @@ html[data-kq-theme=night] .maplibregl-ctrl-group button .maplibregl-ctrl-icon{fi
 .hero-climate-bands span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .hero-climate-bands i{width:11px;height:8px;border-radius:2px;border:1px solid #ffffff45;flex:none}
 
+
+/* Workspace-wide night palette. Surface and foreground must change together.
+   Scoped to the interactive workspace; report print documents are separate. */
+html[data-kq-theme=night] .professional-workspace{
+ --kq-night-panel:#192630;--kq-night-inset:#13202a;--kq-night-border:#49616f;
+ --kq-night-ink:#e3edf2;--kq-night-muted:#b4c5cf;--kq-night-accent:#78d4c8;
+ --card-bg:#192630;--text-color:#e3edf2;
+ --text-dark:#e3edf2
+}
+html[data-kq-theme=night] .professional-workspace :is(.climate-zone-card,.climate-details,.climate-zone-display,.kq-zone-item,.kq-zone-evidence,#verified-summary,#verified-detail,.kq-tab-intelligence,.kq-tab-intelligence article,.kq-method-grid article,.kq-interpretation,.recommendation-card,.recommendation-card.priority-critical,.summary-section,.summary-section.primary-analysis,.summary-section.risk-section,.detailed-recommendations,.recommendation-section,.spec-item,.facade-card,.facade-card.critical-priority,.facade-card.high-priority,.facade-card.medium-priority,.facade-card.low-priority,.extreme-item,.resource-item.neutral,.wind-stat-card,.analysis-section,.reg-model,.neutral-traits,.polar-chart-container,.sunpath-container,.controls-group,.daylighting-controls,.building-analysis-section,.solar-metric,.solar-metrics,.daylighting-metrics,.design-strategy,.wind-recommendations,.stat-item,.corr-item,.regression-results,.reg-equation,.climate-context,.stat-card,#hourly-schedule,#newsletter-invitation,.kq-schedule-controls){
+ background:var(--kq-night-panel)!important;color:var(--kq-night-ink)!important;border-color:var(--kq-night-border)!important
+}
+html[data-kq-theme=night] .professional-workspace :is(.kq-zone-item,.kq-tab-intelligence article,.spec-item,.stat-card,.reg-model,.extreme-item){background:var(--kq-night-inset)!important}
+html[data-kq-theme=night] .professional-workspace :is(.climate-zone-title,.kq-zone-item strong,.climate-zone-display strong,.metric-value,.metric-number,.stat-value,.wind-stat-value,.recommendations-header h4,.climate-summary-header h4,.design-strategy h6,.kq-interpretation strong,.kq-tab-intelligence article>strong,.recommendation-section h6,.corr-explanation,.wind-recommendations h6,.kq-decision small,.kq-method-grid small,.kq-hero small){color:var(--kq-night-accent)!important}
+html[data-kq-theme=night] .professional-workspace :is(.climate-zone-description,.zone-description,.metric-unit,.metric-label,.stat-label,.wind-stat-label,.char-label,.char-value,.extreme-label,.extreme-value,.facade-orientation,.spec-item strong,.recommendation-card h5,.summary-section h5,.analysis-section h5,.kq-method-grid h5,.kq-wind-message,.unit-label,.user-info,.epw-paste,.kq-fallback,.kq-schedule-note){color:var(--kq-night-ink)!important}
+html[data-kq-theme=night] .professional-workspace :is(.kq-zone-item small,.rec-category,.recommendations-header p,.climate-summary-header p,.corr-interpretation,.rsquared-interpretation,.kq-interpretation p,.kq-tab-intelligence p){color:var(--kq-night-muted)!important}
+html[data-kq-theme=night] .professional-workspace :is(.risk-item,.bad-traits,.recommendation-card.priority-critical,.facade-card.critical-priority,.facade-card.high-priority,.summary-section.risk-section,#upload-status.upload-error){background:#35262d!important;color:#f6c2c6!important;border-color:#a9616a!important}
+html[data-kq-theme=night] .professional-workspace :is(.good-traits,.resource-item.positive,#upload-status.upload-success){background:#1c382f!important;color:#bcead3!important;border-color:#518c76!important}
+html[data-kq-theme=night] .professional-workspace :is(.facade-card.medium-priority){background:#342e22!important;border-color:#9a814e!important}
+html[data-kq-theme=night] .professional-workspace :is(.performance-item,.facade-card.low-priority){background:#1b3444!important;color:#cae5f5!important;border-color:#567c95!important}
+html[data-kq-theme=night] .professional-workspace .char-value.risk-high{color:#ffb2b9!important}
+html[data-kq-theme=night] .professional-workspace .char-value.risk-moderate{color:#ffdc9a!important}
+html[data-kq-theme=night] .professional-workspace .char-value.risk-low{color:#9ce1bd!important}
+html[data-kq-theme=night] .professional-workspace #verified-detail tbody tr:nth-child(even){background:#13202a!important}
+html[data-kq-theme=night] .professional-workspace table tr:hover{background:#244453!important}
+html[data-kq-theme=night] .professional-workspace :is(#verified-detail td:nth-child(2),#verified-summary td,#verified-detail td){color:var(--kq-night-ink)!important}
+html[data-kq-theme=night] .professional-workspace :is(.unit-toggle,.tab:not(.active):hover){background:#244453!important;color:var(--kq-night-ink)!important;border-color:var(--kq-night-border)!important}
+html[data-kq-theme=night] .professional-workspace .unit-toggle button{color:var(--kq-night-ink)!important}
+html[data-kq-theme=night] .professional-workspace .unit-toggle button.active{background:#176b64!important;color:#fff!important}
+html[data-kq-theme=night] .professional-workspace :is(#newsletter-invitation [data-dismiss],.kq-sample-controls a){color:var(--kq-night-accent)!important}
+html[data-kq-theme=night] .professional-workspace :is(input:not([type=checkbox]):not([type=radio]),select,textarea){background:#13202a!important;color:var(--kq-night-ink)!important;border-color:var(--kq-night-border)!important}
+html[data-kq-theme=night] .professional-workspace #windrose-chart.kq-wind-empty{background:var(--kq-night-panel)!important;color:var(--kq-night-ink)!important;border-color:var(--kq-night-border)!important}
+html[data-kq-theme=night] #authOverlay :is(.auth-card,.form-toggle){background:#192630!important;color:#e3edf2!important;border-color:#49616f!important}
+html[data-kq-theme=night] #authOverlay :is(.auth-header h1,.auth-header p,.form-group label,.form-toggle button:not(.active)){color:#e3edf2!important}
+html[data-kq-theme=night] #authOverlay .auth-message.success{background:#1c382f!important;color:#bcead3!important}
+html[data-kq-theme=night] #authOverlay .auth-message.error{background:#35262d!important;color:#f6c2c6!important}
+
+html[data-kq-theme=night] .professional-workspace :is(.badge-warning,.rec-priority.priority-medium,.facade-priority.medium){background:#73501d!important;color:#fff!important}
+html[data-kq-theme=night] .professional-workspace :is(.badge-success,.badge-secondary){background:#23634e!important;color:#fff!important}
+html[data-kq-theme=night] .professional-workspace :is(.badge-danger,.rec-priority.priority-high,.rec-priority.priority-critical,.facade-priority.high,.facade-priority.critical){background:#873846!important;color:#fff!important}
+html[data-kq-theme=night] .professional-workspace .tooltip .tooltip-text{background:#0d1821!important;color:#e3edf2!important}
 /* Export controls and upload guidance must follow the workspace theme. */
 html[data-kq-theme=night] .professional-workspace :is(.kq-export-workspace,.analysis-note){background:#192630!important;color:#e3edf2!important;border-color:#49616f!important}
 html[data-kq-theme=night] .professional-workspace .kq-export-panel{background:#13202a!important;color:#e3edf2!important;border-color:#49616f!important}

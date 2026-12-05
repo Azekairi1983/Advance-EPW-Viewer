@@ -2,16 +2,16 @@ name: Homepage accessibility validation
 on:
   pull_request:
     branches: [main]
-    paths: ['index.html','homepage-motion.js','site-theme.js','site-theme.css','classic/ace.html','classic/atlas-ui.js','homepage-globe.js','homepage-climate.js','globe-display-worker.js','atlas-data/climate-metadata.json','atlas-data/noaa-*.json','atlas-data/noaa-full/**','atlas-data/thermal-zones.json','atlas-data/climate-factual/**','tests/homepage-climate.test.cjs','homepage-video.js','professional.css','tests/homepage-motion.test.cjs','.github/workflows/homepage-motion.yml']
+    paths: ['index.html','homepage-motion.js','site-theme.js','site-theme.css','classic/ace.html','classic/atlas-ui.js','homepage-globe.js','homepage-climate.js','globe-display-worker.js','atlas-data/climate-metadata.json','atlas-data/noaa-*.json','atlas-data/noaa-full/**','atlas-data/thermal-zones.json','atlas-data/climate-factual/**','tests/homepage-climate.test.cjs','homepage-video.js','professional.css','tests/homepage-motion.test.cjs','tests/workspace-night-browser.cjs','workspace.css','.github/workflows/homepage-motion.yml']
   push:
     branches: [main]
-    paths: ['index.html','homepage-motion.js','site-theme.js','site-theme.css','classic/ace.html','classic/atlas-ui.js','homepage-globe.js','homepage-climate.js','globe-display-worker.js','atlas-data/climate-metadata.json','atlas-data/noaa-*.json','atlas-data/noaa-full/**','atlas-data/thermal-zones.json','atlas-data/climate-factual/**','tests/homepage-climate.test.cjs','homepage-video.js','professional.css','tests/homepage-motion.test.cjs','.github/workflows/homepage-motion.yml']
+    paths: ['index.html','homepage-motion.js','site-theme.js','site-theme.css','classic/ace.html','classic/atlas-ui.js','homepage-globe.js','homepage-climate.js','globe-display-worker.js','atlas-data/climate-metadata.json','atlas-data/noaa-*.json','atlas-data/noaa-full/**','atlas-data/thermal-zones.json','atlas-data/climate-factual/**','tests/homepage-climate.test.cjs','homepage-video.js','professional.css','tests/homepage-motion.test.cjs','tests/workspace-night-browser.cjs','workspace.css','.github/workflows/homepage-motion.yml']
 permissions:
   contents: read
 jobs:
   homepage-motion:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,3 +19,6 @@ jobs:
           node-version: '22'
       - run: node --check site-theme.js && node --check classic/atlas-ui.js && node --check homepage-motion.js && node --check homepage-video.js && node --check homepage-globe.js && node --check homepage-climate.js && node --check globe-display-worker.js
       - run: node --test tests/homepage-motion.test.cjs tests/homepage-climate.test.cjs
+      - run: npm install --no-save --no-package-lock playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/workspace-night-browser.cjs
