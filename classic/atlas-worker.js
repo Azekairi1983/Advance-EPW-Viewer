@@ -1,5 +1,5 @@
 /* Dedicated snapshot/local catalogue and archive worker. One active archive; no persistent file cache. */
-importScripts('atlas-core.js?v=original-validation-20261201','epw-upload.js?v=2.9.8','remote-weather-zip.js?v=3');
+importScripts('atlas-core.js?v=original-validation-20261201','epw-upload.js?v=2.9.8','remote-weather-zip.js?v=4');
 let stations=[],byId=new Map(),archiveAbort=null,archiveSeq=0;
 self.onmessage=async({data:m})=>{
  try{
