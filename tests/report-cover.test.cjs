@@ -380,3 +380,19 @@ test('missing catalogue reference retains the verified-coordinate configured rad
  const fs=require('node:fs'),path=require('node:path'),read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
  assert.match(read('classic/atlas-ui.js'),/api.radiusGeometry\(q,b\)/);assert.match(read('classic/atlas-ui.js'),/kq-benchmark-radius-line/);assert.match(read('classic/original-workspace-client.js'),/window.kqAtlasBenchmark=/);assert.match(read('classic/ace.html'),/id="atlas-benchmark-note"/);
 });
+
+test('country flags retry after transient failures and cache only successful results',async()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
+ const calls=[],flag='data:image/png;base64,AA==';
+ const patched=source.replace("imageData('https://flagcdn.com/w160/'+code+'.png',signal)","mock('w160',code)").replace("imageData('https://flagcdn.com/w320/'+code+'.png',signal)","mock('w320',code)");
+ const mod={exports:{}};let available=false;
+ new Function('module','mock',patched)(mod,async(size,code)=>{calls.push(size+':'+code);return available?flag:null;});
+ const snapshot={};
+ assert.equal(await mod.exports.flagForStudy(snapshot,'ca'),null);
+ available=true;
+ assert.equal(await mod.exports.flagForStudy(snapshot,'ca'),flag);
+ assert.equal(await mod.exports.flagForStudy(snapshot,'ca'),flag);
+ assert.deepEqual(calls,['w160:ca','w320:ca','w160:ca']);
+ assert.equal(await mod.exports.flagForStudy(snapshot,'fr'),flag);
+ assert.equal(calls.at(-1),'w160:fr');
+});
