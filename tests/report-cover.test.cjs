@@ -220,7 +220,7 @@ test('canceled photo searches are immediately retryable instead of cached as fai
 });
 test('a timed-out print does not permanently cache a missing photograph',async()=>{
  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
- const patched=source.replace("flagForStudy(snapshot,code),900","Promise.resolve(null),900")
+ const patched=source.replace("flagForStudy(snapshot,code),5500","Promise.resolve(null),5500")
  .replace("()=>selectPhoto(snapshot.dashboard?.station,code,location,active,snapshot)","()=>mock()");
  let finish;const photo={title:'Qualified later',data:'data:image/jpeg;base64,AA==',scope:'national',artist:'Test',license:'Public domain',source:'https://commons.wikimedia.org/wiki/File:Test.jpg'};
  const mod={exports:{}};new Function('module','mock',patched)(mod,()=>new Promise(resolve=>{finish=resolve;}));
@@ -294,7 +294,7 @@ test('cover accepts useful standard and portrait photographs without admitting t
 });
 test('Pixabay 429 starts a cooldown before another provider request',async()=>{
  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
- const patched=source.replace('localityMatch,usablePhotoSize};','localityMatch,usablePhotoSize,pixabayPhoto};');
+ const patched=source.replace('localityMatch,usablePhotoSize,flagForStudy};','localityMatch,usablePhotoSize,flagForStudy,pixabayPhoto};');
  const mod={exports:{}};let calls=0;
  const root={firebaseAuth:{currentUser:{getIdToken:async()=> 'test'}}};
  new Function('module','window','fetch',patched)(mod,root,async()=>{calls++;return new Response(JSON.stringify({reason:'rate_limit'}),{status:429});});
@@ -333,4 +333,20 @@ test('analysis invalidation clears previous study and disables report and CSV ex
  const test=new Function(`let study={full:'old'},frame={remove(){}};const controls=Object.fromEntries(['downloadPDFReport','downloadSelectedCSV','downloadAllCSV','downloadBinCSV'].map(id=>[id,{disabled:false,onclick(){}}]));const $=id=>controls[id],stopPDFProgress=()=>{},setPDFProgress=()=>{};`+code+';invalidateStudy();return {study,frame,controls};')();
  assert.equal(test.study,null);assert.equal(test.frame,null);assert.ok(Object.values(test.controls).every(x=>x.disabled));
  assert.match(source,/async function analyze\(\)\{const user=getAuth\(\);if\(!selectedFile\|\|!user\)return;invalidateStudy\(\);/);
+});
+
+test('country flags retry after transient failures and cache only successful results',async()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
+ const calls=[],flag='data:image/png;base64,AA==';
+ const patched=source.replace("imageData('https://flagcdn.com/w160/'+code+'.png',signal)","mock('w160',code)").replace("imageData('https://flagcdn.com/w320/'+code+'.png',signal)","mock('w320',code)");
+ const mod={exports:{}};let available=false;
+ new Function('module','mock',patched)(mod,async(size,code)=>{calls.push(size+':'+code);return available?flag:null;});
+ const snapshot={};
+ assert.equal(await mod.exports.flagForStudy(snapshot,'ca'),null);
+ available=true;
+ assert.equal(await mod.exports.flagForStudy(snapshot,'ca'),flag);
+ assert.equal(await mod.exports.flagForStudy(snapshot,'ca'),flag);
+ assert.deepEqual(calls,['w160:ca','w320:ca','w160:ca']);
+ assert.equal(await mod.exports.flagForStudy(snapshot,'fr'),flag);
+ assert.equal(calls.at(-1),'w160:fr');
 });
