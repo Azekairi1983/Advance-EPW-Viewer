@@ -86,7 +86,7 @@
 
   <!-- Main ACE Application (hidden by default) -->
   <div id="mainApp" class="container professional-workspace" style="display: none; visibility: hidden;">
-    <header><label class="kq-theme-control"><span>Appearance</span><select data-kq-theme-select aria-label="Appearance"><option value="auto">Auto</option><option value="day">Day</option><option value="night">Night</option></select></label>
+    <header>
       <div class="header-content">
         <div style="display: flex; align-items: center; gap: 15px; margin-bottom: 10px;">
           <div style="background: linear-gradient(45deg, #007bff, #0056b3); color: white; width: 50px; height: 50px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 18px; box-shadow: 0 4px 8px rgba(0,123,255,0.3);">
@@ -105,6 +105,7 @@
         <details id="newsletter-preferences" hidden style="margin:10px 0;font-size:.9rem"><summary>Newsletter preferences</summary><p>Optional product updates and engineering newsletters from KlimaKoIQ. You can unsubscribe here or in any newsletter. Your email will be used with Pingram to deliver the updates you request.</p><p role="status" aria-live="polite">Loading preferences…</p><button type="button" data-subscribe disabled>Subscribe</button> <button type="button" data-unsubscribe disabled>Unsubscribe</button> <button type="button" data-verify hidden>Verify my email</button></details>
         <details id="kq-feedback-privacy" hidden style="margin:8px 0;font-size:.85rem"><summary>Engineering feedback privacy</summary><p>Manage the optional feedback case you submitted. This does not affect your weather analysis.</p><button type="button" id="kq-delete-feedback">Delete submitted feedback</button><small id="kq-feedback-status" role="status" aria-live="polite"></small></details>
         <details id="kq-usage-privacy" style="margin:12px auto;padding:12px;max-width:720px;border:1px solid #8b9ca8;border-radius:8px;font-size:.9rem;line-height:1.5"><summary>Privacy &amp; optional usage analytics</summary><p>Help improve KlimaKoIQ by allowing Google Analytics to measure visits, approximate country/city, device, active engagement and engineering feature usage. A pseudonymous account identifier may link your visits across devices. No email, weather file contents or project names are included in our custom events. Optional; change your choice here anytime. Analysis works without it. <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener noreferrer">How Google uses data</a>.</p><p data-status role="status" aria-live="polite"></p><button type="button" data-allow>Allow analytics</button> <button type="button" data-deny>Decline analytics</button></details>
+        <label class="kq-theme-control"><span>Appearance</span><select data-kq-theme-select aria-label="Appearance"><option value="auto">Auto</option><option value="day">Day</option><option value="night">Night</option></select></label>
         <h3 id="weatherFileInfo">Weather File: Not Loaded</h3>
       </div>
       <div class="unit-toggle-container">
@@ -167,33 +168,39 @@
       .kq-export-panel button:disabled{opacity:.45;cursor:not-allowed}.kq-export-panel .kq-photo-option{display:flex!important;align-items:flex-start;gap:8px;font-size:12px;font-weight:500;margin:2px 0 4px}.kq-photo-option input{width:15px!important;height:15px;margin:2px 0 0!important;flex:none}.kq-pdf-progress{display:flex;flex-direction:column;gap:6px}.kq-pdf-progress[hidden]{display:none!important}.kq-pdf-progress-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:12px}.kq-pdf-progress-head strong{color:inherit;font-variant-numeric:tabular-nums;white-space:nowrap}.kq-pdf-progress progress{width:100%;height:8px;accent-color:#0b756f;border:0;border-radius:5px;overflow:hidden}.kq-pdf-progress progress::-webkit-progress-bar{background:#dce9e9;border-radius:5px}.kq-pdf-progress progress::-webkit-progress-value{background:#0b756f;border-radius:5px;transition:width .2s ease}.kq-pdf-progress progress::-moz-progress-bar{background:#0b756f;border-radius:5px}.kq-photo-option small{display:block;font-size:11px;line-height:1.35;opacity:.78;margin-top:3px}
       @media(max-width:800px){.kq-export-grid{grid-template-columns:1fr}.kq-export-workspace{padding:13px}.kq-export-panel{padding:14px}}
 
-      /* Desktop Atlas arrangement only. Keep all existing elements and event handlers.
-         Other tabs and narrow viewports retain the original layout. */
+      /* The desktop Atlas has two independent vertical stacks, not shared grid rows.
+         The presentation controller restores the original DOM order on mobile and other tabs. */
       .kq-upload-fields{display:contents}
       @media(min-width:1050px){
-        .professional-workspace .kq-atlas-workspace-layout:has(>#weather-atlas.active){
-          display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);
-          grid-template-areas:"upload exports" "heading exports" "map controls" "map search";
-          grid-template-rows:auto auto auto 1fr;gap:12px;align-items:start;min-width:0;
-        }
-        .kq-atlas-workspace-layout:has(>#weather-atlas.active)>#uploadSection,
-        .professional-workspace .kq-atlas-workspace-layout>#weather-atlas.active,
-        .kq-atlas-workspace-layout>#weather-atlas.active>.atlas-head,
-        .kq-atlas-workspace-layout>#weather-atlas.active>.atlas-layout{display:contents}
-        .kq-atlas-workspace-layout:has(>#weather-atlas.active) .kq-upload-fields{
-          display:block;grid-area:upload;min-width:0;background:inherit;border:inherit;
-          border-radius:inherit;box-shadow:inherit;padding:inherit;box-sizing:border-box;
-        }
-        .kq-atlas-workspace-layout:has(>#weather-atlas.active) .kq-export-workspace{
-          grid-area:exports;min-width:0;margin:0;padding:14px;box-sizing:border-box;
-        }
-        .kq-atlas-workspace-layout:has(>#weather-atlas.active) .kq-export-grid{
-          grid-template-columns:minmax(0,1fr);gap:12px;
-        }
-        .kq-atlas-workspace-layout>#weather-atlas.active>.atlas-head>div:first-child{grid-area:heading;min-width:0}
-        .kq-atlas-workspace-layout>#weather-atlas.active>.atlas-head>.atlas-actions{grid-area:controls;justify-content:flex-end;margin:0;min-width:0}
-        .kq-atlas-workspace-layout>#weather-atlas.active .atlas-map-frame{grid-area:map;min-width:0;width:100%;box-sizing:border-box}
-        .kq-atlas-workspace-layout>#weather-atlas.active .atlas-sidebar{grid-area:search;min-width:0;width:100%;box-sizing:border-box}
+        .professional-workspace>header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:14px 18px;align-items:center}
+        .professional-workspace>header .header-content{display:grid;grid-template-columns:minmax(190px,1fr) minmax(135px,1fr) auto auto;gap:5px 10px;align-items:center}
+        .professional-workspace>header .header-content>div:first-child{grid-area:1/1/3/2;min-width:0}
+        .professional-workspace>header .header-content>div:first-child>div:first-child{flex:none;width:44px!important;height:44px!important}
+        .professional-workspace>header .header-content>div:first-child h2{font-size:21px}
+        .professional-workspace>header .header-content>div:first-child p{font-size:12px!important}
+        .professional-workspace>header .user-info{grid-area:1/2;flex-direction:column;justify-content:center;align-items:center;gap:4px;margin:0;min-width:0;overflow-wrap:anywhere}
+        .professional-workspace>header .logout-btn{padding:7px 12px;min-height:34px;font-size:12px}
+        .professional-workspace>header .kq-theme-control{grid-area:2/2;justify-self:center}
+        .professional-workspace>header .kq-theme-control select{padding:3px 5px;min-height:26px}
+        .professional-workspace>header #newsletter-preferences{grid-area:1/3;margin:0!important;font-size:12px!important;min-width:0}
+        .professional-workspace>header #kq-usage-privacy{grid-area:1/4;margin:0!important;padding:7px!important;font-size:12px!important;min-width:0}
+        .professional-workspace>header #weatherFileInfo{grid-area:3/1/4/5;margin:0;font-size:12px}
+        .professional-workspace>header #newsletter-invitation{grid-column:1/-1;grid-row:4}
+        .professional-workspace>header #kq-feedback-privacy{grid-column:1/-1;grid-row:5}
+        .professional-workspace>header .unit-toggle-container{margin:0;align-self:center}
+        .professional-workspace #weather-atlas.kq-compact-atlas.active{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:12px;padding:0;margin-top:0;background:transparent!important;border:0;box-shadow:none;align-items:start}
+        #weather-atlas.kq-compact-atlas .kq-atlas-column{display:flex;flex-direction:column;gap:12px;min-width:0}
+        .professional-workspace #weather-atlas.kq-compact-atlas #uploadSection{margin:0;padding:14px;min-width:0}
+        #weather-atlas.kq-compact-atlas .atlas-head{margin:0;padding:0 4px;min-width:0}
+        #weather-atlas.kq-compact-atlas .atlas-head p{margin:4px 0}
+        #weather-atlas.kq-compact-atlas .atlas-map-frame{width:100%;min-width:0;box-sizing:border-box}
+        #weather-atlas.kq-compact-atlas .atlas-map{height:clamp(400px,60vh,760px)}
+        #weather-atlas.kq-compact-atlas .kq-export-workspace{margin:0;padding:12px;min-width:0}
+        #weather-atlas.kq-compact-atlas .kq-export-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+        #weather-atlas.kq-compact-atlas .kq-export-panel{padding:12px}
+        #weather-atlas.kq-compact-atlas .kq-atlas-right>.atlas-head{justify-content:flex-end;padding:0;margin:0}
+        #weather-atlas.kq-compact-atlas .kq-atlas-right>.atlas-head>.atlas-actions{margin:0;justify-content:flex-end}
+        #weather-atlas.kq-compact-atlas .atlas-sidebar{width:100%;box-sizing:border-box}
       }
       </style>
     </div>
@@ -772,7 +779,8 @@
   <script src="../newsletter-preferences.js?v=2"></script>
   <script src="atlas-config.js?v=2"></script>
   <script src="atlas-core.js?v=original-validation-20261201"></script>
-  <script src="atlas-ui.js?v=bounded-retrieval-20261205"></script>
+  <script src="atlas-layout.js?v=compact-reference-20261205"></script>
+  <script src="atlas-ui.js?v=compact-reference-20261205"></script>
   <script src="../usage-analytics.js?v=3"></script>
 <script src="report-map-presentation.js?v=retained-benchmark-20261205"></script><script src="report-cover-presentation.js?v=flag-retry-20261205"></script><script src="original-workspace-client.js?v=retained-benchmark-20261205"></script></body>
 </html>

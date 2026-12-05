@@ -12,8 +12,8 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
    return file&&['professional.css','atlas.css','workspace.css','site-theme.css'].includes(file)?'<style>'+read(file)+'</style>':'';
   });
   const targets=['.climate-zone-card','.climate-zone-title','.climate-zone-description','.kq-zone-item','.kq-zone-item small','.kq-zone-item strong','.kq-zone-evidence summary','.kq-export-workspace','.kq-export-panel','.kq-export-panel h4','.analysis-note','.recommendation-card','.facade-card','.kq-interpretation','.kq-tab-intelligence article','.risk-item','.good-traits','.performance-item','.analysis-section','.stat-card','#verified-summary'];
-  for(const viewport of [{width:390,height:844},{width:1440,height:900}]){
-   const page=await browser.newPage({viewport});await page.route('**/*',route=>route.abort());await page.setContent(html,{waitUntil:'domcontentloaded'});
+  for(const viewport of [{width:390,height:844},{width:1100,height:800},{width:1440,height:900}]){
+   const page=await browser.newPage({viewport});await page.route('**/*',route=>route.abort());await page.setContent(html,{waitUntil:'domcontentloaded'});await page.addScriptTag({content:read('classic/atlas-layout.js')});
    await page.evaluate(()=>{
     const root=document.querySelector('.professional-workspace');if(!root)throw Error('Missing actual workspace');
     const badges=document.querySelector('#climate-badges');badges.innerHTML='<div class="kq-zone-item"><small>ASHRAE Standard 169</small><strong>4C</strong><small>Published reference</small></div><details class="kq-zone-evidence"><summary>Classification references</summary></details>';
@@ -40,14 +40,19 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
    });
    const geometry=()=>page.evaluate(()=>{
     const rect=s=>{const r=document.querySelector(s).getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom};};
-    return {upload:rect('.kq-upload-fields'),exports:rect('.kq-export-workspace'),map:rect('.atlas-map-frame'),search:rect('.atlas-sidebar'),layout:getComputedStyle(document.querySelector('.kq-atlas-workspace-layout')).display,atlas:getComputedStyle(document.querySelector('#weather-atlas')).display,grid:getComputedStyle(document.querySelector('.kq-export-grid')).gridTemplateColumns,viewport:innerWidth};
+    return {upload:rect('#uploadSection'),heading:rect('#weather-atlas .atlas-head'),brand:rect('.header-content>div:first-child'),appearance:rect('header .kq-theme-control'),header:rect('#mainApp>header'),canvas:rect('#atlas-map'),exports:rect('.kq-export-workspace'),map:rect('.atlas-map-frame'),search:rect('.atlas-sidebar'),layout:document.querySelector('#weather-atlas').classList.contains('kq-compact-atlas')?'grid':'block',atlas:getComputedStyle(document.querySelector('#weather-atlas')).display,grid:getComputedStyle(document.querySelector('.kq-export-grid')).gridTemplateColumns,viewport:innerWidth};
    });
    for(const theme of ['day','night']){
     await page.evaluate(theme=>document.documentElement.dataset.kqTheme=theme,theme);
-    const g=await geometry();
+    if(viewport.width>=1050)await page.waitForFunction(()=>document.querySelector('#weather-atlas').classList.contains('kq-compact-atlas'));const g=await geometry();
     assert.ok(g.exports.w>0&&g.map.w>0&&g.search.w>0,'Existing controls remain visible');
     if(viewport.width>=1050){
-     assert.equal(g.layout,'grid');assert.equal(g.atlas,'contents');
+     assert.equal(g.layout,'grid');assert.equal(g.atlas,'grid');
+     assert.ok(g.heading.y-g.upload.bottom>=0&&g.heading.y-g.upload.bottom<=16,'No gap between upload and Atlas heading');
+     assert.ok(g.map.y-g.heading.bottom>=0&&g.map.y-g.heading.bottom<=16,'No gap between heading and map');
+     assert.ok(g.brand.x-g.header.x<=24,'Brand anchors at upper left');
+     assert.ok(g.appearance.x>g.brand.x,'Appearance belongs to account controls');
+     assert.ok(g.canvas.h>=400,'Desktop globe has sufficient canvas height');
      assert.ok(g.upload.right<=g.exports.x+1&&Math.abs(g.upload.y-g.exports.y)<2,'Upload and exports must align at top in separate columns');
      assert.ok(Math.abs(g.map.x-g.upload.x)<2&&Math.abs(g.search.x-g.exports.x)<2,'Map left; search right');
      assert.ok(g.search.right<=g.viewport&&g.map.right<=g.exports.x+1,'No overlapping or clipped columns');
@@ -57,7 +62,7 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
     }
    }
    await page.evaluate(()=>{for(const t of document.querySelectorAll('.tab-content'))t.classList.toggle('active',t.id==='climate');});
-   const restored=await geometry();
+   await page.waitForFunction(()=>!document.querySelector('#weather-atlas').classList.contains('kq-compact-atlas'));const restored=await geometry();
    assert.equal(restored.layout,'block');assert.equal(restored.atlas,'none');
    assert.ok(restored.exports.w>0,'Export controls remain available on analysis tabs');
    assert.equal(await page.evaluate(()=>window.layoutNodes.every(node=>node&&node===document.getElementById(node.id))),true,'Existing controls retain their DOM identity');
