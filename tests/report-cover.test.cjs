@@ -300,12 +300,26 @@ test('Pixabay 429 suppresses subsequent city and national requests during cooldo
 });
 
 
-test('Unsplash city is tried immediately after Pixabay city and stops later providers when qualified',async()=>{
+test('Unsplash is tried only after all other eligible photo searches fail',async()=>{
  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
- const calls=[],photo={title:'Unsplash architecture',scope:'city',data:'https://images.unsplash.com/photo-example?ixid=fixture'};
- const patched=source.replace("const local=await localPhoto(station)","const local=await mock('nearby')").replace("()=>pixabayPhoto(code,snapshot,locality)","()=>mock('Pixabay city')").replace("()=>unsplashPhoto(code,snapshot,locality)","()=>mock('Unsplash city')").replace("()=>openversePhoto(code,locality)","()=>mock('Openverse city')");
- const mod={exports:{}};new Function('module','mock',patched)(mod,async name=>{calls.push(name);return name==='Unsplash city'?photo:null;});
- const snap={};assert.equal(await mod.exports.selectPhoto(null,'ca','Vancouver, CAN',()=>true,snap),photo);assert.deepEqual(calls,['nearby','Pixabay city','Unsplash city']);assert.match(mod.exports.photoDiagnostic(snap),/Unsplash city qualified/);
+ const expected=['nearby','Pixabay city','Openverse city','Wikimedia city','Pixabay','Openverse','Wikimedia national','Unsplash city','Unsplash'];
+ const patched=source
+ .replace("const local=await localPhoto(station)","const local=await mock('nearby')")
+ .replace("()=>pixabayPhoto(code,snapshot,locality)","()=>mock('Pixabay city')")
+ .replace("()=>openversePhoto(code,locality)","()=>mock('Openverse city')")
+ .replace("()=>cityCommonsPhoto(code,locality)","()=>mock('Wikimedia city')")
+ .replace("()=>pixabayPhoto(code,snapshot)","()=>mock('Pixabay')")
+ .replace("()=>openversePhoto(code)","()=>mock('Openverse')")
+ .replace("()=>nationalPhoto(code)","()=>mock('Wikimedia national')")
+ .replace("()=>unsplashPhoto(code,snapshot,locality)","()=>mock('Unsplash city')")
+ .replace("()=>unsplashPhoto(code,snapshot)","()=>mock('Unsplash')");
+ for(const winner of ['Pixabay','Unsplash city','Unsplash']){
+  const calls=[],photo={title:winner},mod={exports:{}};
+  new Function('module','mock',patched)(mod,async name=>{calls.push(name);return name===winner?photo:null;});
+  const snap={};assert.equal(await mod.exports.selectPhoto(null,'ca','Vancouver, CAN',()=>true,snap),photo);
+  assert.deepEqual(calls,expected.slice(0,expected.indexOf(winner)+1));
+  assert.ok(mod.exports.photoDiagnostic(snap).includes(winner+' qualified'));
+ }
 });
 
 test('Unsplash uses authenticated provider route and direct attributed image URL preserving ixid',async()=>{
