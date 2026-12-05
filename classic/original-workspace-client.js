@@ -156,6 +156,12 @@ function prepareReportPrint(doc,snapshot){
  }
  `;doc.head.append(style);return title;
 }
+// Preserve the private report's deny-by-default CSP, permitting only the approved
+// Unsplash CDN when a cover photograph is requested. Apply before srcdoc parses.
+function reportPhotoPolicy(report,wantPhoto){
+ if(!wantPhoto)return report;
+ return report.replace(/(<meta\s+http-equiv="Content-Security-Policy"\s+content="[^"]*?\bimg-src\s+)data:;([^"]*">)/i,'$1data: https://images.unsplash.com;$2');
+}
 async function boundedReportMaps(pdfFrame,snapshot,hasMaps){
  if(!hasMaps||!window.KQReportMaps?.prepare)return 0;
  const ctl=new AbortController();let timer;
@@ -335,12 +341,12 @@ document.addEventListener('DOMContentLoaded',()=>{document.addEventListener('cli
  const deadline=performance.now()+PDF_PHOTO_WAIT;
  const [n,cover]=await Promise.all([boundedReportMaps(pdfFrame,snapshot,hasMaps),window.KQReportCover?.prepare(pdfFrame,snapshot,{photo:wantPhoto,signal:ctl.signal,active:()=>active()&&performance.now()<deadline,waitMs:wantPhoto?PDF_PHOTO_WAIT:0})]);
  if(!active())return;stopPDFProgress();setPDFProgress(95,'Finalizing report…');
- const message=wantPhoto&&!cover?.photo?'Report ready without photograph. '+(cover?.state==='unavailable'?'No qualifying photograph across available providers. ':'Photo search did not finish within the preparation limit. ')+(window.KQReportCover?.photoDiagnostic(snapshot)||''): 'Report ready'+(cover?.photo?' with verified cover photograph.':'.');
+ const message=wantPhoto&&!cover?.photo?'Report ready without photograph. '+(cover?.state==='render_failed'?'Selected photograph could not render in the print preview. ':cover?.state==='unavailable'?'No qualifying photograph across available providers. ':'Photo search did not finish within the preparation limit. ')+(window.KQReportCover?.photoDiagnostic(snapshot)||''): 'Report ready'+(cover?.photo?' with verified cover photograph.':'.');
  setPDFProgress(100,message);status(message);
  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
  if(active())printWeatherReport(pdfFrame,snapshot);
  }catch(e){if(active()){stopPDFProgress();setPDFProgress(0,'Report export failed. Try again.');status('Report export failed: '+e.message);}}
  finally{ctl.abort();if(pdfProgress===job)stopPDFProgress();if(frame===pdfFrame&&study===snapshot)btn.disabled=false;}
  };
- pdfFrame.srcdoc=report;document.body.append(pdfFrame);
+ pdfFrame.srcdoc=reportPhotoPolicy(report,wantPhoto);document.body.append(pdfFrame);
  };try{unit=localStorage.getItem('epw-units')==='SI'?'SI':'IP';}catch{}$('siButton').classList.toggle('active',unit==='SI');$('imperialButton').classList.toggle('active',unit==='IP');let tries=0;const attach=()=>{if(!window.firebaseAuth){if(++tries<30)setTimeout(attach,200);return;}window.firebaseAuth.onAuthStateChanged(user=>{if(user&&user.uid!==lastUid){lastUid=user.uid;void loadSample();}else if(!user){lastUid=null;window.kqReleaseSession();}});};attach();});
