@@ -141,7 +141,7 @@ const photoDiagnostics=new WeakMap();
 function photoDiagnostic(snapshot){return (photoDiagnostics.get(snapshot)||[]).join('; ');}
 function photoNote(snapshot,message){if(snapshot)photoDiagnostics.set(snapshot,[...(photoDiagnostics.get(snapshot)||[]),message]);}
 // Upper bound covers every sequential provider's timeout, including nested Commons lookups.
-const PHOTO_SEARCH_BUDGET_MS=95000;
+const PHOTO_SEARCH_BUDGET_MS=119000;
 let pixabayRetryAt=0;
 async function pixabayPhoto(code,snapshot,locality=null){
  if(Date.now()<pixabayRetryAt){if(snapshot)photoNote(snapshot,'Pixabay: rate-limit cooldown');return null;}
@@ -156,6 +156,24 @@ async function pixabayPhoto(code,snapshot,locality=null){
  return {...p,width:img.naturalWidth,height:img.naturalHeight,title:String(p.title||'Architecture'),scope:locality?'city':'national'};
  },12000);
 }
+
+let unsplashRetryAt=0;
+async function unsplashPhoto(code,snapshot,locality=null){
+ if(Date.now()<unsplashRetryAt){photoNote(snapshot,'Unsplash: rate-limit cooldown');return null;}
+ if(!code||!root.firebaseAuth?.currentUser)return null;
+ return timed(async signal=>{
+ const token=await root.firebaseAuth.currentUser.getIdToken(),query=new URLSearchParams({country:code,provider:'unsplash'});
+ if(locality){query.set('city',locality.city);if(locality.region)query.set('region',locality.region);}
+ const r=await fetch('https://klimakoiq-skin-pilot.cutiehunk17.workers.dev/v1/report-photo?'+query,{signal,credentials:'omit',headers:{Authorization:'Bearer '+token},cache:'no-store',referrerPolicy:'no-referrer'});
+ if(!r.ok){let reason='HTTP '+r.status;try{const j=await r.json();if(['rate_limit','provider_not_configured','provider_error','no_matching_metadata','download_tracking_failed','service_error'].includes(j.reason))reason=j.reason;}catch{}if(r.status===429)unsplashRetryAt=Date.now()+60000;photoNote(snapshot,'Unsplash: '+reason);return null;}
+ const p=await r.json();const url=urlAt(p.url,'images.unsplash.com'),source=urlAt(p.source,'unsplash.com'),artistUrl=urlAt(p.artistUrl,'unsplash.com');
+ if(p.provider!=='Unsplash'||p.scope!==(locality?'city':'national')||!url||!source||!artistUrl||!p.artist)return null;
+ const img=new Image();img.src=url;await img.decode();if(!usablePhotoSize(img.naturalWidth,img.naturalHeight)){photoNote(snapshot,'Unsplash: decoded image below print-quality minimum');return null;}
+ // Display the actual API CDN URL, retaining its tracking parameters.
+ return {...p,url,source,artistUrl,license:'Unsplash License',licenseUrl:'https://unsplash.com/license'};
+ },12000);
+}
+
 // A provider is invoked only after all higher-priority providers fail.
 // Keep a single selected image in memory for the active study object, not persistent storage.
 async function firstQualified(providers,active=()=>true){
@@ -235,6 +253,7 @@ async function selectPhoto(station,code,location,active=()=>true,snapshot){
  ['Wikimedia nearby',async()=>{const local=await localPhoto(station);return local?{...local,scope:'local'}:null;}],
  ...(locality?[
  ['Pixabay city',()=>pixabayPhoto(code,snapshot,locality)],
+ ['Unsplash city',()=>unsplashPhoto(code,snapshot,locality)],
  ['Openverse city',()=>openversePhoto(code,locality)],
  ['Wikimedia city',()=>cityCommonsPhoto(code,locality)]
  ]:[]),
@@ -242,6 +261,7 @@ async function selectPhoto(station,code,location,active=()=>true,snapshot){
  ...commons.filter(p=>p.scope!=='city').map(p=>['Wikimedia reviewed national',()=>directPhoto(p)]),
  ...(candidate&&candidate.scope!=='city'?[['Pexels national',()=>directPhoto(candidate)]]:[]),
  ['Pixabay',()=>pixabayPhoto(code,snapshot)],
+ ['Unsplash',()=>unsplashPhoto(code,snapshot)],
  ['Openverse',()=>openversePhoto(code)],
  ['Wikimedia national',()=>nationalPhoto(code)]
  ]:[])
@@ -344,7 +364,7 @@ function makeCover(d,snapshot,flag,photo){
  const cover=node(d,'div','kq-report-cover'),top=node(d,'div','kq-cover-top'),brand=node(d,'div','kq-cover-brand-wrap');
  brand.append(node(d,'div','kq-cover-brand','KlimaKoIQ'),node(d,'div','kq-cover-tag','Adaptive Climate Intelligence'));top.append(brand);
  if(flag&&countryName){const img=node(d,'img','kq-cover-flag');img.src=flag;img.alt='Flag of '+countryName;top.append(img);}
- if(photo){const hero=node(d,'div','kq-cover-hero'),img=node(d,'img','kq-cover-photo-main');img.referrerPolicy='no-referrer';img.src=photo.data;img.alt=photo.title;hero.append(img);cover.append(hero);}else cover.classList.add('kq-cover-no-photo');
+ if(photo){const hero=node(d,'div','kq-cover-hero'),img=node(d,'img','kq-cover-photo-main');img.referrerPolicy='no-referrer';img.src=photo.provider==='Unsplash'?photo.url:photo.data;img.alt=photo.title;hero.append(img);cover.append(hero);}else cover.classList.add('kq-cover-no-photo');
  cover.append(coverArt(d,Boolean(photo)),top);
  
  const title=node(d,'div','kq-cover-titleblock'),heading=node(d,'h1');
@@ -370,7 +390,8 @@ function makeCover(d,snapshot,flag,photo){
  if(photo){
   const source=node(d,'a',null,photo.title);
   source.href=photo.source;
-  credit.append(d.createTextNode('Photo: '),source,d.createTextNode(' · '+photo.artist+' · '));
+  credit.append(d.createTextNode('Photo: '),source,d.createTextNode(' · '));
+  if(photo.provider==='Unsplash'){const artist=node(d,'a',null,photo.artist),provider=node(d,'a',null,'Unsplash');artist.href=photo.artistUrl;provider.href='https://unsplash.com/?utm_source=klimakoiq&utm_medium=referral';credit.append(artist,d.createTextNode(' on '),provider,d.createTextNode(' · '));}else credit.append(d.createTextNode(photo.artist+' · '));
   if(photo.licenseUrl){
    const license=node(d,'a',null,photo.license);
    license.href=photo.licenseUrl;
