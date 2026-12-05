@@ -282,3 +282,22 @@ test('report map accepts expanded 1000-mile radius and stays centered on selecte
  const study={dashboard:{station:q},benchmarking};assert.equal(api.reportBenchmark(study,q),benchmarking);
  const maps=await api.getMaps(study,5);assert.equal(maps.globe.radiusMiles,1000);assert.equal(maps.local.radiusMiles,1000);assert.match(decodeURIComponent(maps.local.url),/1000 mi search/);
 });
+
+
+test('cover accepts useful standard and portrait photographs without admitting tiny or extreme crops',()=>{
+ const {usablePhotoSize}=require('../classic/report-cover-presentation.js');
+ for(const [w,h] of [[1280,720],[1200,800],[1000,1400],[1920,1080]])assert.ok(usablePhotoSize(w,h),w+'x'+h);
+ for(const [w,h] of [[640,480],[1920,400],[1000,2000],[NaN,1000]])assert.equal(usablePhotoSize(w,h),false);
+});
+test('Pixabay 429 starts a cooldown before another provider request',async()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
+ const patched=source.replace('localityMatch,usablePhotoSize};','localityMatch,usablePhotoSize,pixabayPhoto};');
+ const mod={exports:{}};let calls=0;
+ const root={firebaseAuth:{currentUser:{getIdToken:async()=> 'test'}}};
+ new Function('module','window','fetch',patched)(mod,root,async()=>{calls++;return new Response(JSON.stringify({reason:'rate_limit'}),{status:429});});
+ const snapshot={};
+ assert.equal(await mod.exports.pixabayPhoto('ca',snapshot,{city:'Vancouver',region:'British Columbia'}),null);
+ assert.equal(await mod.exports.pixabayPhoto('ca',snapshot),null);
+ assert.equal(calls,1);
+ assert.match(mod.exports.photoDiagnostic(snapshot),/rate_limit.*cooldown/);
+});
