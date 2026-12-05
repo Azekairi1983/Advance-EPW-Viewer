@@ -78,3 +78,29 @@ test('chart night palette preserves source data and day settings',()=>{
  const plot={library:'plotly',data:[{x:[1,2],y:[3,4],marker:{color:'red'}}],layout:{paper_bgcolor:'white',polar:{radialaxis:{tickfont:{size:12}},angularaxis:{}},scene:{xaxis:{},yaxis:{},zaxis:{}}}};
  const themed=theme.chartAppearance(plot,true);assert.equal(themed.layout.paper_bgcolor,'#192630');assert.equal(themed.layout.polar.radialaxis.tickfont.color,'#e3edf2');assert.equal(themed.layout.scene.xaxis.backgroundcolor,'#192630');assert.equal(JSON.stringify(themed.data),JSON.stringify(plot.data));assert.equal(plot.layout.paper_bgcolor,'white');
 });
+
+test('remote ZIP range timeout falls back directly to the verified complete archive',async()=>{
+ const zip=require('../classic/remote-weather-zip.js');
+ const data=Buffer.from('LOCATION,Test\n'+'A'.repeat(100000)),name=Buffer.from('test.epw'),local=Buffer.alloc(30),dir=Buffer.alloc(46),end=Buffer.alloc(22);
+ local.writeUInt32LE(0x04034b50);local.writeUInt16LE(name.length,26);
+ dir.writeUInt32LE(0x02014b50);dir.writeUInt32LE(zip.crc32(data),16);dir.writeUInt32LE(data.length,20);dir.writeUInt32LE(data.length,24);dir.writeUInt16LE(name.length,28);
+ end.writeUInt32LE(0x06054b50);end.writeUInt16LE(1,8);end.writeUInt16LE(1,10);end.writeUInt32LE(dir.length+name.length,12);end.writeUInt32LE(local.length+name.length+data.length,16);
+ const archive=Buffer.concat([local,name,data,dir,name,end]),calls=[];
+ const result=await zip.read(async range=>{calls.push(range);if(range)throw new DOMException('Request timed out','TimeoutError');return new Response(archive);},{retryDelay:0,validate:r=>assert.equal(r.content,data.toString())});
+ assert.deepEqual(calls,['bytes=-65557',null]);assert.equal(result.filename,'test.epw');assert.equal(result.mode,'full-memory');
+});
+test('Atlas worker reports unexpected aborts but ignores explicitly canceled requests',async()=>{
+ const messages=[],station={id:'test',variants:[{path:'/test.zip'}]},self={};
+ let read=async()=>{throw new DOMException('Network interrupted','AbortError');};
+ const context={self,importScripts(){},postMessage:m=>messages.push(m),AbortController,AbortSignal,DOMException,URL,Response,ReadableStream,setTimeout,clearTimeout,fetch:async()=>new Response('{}'),KQAtlasCore:{fromSnapshot:()=>[station],features:()=>[],regionCounts:()=>({}),validateSelectedArchive(){}},KQRemoteZip:{read:(...args)=>read(...args)}};
+ context.fetch=async()=>new Response(JSON.stringify({catalogues:[]}));
+ vm.runInNewContext(readSource(),context);
+ function readSource(){return fs.readFileSync(path.join(__dirname,'../classic/atlas-worker.js'),'utf8');}
+ await self.onmessage({data:{type:'snapshot'}});
+ const request={type:'archive',id:'test',path:'/test.zip',request:1,relay:'https://relay.example',token:'test'};
+ await self.onmessage({data:request});
+ assert.equal(messages.at(-1).type,'error');assert.equal(messages.at(-1).request,1);
+ read=async(get,{signal})=>new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(new DOMException('Cancelled','AbortError')),{once:true}));
+ const pending=self.onmessage({data:{...request,request:2}});await self.onmessage({data:{type:'cancel'}});await pending;
+ assert.equal(messages.filter(m=>m.request===2).length,0);
+});
