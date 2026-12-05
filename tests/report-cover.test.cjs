@@ -370,3 +370,13 @@ test('building images require actual country, city and region evidence',()=>{
  assert.equal(photoLocality('ca','Vancouver, BC, CAN').region,'British Columbia');
  assert.equal(photoLocality('kz','Ereymentau, AKM, KAZ').region,'Akmola');
 });
+
+test('missing catalogue reference retains the verified-coordinate configured radius, without fabricated peers',async()=>{
+ const api=require('../classic/report-map-presentation.js'),q={lat:42.58,lon:10.1},benchmarking={anchor:q,reference:null,status:'unavailable',radiusMiles:10,radiusKm:10*1.609344,peers:[]};
+ const study={dashboard:{station:q},benchmarking};assert.equal(api.reportBenchmark(study,q),benchmarking);
+ const maps=await api.getMaps(study,5);for(const k of ['globe','local'])assert.equal(maps[k].radiusMiles,10);
+ assert.match(decodeURIComponent(maps.local.url),/10 mi search/);
+ assert.equal(api.reportBenchmark({...study,benchmarking:{...benchmarking,peers:[{lat:42.6,lon:10.1}]}},q),null);
+ const fs=require('node:fs'),path=require('node:path'),read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
+ assert.match(read('classic/atlas-ui.js'),/api.radiusGeometry\(q,b\)/);assert.match(read('classic/atlas-ui.js'),/kq-benchmark-radius-line/);assert.match(read('classic/original-workspace-client.js'),/window.kqAtlasBenchmark=/);assert.match(read('classic/ace.html'),/id="atlas-benchmark-note"/);
+});

@@ -3,7 +3,7 @@
 // Radius and peer coordinates are outputs of the private engine, not client-side station selection.
 function reportBenchmark(study,q){
  const b=study?.benchmarking||study?.dashboard?.benchmarking;
- if(!b?.reference||!['screened','insufficient'].includes(b.status)||!b.anchor||!validStation(b.anchor)||!validStation(q)||Math.abs(b.anchor.lat-q.lat)>.001||Math.abs(b.anchor.lon-q.lon)>.001||![5,10,25,50,100,200,300,500,750,1000].includes(b.radiusMiles)||Math.abs(b.radiusKm-b.radiusMiles*1.609344)>.001||!Array.isArray(b.peers)||b.peers.some(p=>!validStation(p)))return null;
+ if(!b||!['screened','insufficient','unavailable'].includes(b.status)||!b.anchor||!validStation(b.anchor)||!validStation(q)||Math.abs(b.anchor.lat-q.lat)>.001||Math.abs(b.anchor.lon-q.lon)>.001||![5,10,25,50,100,200,300,500,750,1000].includes(b.radiusMiles)||Math.abs(b.radiusKm-b.radiusMiles*1.609344)>.001||!Array.isArray(b.peers)||b.peers.some(p=>!validStation(p))||(!b.reference&&b.peers.length))return null;
  return b;
 }
 function radiusGeometry(q,b){
@@ -74,7 +74,7 @@ function normalizeLocation(doc,study){
  let validatedMetadata='';
  if(typeof study?.full==='string'){try{const full=new doc.defaultView.DOMParser().parseFromString(study.full,'text/html');validatedMetadata=full.querySelector('.station-location p.meta')?.textContent.trim()||'';}catch{}}
  const meta=makeNode(doc,'p','meta',validStation(q)?validatedMetadata||'EPW station coordinates: '+coord(q):'Valid station coordinates were not supplied in the EPW header.');
- section.append(meta);const benchmark=reportBenchmark(study,q);if(benchmark)section.append(makeNode(doc,'p','meta','Comparison boundary: '+benchmark.radiusMiles+' mi ('+benchmark.radiusKm.toFixed(1)+' km) · '+benchmark.peers.length+' retained peers.'));
+ section.append(meta);const benchmark=reportBenchmark(study,q);if(benchmark)section.append(makeNode(doc,'p','meta','Comparison boundary: '+benchmark.radiusMiles+' mi ('+benchmark.radiusKm.toFixed(1)+' km) · '+benchmark.peers.length+' retained peers.'+(!benchmark.reference?' Configured extent only; screening unavailable.':'')));
  const grid=makeNode(doc,'div','station-maps');
  for(const kind of ['globe','local']){
   const fig=makeNode(doc,'figure','station-map'),head=makeNode(doc,'figcaption'),slot=makeNode(doc,'div','map-slot'),cap=makeNode(doc,'figcaption');
@@ -132,6 +132,6 @@ function getMaps(study,timeout=10000){
  })();
  stationMaps.set(study,task);return task;
 }
-const api={normalizeLocation,coordinateLocator,getMaps,reportBenchmark,radiusGeometry,reportLocalZoom,async prepare(frame,study,signal){const maps=await getMaps(study);if(!signal.aborted&&frame.isConnected){const n=apply(frame,maps);await Promise.race([Promise.allSettled(Array.from(frame.contentDocument.querySelectorAll('.kq-unified-location img'),img=>img.decode?.())),new Promise(resolve=>setTimeout(resolve,500))]);return n;}return 0;}};
+const api={normalizeLocation,coordinateLocator,getMaps,reportBenchmark,radiusGeometry,radiusPeerFeatures,reportLocalZoom,async prepare(frame,study,signal){const maps=await getMaps(study);if(!signal.aborted&&frame.isConnected){const n=apply(frame,maps);await Promise.race([Promise.allSettled(Array.from(frame.contentDocument.querySelectorAll('.kq-unified-location img'),img=>img.decode?.())),new Promise(resolve=>setTimeout(resolve,500))]);return n;}return 0;}};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportMaps=api;
 })(typeof window!=='undefined'?window:globalThis);
