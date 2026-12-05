@@ -104,3 +104,5 @@ test('Atlas worker reports unexpected aborts but ignores explicitly canceled req
  const pending=self.onmessage({data:{...request,request:2}});await self.onmessage({data:{type:'cancel'}});await pending;
  assert.equal(messages.filter(m=>m.request===2).length,0);
 });
+
+ test('Atlas overview uses available canvas and preserves fallback when hidden',()=>{const src=fs.readFileSync(path.join(__dirname,'../classic/atlas-ui.js'),'utf8');const block=src.slice(src.indexOf('function atlasOverviewZoom('),src.indexOf('function status(s)'));const fit=new Function(block+';return atlasOverviewZoom')();assert.equal(fit(0,0),1.2);for(const [w,h] of [[500,400],[800,600],[320,300]]){const z=fit(w,h,20),r=512*2**z/(2*Math.PI*Math.cos(20*Math.PI/180)),limb=2*r/Math.sqrt(1+2*r/(1.5*h));assert.ok(Math.abs(limb/Math.min(w,h)-.93)<.01);}});
