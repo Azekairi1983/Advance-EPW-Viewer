@@ -319,7 +319,7 @@ test('Unsplash follows failed Pixabay and stops subsequent providers on success'
 });
 
 
-test('Vancouver startup uses the live private engine; no static report payload can be exported',async()=>{
+test('Manually selected Vancouver sample uses the live private engine; no static report payload can be exported',async()=>{
  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/original-workspace-client.js'),'utf8');
  const sampleCode=source.slice(source.indexOf('async function loadSample(){'),source.indexOf('window.kqBeginAtlasLoad'));
  assert.ok(!sampleCode.includes('original-sample'));
@@ -333,4 +333,16 @@ test('analysis invalidation clears previous study and disables report and CSV ex
  const test=new Function(`let study={full:'old'},frame={remove(){}};const controls=Object.fromEntries(['downloadPDFReport','downloadSelectedCSV','downloadAllCSV','downloadBinCSV'].map(id=>[id,{disabled:false,onclick(){}}]));const $=id=>controls[id],stopPDFProgress=()=>{},setPDFProgress=()=>{};`+code+';invalidateStudy();return {study,frame,controls};')();
  assert.equal(test.study,null);assert.equal(test.frame,null);assert.ok(Object.values(test.controls).every(x=>x.disabled));
  assert.match(source,/async function analyze\(\)\{const user=getAuth\(\);if\(!selectedFile\|\|!user\)return;invalidateStudy\(\);/);
+});
+
+test('authentication never auto-selects a sample or starts weather analysis',()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/original-workspace-client.js'),'utf8');
+ const handler=source.slice(source.indexOf('function handleAuthState(user)'),source.indexOf('const originalPanels=new Map()'));
+ const calls=[];
+ const auth=new Function('calls', 'let lastUid=null;const window={kqReleaseSession:()=>calls.push("reset")};const status=()=>calls.push("status");const loadSample=()=>{throw Error("Unexpected sample request");};const analyze=()=>{throw Error("Unexpected analysis");};'+handler+';return handleAuthState;')(calls);
+ auth({uid:'A'});assert.deepEqual(calls,['reset','status']);
+ auth({uid:'A'});assert.deepEqual(calls,['reset','status']);
+ auth(null);auth({uid:'B'});assert.deepEqual(calls,['reset','status','reset','reset','status']);
+ assert.match(source,/onAuthStateChanged\(handleAuthState\)/);
+ assert.match(source,/window\.kqAtlasSample=loadSample/);
 });
