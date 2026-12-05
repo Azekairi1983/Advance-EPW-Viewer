@@ -340,6 +340,7 @@ async function loadSample(){
  const data=JSON.parse(new TextDecoder().decode(bytes));Object.assign(selection,data.originalWorkspace.selection);apply(data);switchTab('climate');status('Vancouver Harbour · original private-engine reference study. No analysis allowance used.');
  }catch(e){if(n===epoch){switchTab('weather-atlas');status('Vancouver reference study unavailable: '+e.message+'. Select a weather station or upload an EPW.');}}
 }
+window.kqAtlasBenchmark=()=>{const q=study?.dashboard?.station,b=window.KQReportMaps?.reportBenchmark(study,q);return b?{station:q,benchmarking:b}:null;};
 window.kqBeginAtlasLoad=()=>++epoch;
 window.kqCancelAtlasLoad=()=>{epoch++;controller?.abort();controller=null;};
 window.kqAcceptAtlasWeather=(file,name,request,provenance)=>{if(request!==epoch)return;choose(file,provenance?.selectedStation||null,!provenance?.localImport);};window.kqAtlasSample=loadSample;
