@@ -51,7 +51,7 @@ test('national landmark photo is labeled without implying it is the station',()=
  const d=new JSDOM('<html><head></head><body><header><h1>Full Report</h1><p class="meta">USA_station.epw</p></header><section><h2>Evidence</h2></section></body></html>').window.document;
  const photo={...reviewedLandmark('us','Sandberg, CA, USA'),data:'data:image/jpeg;base64,AA==',artist:'Architect of the Capitol',license:'Public domain',source:'https://commons.wikimedia.org/wiki/File:United_States_Capitol_-_west_front.jpg'};
  makeCover(d,{location:'Sandberg, CA, USA',reportSource:'USA_station.epw'},null,photo);
- assert.match(d.querySelector('.kq-cover-hero-note').textContent,/Washington, D.C. · National landmark/);
+ assert.match(d.querySelector('.kq-cover-hero-note').textContent,/United States · National building reference/);
  assert.match(d.querySelector('.kq-cover-location').textContent,/Sandberg/);
  assert.equal(d.querySelector('.kq-report-cover .kq-cover-credit'),null);
  assert.match(d.querySelector('.kq-report-contents .kq-cover-credit').textContent,/Architect of the Capitol/);
@@ -145,7 +145,7 @@ test('editorial cover uses selectable text, vector overlays, full-bleed page and
  assert.equal(cover.querySelector('h1').textContent,'Climate & Engineering Intelligence');
  assert.match(cover.querySelector('.kq-cover-location').textContent,/Vancouver Harbour CS/);
  assert.match(cover.querySelector('.kq-cover-meta').textContent,/8,760 hourly records · Imperial/);
- assert.match(cover.querySelector('.kq-cover-hero-note').textContent,/National landmark/);
+ assert.match(cover.querySelector('.kq-cover-hero-note').textContent,/Canada · National building reference/);
  assert.match(d.querySelector('style').textContent,/@page kqCover\{size:letter;margin:0\}/);
  assert.match(d.querySelector('style').textContent,/object-fit:cover/);
  assert.match(d.querySelector('.kq-contents-credit').textContent,/Photographer/);
@@ -202,7 +202,7 @@ test('quality-rejected Pixabay advances to Openverse and then Wikimedia',async()
  .replace("()=>pixabayPhoto(code,snapshot,locality)","()=>mock('Pixabay city')")
  .replace("()=>openversePhoto(code,locality)","()=>mock('Openverse city')")
  .replace("()=>cityCommonsPhoto(code,locality)","()=>mock('Wikimedia city')")
- .replace("const local=await localPhoto(station)","const local=await mock('Wikimedia nearby')")
+ .replace("const local=await localPhoto(station,code,locality)","const local=await mock('Wikimedia nearby')")
  .replace("()=>nationalPhoto(code)","()=>mock('Wikimedia national')");
  const mod={exports:{}};new Function('module','mock',patched)(mod,async name=>{calls.push(name);return name==='Wikimedia national'?photo:null;});
  const snapshot={};assert.equal(await mod.exports.selectPhoto(null,'ca','Vancouver, CAN',()=>true,snapshot),photo);
@@ -250,16 +250,21 @@ test('US city cover never falls back to the Capitol outside Washington DC',async
  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
  const calls=[];
  const patched=source
- .replace("const local=await localPhoto(station)","const local=await mock('nearby')")
+ .replace("const local=await localPhoto(station,code,locality)","const local=await mock('nearby')")
  .replace("()=>pixabayPhoto(code,snapshot,locality)","()=>mock('Pixabay city')")
  .replace("()=>openversePhoto(code,locality)","()=>mock('city index')")
  .replace("()=>cityCommonsPhoto(code,locality)","()=>mock('city commons')")
+ .replace("()=>pixabayPhoto(code,snapshot,regional)","()=>mock('Pixabay region')")
+ .replace("()=>openversePhoto(code,regional)","()=>mock('regional index')")
+ .replace("()=>cityCommonsPhoto(code,regional)","()=>mock('regional commons')")
+ .replace("()=>unsplashPhoto(code,snapshot,regional)","()=>mock('Unsplash region')")
+ .replace("()=>unsplashPhoto(code,snapshot,locality)","()=>mock('Unsplash city')")
  .replace("()=>directPhoto(candidate)","()=>mock('national Pexels')")
  .replace("()=>pixabayPhoto(code,snapshot)","()=>mock('national Pixabay')")
  .replace("()=>nationalPhoto(code)","()=>mock('national Commons')");
  const mod={exports:{}};new Function('module','mock',patched)(mod,async n=>{calls.push(n);return null;});
  assert.equal(await mod.exports.selectPhoto({lat:32.7,lon:-117.1},'us','San Diego.Intl AP, CA, USA'),null);
- assert.deepEqual(calls,['nearby','Pixabay city','city index','city commons']);
+ assert.deepEqual(calls,['nearby','Pixabay city','city index','city commons','Pixabay region','regional index','regional commons','Unsplash city','Unsplash region']);
  assert.equal(mod.exports.photoLocality('us','San Diego.Intl AP, CA, USA').city,'San Diego');
  assert.equal(mod.exports.photoLocality('us','Washington, DC, USA').dc,true);
  assert.equal(mod.exports.photoLocality('us','Washington, WA, USA').dc,false);
@@ -293,7 +298,7 @@ test('cover accepts standard and portrait native-resolution images but rejects t
 test('Pixabay 429 suppresses subsequent city and national requests during cooldown',async()=>{
  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
  const mod={exports:{}};let requests=0;
- const patched=source.replace('photoLocality,localityMatch,usablePhotoSize,unsplashPhoto,loadPrintPhoto};','photoLocality,localityMatch,usablePhotoSize,unsplashPhoto,loadPrintPhoto,pixabayPhoto};');
+ const patched=source.replace('photoLocality,localityMatch,usablePhotoSize,unsplashPhoto,loadPrintPhoto,buildingPhotoEvidence,photoPlaceEvidence};','photoLocality,localityMatch,usablePhotoSize,unsplashPhoto,loadPrintPhoto,buildingPhotoEvidence,photoPlaceEvidence,pixabayPhoto};');
  new Function('module','window','fetch',patched)(mod,{firebaseAuth:{currentUser:{getIdToken:async()=> 'token'}}},async()=>{requests++;return new Response(JSON.stringify({reason:'rate_limit'}),{status:429,headers:{'Retry-After':'60'}});});
  const snap={};await mod.exports.pixabayPhoto('ca',snap,{city:'Vancouver',region:'British Columbia'});await mod.exports.pixabayPhoto('ca',snap);
  assert.equal(requests,1);assert.match(mod.exports.photoDiagnostic(snap),/rate_limit.*cooldown/);
@@ -304,7 +309,7 @@ test('Unsplash is tried only after all other eligible photo searches fail',async
  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
  const expected=['nearby','Pixabay city','Openverse city','Wikimedia city','Pixabay','Openverse','Wikimedia national','Unsplash city','Unsplash'];
  const patched=source
- .replace("const local=await localPhoto(station)","const local=await mock('nearby')")
+ .replace("const local=await localPhoto(station,code,locality)","const local=await mock('nearby')")
  .replace("()=>pixabayPhoto(code,snapshot,locality)","()=>mock('Pixabay city')")
  .replace("()=>openversePhoto(code,locality)","()=>mock('Openverse city')")
  .replace("()=>cityCommonsPhoto(code,locality)","()=>mock('Wikimedia city')")
@@ -351,4 +356,17 @@ test('time-series selection uses private result-only chart and export views with
  const api=new Function('study','selection','$','safeHTML','draw','status','controller','analyze','downloadCSVFile',code+';return {changeSeriesView};')(study,selection,id=>doc.getElementById(id),(el,html)=>el.innerHTML=html,()=>redraws++,()=>{},null,()=>requests++,(content,filename)=>download={content,filename});
  api.changeSeriesView();assert.equal(requests,0);assert.equal(redraws,1);assert.deepEqual(dto.charts.weatherChart.config.data,data);assert.match(doc.querySelector('#timeseries').textContent,/KeepHumidity interpretation/);assert.equal(dto.exports.selected,payload);assert.equal(doc.getElementById('downloadBinCSV').disabled,true);doc.getElementById('downloadSelectedCSV').click();assert.deepEqual(download,payload);assert.equal(dto.exports.all.content,'unchanged');
  selection.series='monthly';api.changeSeriesView();assert.equal(requests,0);assert.deepEqual(dto.charts.weatherChart.config.data.labels,['Jan']);assert.match(doc.querySelector('#timeseries').textContent,/Monthly humidity/);
+});
+
+test('building images require actual country, city and region evidence',()=>{
+ const {buildingPhotoEvidence,photoPlaceEvidence,photoLocality}=require('../classic/report-cover-presentation.js');
+ assert.equal(buildingPhotoEvidence('Akmola Kazakhstan office building'),true);
+ assert.equal(buildingPhotoEvidence('Akmola Kazakhstan scenic lake'),false);
+ assert.equal(buildingPhotoEvidence('AI generated building rendering'),false);
+ assert.equal(photoPlaceEvidence('us',{city:'San Diego',region:'California'},'USA San Diego California office building'),true);
+ assert.equal(photoPlaceEvidence('us',{city:'San Diego',region:'California'},'USA San Diego Texas office building'),false);
+ assert.equal(photoPlaceEvidence('us',{city:'San Diego',region:'California'},'Mexico San Diego California building'),false);
+ assert.equal(photoPlaceEvidence('kz',{region:'Akmola Province'},'Kazakhstan Akmola office building'),true);
+ assert.equal(photoLocality('ca','Vancouver, BC, CAN').region,'British Columbia');
+ assert.equal(photoLocality('kz','Ereymentau, AKM, KAZ').region,'Akmola');
 });
