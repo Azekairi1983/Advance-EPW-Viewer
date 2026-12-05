@@ -234,7 +234,7 @@ async function openversePhoto(code,locality=null){
  return null;
  },8000);
 }
-async function selectPhoto(station,code,location,active=()=>true,snapshot){
+async function selectPhoto(station,code,location,active=()=>true,snapshot,skipUnsplash=false){
  if(!code)return null;
  if(snapshot)photoDiagnostics.delete(snapshot);
  const candidate=verifiedDirect(code,location),review=reviewedLandmark(code,location),commons=verifiedCommonsCandidates(code,location),locality=photoLocality(code,location);
@@ -259,7 +259,7 @@ async function selectPhoto(station,code,location,active=()=>true,snapshot){
  ['Wikimedia national',()=>nationalPhoto(code)]
  ]:[])
  ];
- const result=await firstQualified(sources.map(([name,load])=>async()=>{
+ const result=await firstQualified(sources.filter(([name])=>!skipUnsplash||!name.startsWith('Unsplash')).map(([name,load])=>async()=>{
   if(!active())return null;
   photoNote(snapshot,name+' search');
   try{const photo=await load();if(photo){photoNote(snapshot,name+' qualified');return photo;}photoNote(snapshot,name+' no qualifying photograph');}
@@ -346,7 +346,7 @@ function coverArt(d,hasPhoto){
  path('M430 1294 Q597 1261 694 1234 L549 1294Z','#a4d5e7');
  return svg;
 }
-function makeCover(d,snapshot,flag,photo){
+function makeCover(d,snapshot,flag,photo,loadedImage=null){
  if(d.querySelector('.kq-report-cover'))return;
  const h=d.querySelector('header');if(!h)return;
  const source=snapshot.reportSource||h.querySelector('.source-file')?.textContent?.replace(/^Weather file:\s*/i,'')?.trim()||h.querySelector('p.meta')?.textContent?.split(' · ')[0]?.trim()||'';
@@ -357,7 +357,7 @@ function makeCover(d,snapshot,flag,photo){
  const cover=node(d,'div','kq-report-cover'),top=node(d,'div','kq-cover-top'),brand=node(d,'div','kq-cover-brand-wrap');
  brand.append(node(d,'div','kq-cover-brand','KlimaKoIQ'),node(d,'div','kq-cover-tag','Adaptive Climate Intelligence'));top.append(brand);
  if(flag&&countryName){const img=node(d,'img','kq-cover-flag');img.src=flag;img.alt='Flag of '+countryName;top.append(img);}
- if(photo){const hero=node(d,'div','kq-cover-hero'),img=node(d,'img','kq-cover-photo-main');img.referrerPolicy='no-referrer';img.src=photo.data;img.alt=photo.title;hero.append(img);cover.append(hero);}else cover.classList.add('kq-cover-no-photo');
+ if(photo){const hero=node(d,'div','kq-cover-hero'),img=loadedImage||node(d,'img','kq-cover-photo-main');img.className='kq-cover-photo-main';img.referrerPolicy='no-referrer';if(!loadedImage)img.src=photo.data;img.alt=photo.title;hero.append(img);cover.append(hero);}else cover.classList.add('kq-cover-no-photo');
  cover.append(coverArt(d,Boolean(photo)),top);
  
  const title=node(d,'div','kq-cover-titleblock'),heading=node(d,'h1');
@@ -441,18 +441,41 @@ function flagForStudy(snapshot,code){
  const p=timed(signal=>imageData('https://flagcdn.com/w160/'+code+'.png',signal),2500);
  studyFlags.set(snapshot,p);return p;
 }
+async function loadPrintPhoto(d,photo,ms=8000){
+ if(!photo?.data)return null;
+ const img=d.createElement('img');img.referrerPolicy='no-referrer';img.src=photo.data;
+ const decoded=await boundedResult(Promise.resolve().then(()=>img.decode()).then(()=>true),ms);
+ return decoded&&img.complete&&usablePhotoSize(img.naturalWidth,img.naturalHeight)?img:null;
+}
 async function prepare(frame,snapshot,options={}){
  const d=frame.contentDocument,h=d?.querySelector('header');if(!h)return {photo:false};
- const {code}=reportIdentity(snapshot,d);
+ const {code,location}=reportIdentity(snapshot,d);
+ const started=Date.now(),budget=options.waitMs??PHOTO_SEARCH_BUDGET_MS;
  const photoTask=options.photo?preparePhoto(snapshot,{doc:d,active:options.active}):null;
  if(!printedFlags.has(snapshot))printedFlags.set(snapshot,boundedResult(flagForStudy(snapshot,code),900));
  // Never cache a timed-out print result. A later export can reuse a qualified photo or retry.
- const [flag,photo]=await Promise.all([printedFlags.get(snapshot),options.photo?boundedResult(photoTask,options.waitMs??PHOTO_SEARCH_BUDGET_MS):null]);
+ let [flag,photo]=await Promise.all([printedFlags.get(snapshot),options.photo?boundedResult(photoTask,budget):null]);
  if(!frame.isConnected||frame.contentDocument!==d||options.signal?.aborted)return {photo:false};
- makeCover(d,snapshot,flag,photo);
- // Unsplash uses a predecoded direct CDN URL; other providers use embedded data URLs.
- await boundedResult(Promise.allSettled([...d.querySelectorAll('.kq-report-cover img')].map(img=>img.decode?.())),500);
- return {photo:Boolean(photo),state:photoState(snapshot)};
+ let loaded=photo?await loadPrintPhoto(d,photo):null,renderFailed=Boolean(photo&&!loaded);
+ if(renderFailed){
+  const failedProvider=photo.provider;
+  studyPhotos.delete(snapshot);
+  const remaining=budget-(Date.now()-started);
+  // A blocked or broken Unsplash image must not prevent another provider from being tried.
+  if(failedProvider==='Unsplash'&&remaining>1000&&(!options.active||options.active())){
+   photo=await boundedResult(selectPhoto(snapshot.dashboard?.station,code,location,()=>!options.signal?.aborted&&(!options.active||options.active()),snapshot,true),remaining);
+   loaded=photo?await loadPrintPhoto(d,photo):null;
+   if(loaded)studyPhotos.set(snapshot,photo);
+  }
+  if(!loaded)photoNote(snapshot,'Selected photograph failed print-frame image verification');
+ }
+ if(!frame.isConnected||frame.contentDocument!==d||options.signal?.aborted)return {photo:false};
+ makeCover(d,snapshot,flag,loaded?photo:null,loaded);
+ // The image decoded inside the actual print document, not merely in the parent page.
+ const hero=d.querySelector('.kq-cover-photo-main');
+ const verified=Boolean(loaded&&hero===loaded&&hero.complete&&usablePhotoSize(hero.naturalWidth,hero.naturalHeight));
+ await boundedResult(Promise.allSettled([...d.querySelectorAll('.kq-cover-flag')].map(img=>img.decode?.())),500);
+ return {photo:verified,state:verified?'ready':renderFailed?'render_failed':photoState(snapshot)};
 }
-const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect,firstQualified,reuseStudyPhoto,preparePhoto,photoState,pendingPhoto,boundedResult,photoDiagnostic,coverArt,PHOTO_SEARCH_BUDGET_MS,selectPhoto,verifiedCommonsCandidates,photoLocality,localityMatch,usablePhotoSize,unsplashPhoto};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
+const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect,firstQualified,reuseStudyPhoto,preparePhoto,photoState,pendingPhoto,boundedResult,photoDiagnostic,coverArt,PHOTO_SEARCH_BUDGET_MS,selectPhoto,verifiedCommonsCandidates,photoLocality,localityMatch,usablePhotoSize,unsplashPhoto,loadPrintPhoto};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
 })(typeof window!=='undefined'?window:globalThis);
