@@ -246,7 +246,6 @@ async function selectPhoto(station,code,location,active=()=>true,snapshot,skipUn
  ['Wikimedia nearby',async()=>{const local=await localPhoto(station);return local?{...local,scope:'local'}:null;}],
  ...(locality?[
  ['Pixabay city',()=>pixabayPhoto(code,snapshot,locality)],
- ['Unsplash city',()=>unsplashPhoto(code,snapshot,locality)],
  ['Openverse city',()=>openversePhoto(code,locality)],
  ['Wikimedia city',()=>cityCommonsPhoto(code,locality)]
  ]:[]),
@@ -254,10 +253,12 @@ async function selectPhoto(station,code,location,active=()=>true,snapshot,skipUn
  ...commons.filter(p=>p.scope!=='city').map(p=>['Wikimedia reviewed national',()=>directPhoto(p)]),
  ...(candidate&&candidate.scope!=='city'?[['Pexels national',()=>directPhoto(candidate)]]:[]),
  ['Pixabay',()=>pixabayPhoto(code,snapshot)],
- ['Unsplash',()=>unsplashPhoto(code,snapshot)],
  ['Openverse',()=>openversePhoto(code)],
  ['Wikimedia national',()=>nationalPhoto(code)]
- ]:[])
+ ]:[]),
+ // Unsplash is the last resort, after all eligible Pixabay and other providers.
+ ...(locality?[['Unsplash city',()=>unsplashPhoto(code,snapshot,locality)]]:[]),
+ ...(allowNational?[['Unsplash',()=>unsplashPhoto(code,snapshot)]]:[])
  ];
  const result=await firstQualified(sources.filter(([name])=>!skipUnsplash||!name.startsWith('Unsplash')).map(([name,load])=>async()=>{
   if(!active())return null;
