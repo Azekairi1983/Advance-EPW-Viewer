@@ -220,7 +220,7 @@ test('canceled photo searches are immediately retryable instead of cached as fai
 });
 test('a timed-out print does not permanently cache a missing photograph',async()=>{
  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
- const patched=source.replace("flagForStudy(snapshot,code),900","Promise.resolve(null),900")
+ const patched=source.replace("flagForStudy(snapshot,code),5500","Promise.resolve(null),5500")
  .replace("()=>selectPhoto(snapshot.dashboard?.station,code,location,active,snapshot)","()=>mock()");
  let finish;const photo={title:'Qualified later',data:'data:image/jpeg;base64,AA==',scope:'national',artist:'Test',license:'Public domain',source:'https://commons.wikimedia.org/wiki/File:Test.jpg'};
  const mod={exports:{}};new Function('module','mock',patched)(mod,()=>new Promise(resolve=>{finish=resolve;}));
@@ -316,4 +316,20 @@ test('Unsplash follows failed Pixabay and stops subsequent providers on success'
  makeCover(d,{location:'Vancouver, CAN'},null,{...photo,source:'https://unsplash.com/photos/test',artist:'Test Author',artistUrl:'https://unsplash.com/@test',license:'Unsplash License',licenseUrl:'https://unsplash.com/license'});
  assert.equal(d.querySelector('.kq-cover-photo-main').getAttribute('src'),photo.url);
  assert.match(d.querySelector('.kq-cover-credit').textContent,/Test Author on Unsplash/);
+});
+
+test('country flags retry after transient failures and cache only successful results',async()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
+ const calls=[],flag='data:image/png;base64,AA==';
+ const patched=source.replace("imageData('https://flagcdn.com/w160/'+code+'.png',signal)","mock('w160',code)").replace("imageData('https://flagcdn.com/w320/'+code+'.png',signal)","mock('w320',code)");
+ const mod={exports:{}};let available=false;
+ new Function('module','mock',patched)(mod,async(size,code)=>{calls.push(size+':'+code);return available?flag:null;});
+ const snapshot={};
+ assert.equal(await mod.exports.flagForStudy(snapshot,'ca'),null);
+ available=true;
+ assert.equal(await mod.exports.flagForStudy(snapshot,'ca'),flag);
+ assert.equal(await mod.exports.flagForStudy(snapshot,'ca'),flag);
+ assert.deepEqual(calls,['w160:ca','w320:ca','w160:ca']);
+ assert.equal(await mod.exports.flagForStudy(snapshot,'fr'),flag);
+ assert.equal(calls.at(-1),'w160:fr');
 });
