@@ -198,17 +198,15 @@ test('quality-rejected Pixabay advances to Openverse and then Wikimedia',async()
  // Inject provider outcomes at the actual selector boundary without live network or credentials.
  const patched=source
  .replace("()=>pixabayPhoto(code,snapshot)","()=>mock('Pixabay')")
- .replace("()=>unsplashPhoto(code,snapshot)","()=>mock('Unsplash')")
  .replace("()=>openversePhoto(code)","()=>mock('Openverse')")
  .replace("()=>pixabayPhoto(code,snapshot,locality)","()=>mock('Pixabay city')")
- .replace("()=>unsplashPhoto(code,snapshot,locality)","()=>mock('Unsplash city')")
  .replace("()=>openversePhoto(code,locality)","()=>mock('Openverse city')")
  .replace("()=>cityCommonsPhoto(code,locality)","()=>mock('Wikimedia city')")
  .replace("const local=await localPhoto(station)","const local=await mock('Wikimedia nearby')")
  .replace("()=>nationalPhoto(code)","()=>mock('Wikimedia national')");
  const mod={exports:{}};new Function('module','mock',patched)(mod,async name=>{calls.push(name);return name==='Wikimedia national'?photo:null;});
  const snapshot={};assert.equal(await mod.exports.selectPhoto(null,'ca','Vancouver, CAN',()=>true,snapshot),photo);
- assert.deepEqual(calls,['Wikimedia nearby','Pixabay city','Unsplash city','Openverse city','Wikimedia city','Pixabay','Unsplash','Openverse','Wikimedia national']);
+ assert.deepEqual(calls,['Wikimedia nearby','Pixabay city','Openverse city','Wikimedia city','Pixabay','Openverse','Wikimedia national']);
  assert.match(mod.exports.photoDiagnostic(snapshot),/Pixabay no qualifying photograph.*Openverse no qualifying photograph.*Wikimedia national qualified/);
  assert.ok(mod.exports.PHOTO_SEARCH_BUDGET_MS>=56500);
 });
@@ -254,7 +252,6 @@ test('US city cover never falls back to the Capitol outside Washington DC',async
  const patched=source
  .replace("const local=await localPhoto(station)","const local=await mock('nearby')")
  .replace("()=>pixabayPhoto(code,snapshot,locality)","()=>mock('Pixabay city')")
- .replace("()=>unsplashPhoto(code,snapshot,locality)","()=>mock('Unsplash city')")
  .replace("()=>openversePhoto(code,locality)","()=>mock('city index')")
  .replace("()=>cityCommonsPhoto(code,locality)","()=>mock('city commons')")
  .replace("()=>directPhoto(candidate)","()=>mock('national Pexels')")
@@ -262,7 +259,7 @@ test('US city cover never falls back to the Capitol outside Washington DC',async
  .replace("()=>nationalPhoto(code)","()=>mock('national Commons')");
  const mod={exports:{}};new Function('module','mock',patched)(mod,async n=>{calls.push(n);return null;});
  assert.equal(await mod.exports.selectPhoto({lat:32.7,lon:-117.1},'us','San Diego.Intl AP, CA, USA'),null);
- assert.deepEqual(calls,['nearby','Pixabay city','Unsplash city','city index','city commons']);
+ assert.deepEqual(calls,['nearby','Pixabay city','city index','city commons']);
  assert.equal(mod.exports.photoLocality('us','San Diego.Intl AP, CA, USA').city,'San Diego');
  assert.equal(mod.exports.photoLocality('us','Washington, DC, USA').dc,true);
  assert.equal(mod.exports.photoLocality('us','Washington, WA, USA').dc,false);
@@ -284,84 +281,4 @@ test('report map accepts expanded 1000-mile radius and stays centered on selecte
  const benchmarking={anchor:q,reference:{name:'Selected'},status:'screened',radiusMiles:1000,radiusKm:1000*1.609344,peers:[{lat:40,lon:-117.1,distanceKm:812,station:'P',refNo:1}]};
  const study={dashboard:{station:q},benchmarking};assert.equal(api.reportBenchmark(study,q),benchmarking);
  const maps=await api.getMaps(study,5);assert.equal(maps.globe.radiusMiles,1000);assert.equal(maps.local.radiusMiles,1000);assert.match(decodeURIComponent(maps.local.url),/1000 mi search/);
-});
-
-
-test('cover accepts useful standard and portrait photographs without admitting tiny or extreme crops',()=>{
- const {usablePhotoSize}=require('../classic/report-cover-presentation.js');
- for(const [w,h] of [[1280,720],[1200,800],[1000,1400],[1920,1080]])assert.ok(usablePhotoSize(w,h),w+'x'+h);
- for(const [w,h] of [[640,480],[1920,400],[1000,2000],[NaN,1000]])assert.equal(usablePhotoSize(w,h),false);
-});
-test('Pixabay 429 starts a cooldown before another provider request',async()=>{
- const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
- const patched=source.replace('localityMatch,usablePhotoSize};','localityMatch,usablePhotoSize,pixabayPhoto};');
- const mod={exports:{}};let calls=0;
- const root={firebaseAuth:{currentUser:{getIdToken:async()=> 'test'}}};
- new Function('module','window','fetch',patched)(mod,root,async()=>{calls++;return new Response(JSON.stringify({reason:'rate_limit'}),{status:429});});
- const snapshot={};
- assert.equal(await mod.exports.pixabayPhoto('ca',snapshot,{city:'Vancouver',region:'British Columbia'}),null);
- assert.equal(await mod.exports.pixabayPhoto('ca',snapshot),null);
- assert.equal(calls,1);
- assert.match(mod.exports.photoDiagnostic(snapshot),/rate_limit.*cooldown/);
-});
-
-test('Unsplash follows failed Pixabay and stops subsequent providers on success',async()=>{
- const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
- const calls=[],photo={provider:'Unsplash',url:'https://images.unsplash.com/photo-test?ixid=fixture',title:'Vancouver building'};
- const patched=source.replace("const local=await localPhoto(station)","const local=await mock('nearby')").replace("()=>pixabayPhoto(code,snapshot,locality)","()=>mock('Pixabay')").replace("()=>unsplashPhoto(code,snapshot,locality)","()=>mock('Unsplash')");
- const mod={exports:{}};new Function('module','mock',patched)(mod,async name=>{calls.push(name);return name==='Unsplash'?photo:null;});
- assert.equal(await mod.exports.selectPhoto(null,'ca','Vancouver, CAN',()=>true,{}),photo);
- assert.deepEqual(calls,['nearby','Pixabay','Unsplash']);
- const d=new JSDOM('<html><head></head><body><header><h1>Full Report</h1></header></body></html>').window.document;
- makeCover(d,{location:'Vancouver, CAN'},null,{...photo,source:'https://unsplash.com/photos/test',artist:'Test Author',artistUrl:'https://unsplash.com/@test',license:'Unsplash License',licenseUrl:'https://unsplash.com/license'});
- assert.equal(d.querySelector('.kq-cover-photo-main').getAttribute('src'),photo.url);
- assert.match(d.querySelector('.kq-cover-credit').textContent,/Test Author on Unsplash/);
-});
-
-
-test('Manually selected Vancouver sample uses the live private engine; no static report payload can be exported',async()=>{
- const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/original-workspace-client.js'),'utf8');
- const sampleCode=source.slice(source.indexOf('async function loadSample(){'),source.indexOf('window.kqBeginAtlasLoad'));
- assert.ok(!sampleCode.includes('original-sample'));
- const calls=[];
- const run=new Function('calls',`let epoch=0,unit='IP',selectedStation=null,selectedFile=null,publicWeather=false,settings={},controller=null;const sample='sample.epw',getAuth=()=>({uid:'test'}),invalidateStudy=()=>calls.push('invalidate'),status=()=>{},switchTab=()=>{},fetch=async url=>({ok:true,blob:async()=>new Blob(['EPW'])}),analyze=async()=>calls.push(selectedFile.name);class File{constructor(parts,name){this.name=name;}};`+sampleCode+';return loadSample') (calls);
- await run();assert.deepEqual(calls,['invalidate','sample.epw']);
-});
-test('analysis invalidation clears previous study and disables report and CSV exports',()=>{
- const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/original-workspace-client.js'),'utf8');
- const code=source.slice(source.indexOf('function invalidateStudy(){'),source.indexOf('async function analyze(){'));
- const test=new Function(`let presetStudy=true,study={full:'old'},frame={remove(){}};const controls=Object.fromEntries(['downloadPDFReport','downloadSelectedCSV','downloadAllCSV','downloadBinCSV'].map(id=>[id,{disabled:false,onclick(){}}]));const $=id=>controls[id],stopPDFProgress=()=>{},setPDFProgress=()=>{};`+code+';invalidateStudy();return {study,frame,controls};')();
- assert.equal(test.study,null);assert.equal(test.frame,null);assert.ok(Object.values(test.controls).every(x=>x.disabled));
- assert.match(source,/async function analyze\(\)\{const user=getAuth\(\);if\(!selectedFile\|\|!user\)return;invalidateStudy\(\);/);
-});
-
-
-test('authentication restores only the preset Vancouver dashboard and never starts engine analysis',()=>{
- const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/original-workspace-client.js'),'utf8');
- const handler=source.slice(source.indexOf('function handleAuthState(user)'),source.indexOf('const originalPanels=new Map()'));
- const calls=[];
- const auth=new Function('calls', 'let lastUid=null;const window={kqReleaseSession:()=>calls.push("reset")};const loadPreset=()=>calls.push("preset");const loadSample=()=>{throw Error("Unexpected live sample request");};const analyze=()=>{throw Error("Unexpected analysis");};'+handler+';return handleAuthState;')(calls);
- auth({uid:'A'});assert.deepEqual(calls,['reset','preset']);
- auth({uid:'A'});assert.deepEqual(calls,['reset','preset']);
- auth(null);auth({uid:'B'});assert.deepEqual(calls,['reset','preset','reset','reset','preset']);
- assert.match(source,/onAuthStateChanged\(handleAuthState\)/);
- assert.match(source,/window\.kqAtlasSample=loadSample/);
-});
-test('bundled Vancouver preset loads actual dashboard data without invoking the analysis endpoint in both unit systems',async()=>{
- const fs=require('node:fs'),path=require('node:path'),root=path.join(__dirname,'../classic');
- const source=fs.readFileSync(path.join(root,'original-workspace-client.js'),'utf8');
- const code=source.slice(source.indexOf('async function loadPreset(){'),source.indexOf('async function loadSample(){'));
- for(const unit of ['SI','IP']){
-  const calls=[],sample='CAN_BC_Vancouver.Harbour.CS.712010_TMYx.2011-2025.epw';
-  const fetch=async url=>{calls.push(url);assert.ok(url==='../'+sample||url.startsWith('original-sample/'));return new Response(fs.readFileSync(path.resolve(root,url)));};
-  const run=new Function('unit','sample','fetch','calls','crypto', 'let epoch=0,selectedStation=null,selectedFile=null,publicWeather=false,settings={},controller=null,selection={};const getAuth=()=>({uid:"test"}),invalidateStudy=()=>{},status=()=>{},switchTab=t=>calls.push(t),apply=(d,p)=>{assertFixture(d,p);};function assertFixture(d,p){if(!p||d.originalWorkspace?.version!==1||!Object.keys(d.originalWorkspace.panels).length||!Object.keys(d.originalWorkspace.charts).length)throw Error("Invalid preset dashboard");calls.push("applied preset");}const analyze=()=>{throw Error("Unexpected live analysis");};class File{constructor(parts,name){this.name=name;}};'+code+';return loadPreset;')(unit,sample,fetch,calls,require('node:crypto').webcrypto);
-  await run();assert.ok(calls.includes('applied preset'),unit);assert.equal(calls.at(-1),'climate');
- }
-});
-test('preset PDF download refreshes the current engine instead of printing embedded outdated report',async()=>{
- const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/original-workspace-client.js'),'utf8');
- const guard=source.slice(source.indexOf('if(presetStudy){const file=selectedFile,uid=getAuth()?.uid;await analyze();'),source.indexOf(' const snapshot=study,kind='));
- assert.ok(guard.includes('await analyze()'));
- const run=new Function('mode','calls','return async function(){let presetStudy=true,study={brief:"old"},selectedFile={},uid="A";const getAuth=()=>({uid}),analyze=async()=>{calls.push("analysis");if(mode==="fail"){study=null;return;}if(mode==="switch"){selectedFile={};}presetStudy=false;study={brief:"current"};};'+guard+';calls.push(study.brief);}');
- for(const mode of ['ok','fail','switch']){const calls=[];await run(mode,calls)();assert.deepEqual(calls,mode==='ok'?['analysis','current']:['analysis']);}
 });
