@@ -34,7 +34,7 @@ html[data-kq-theme=night] .maplibregl-ctrl-group button .maplibregl-ctrl-icon{fi
 html[data-kq-theme=night] .professional-workspace{
  --kq-night-panel:#192630;--kq-night-inset:#13202a;--kq-night-border:#49616f;
  --kq-night-ink:#e3edf2;--kq-night-muted:#b4c5cf;--kq-night-accent:#78d4c8;
- --card-bg:#192630;--text-color:#e3edf2;--dark:#e3edf2;
+ --card-bg:#192630;--text-color:#e3edf2;
  --text-dark:#e3edf2
 }
 html[data-kq-theme=night] .professional-workspace :is(.climate-zone-card,.climate-details,.climate-zone-display,.kq-zone-item,.kq-zone-evidence,#verified-summary,#verified-detail,.kq-tab-intelligence,.kq-tab-intelligence article,.kq-method-grid article,.kq-interpretation,.recommendation-card,.recommendation-card.priority-critical,.summary-section,.summary-section.primary-analysis,.summary-section.risk-section,.detailed-recommendations,.recommendation-section,.spec-item,.facade-card,.facade-card.critical-priority,.facade-card.high-priority,.facade-card.medium-priority,.facade-card.low-priority,.extreme-item,.resource-item.neutral,.wind-stat-card,.analysis-section,.reg-model,.neutral-traits,.polar-chart-container,.sunpath-container,.controls-group,.daylighting-controls,.building-analysis-section,.solar-metric,.solar-metrics,.daylighting-metrics,.design-strategy,.wind-recommendations,.stat-item,.corr-item,.regression-results,.reg-equation,.climate-context,.stat-card,#hourly-schedule,#newsletter-invitation,.kq-schedule-controls){
@@ -65,6 +65,10 @@ html[data-kq-theme=night] #authOverlay :is(.auth-header h1,.auth-header p,.form-
 html[data-kq-theme=night] #authOverlay .auth-message.success{background:#1c382f!important;color:#bcead3!important}
 html[data-kq-theme=night] #authOverlay .auth-message.error{background:#35262d!important;color:#f6c2c6!important}
 
+html[data-kq-theme=night] .professional-workspace :is(.badge-warning,.rec-priority.priority-medium,.facade-priority.medium){background:#73501d!important;color:#fff!important}
+html[data-kq-theme=night] .professional-workspace :is(.badge-success,.badge-secondary){background:#23634e!important;color:#fff!important}
+html[data-kq-theme=night] .professional-workspace :is(.badge-danger,.rec-priority.priority-high,.rec-priority.priority-critical,.facade-priority.high,.facade-priority.critical){background:#873846!important;color:#fff!important}
+html[data-kq-theme=night] .professional-workspace .tooltip .tooltip-text{background:#0d1821!important;color:#e3edf2!important}
 /* Export controls and upload guidance must follow the workspace theme. */
 html[data-kq-theme=night] .professional-workspace :is(.kq-export-workspace,.analysis-note){background:#192630!important;color:#e3edf2!important;border-color:#49616f!important}
 html[data-kq-theme=night] .professional-workspace .kq-export-panel{background:#13202a!important;color:#e3edf2!important;border-color:#49616f!important}
