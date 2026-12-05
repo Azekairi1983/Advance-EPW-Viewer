@@ -294,7 +294,7 @@ test('cover accepts useful standard and portrait photographs without admitting t
 });
 test('Pixabay 429 starts a cooldown before another provider request',async()=>{
  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
- const patched=source.replace('localityMatch,usablePhotoSize};','localityMatch,usablePhotoSize,pixabayPhoto};');
+ const patched=source.replace('localityMatch,usablePhotoSize,flagForStudy};','localityMatch,usablePhotoSize,flagForStudy,pixabayPhoto};');
  const mod={exports:{}};let calls=0;
  const root={firebaseAuth:{currentUser:{getIdToken:async()=> 'test'}}};
  new Function('module','window','fetch',patched)(mod,root,async()=>{calls++;return new Response(JSON.stringify({reason:'rate_limit'}),{status:429});});
