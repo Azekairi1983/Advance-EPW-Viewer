@@ -223,7 +223,7 @@ test('a timed-out print does not permanently cache a missing photograph',async()
  let finish;const photo={title:'Qualified later',data:'data:image/jpeg;base64,AA==',scope:'national',artist:'Test',license:'Public domain',source:'https://commons.wikimedia.org/wiki/File:Test.jpg'};
  const mod={exports:{}};new Function('module','mock',patched)(mod,()=>new Promise(resolve=>{finish=resolve;}));
  const snap={location:'Vancouver, CAN',reportSource:'CAN_station.epw'};
- const frame=()=>({isConnected:true,contentDocument:new JSDOM('<html><head></head><body><header><h1>Engineering Report</h1></header></body></html>').window.document});
+ const frame=()=>{const w=new JSDOM('<html><head></head><body><header><h1>Engineering Report</h1></header></body></html>').window;Object.defineProperties(w.HTMLImageElement.prototype,{complete:{get:()=>true},naturalWidth:{get:()=>1600},naturalHeight:{get:()=>900},decode:{value:async()=>{}}});return {isConnected:true,contentDocument:w.document};};
  const first=await mod.exports.prepare(frame(),snap,{photo:true,waitMs:5});
  assert.equal(first.photo,false);assert.equal(first.state,'preparing');
  finish(photo);await Promise.resolve();await Promise.resolve();await Promise.resolve();
@@ -293,7 +293,7 @@ test('cover accepts standard and portrait native-resolution images but rejects t
 test('Pixabay 429 suppresses subsequent city and national requests during cooldown',async()=>{
  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
  const mod={exports:{}};let requests=0;
- const patched=source.replace('photoLocality,localityMatch,usablePhotoSize,unsplashPhoto};','photoLocality,localityMatch,usablePhotoSize,unsplashPhoto,pixabayPhoto};');
+ const patched=source.replace('photoLocality,localityMatch,usablePhotoSize,unsplashPhoto,loadPrintPhoto};','photoLocality,localityMatch,usablePhotoSize,unsplashPhoto,loadPrintPhoto,pixabayPhoto};');
  new Function('module','window','fetch',patched)(mod,{firebaseAuth:{currentUser:{getIdToken:async()=> 'token'}}},async()=>{requests++;return new Response(JSON.stringify({reason:'rate_limit'}),{status:429,headers:{'Retry-After':'60'}});});
  const snap={};await mod.exports.pixabayPhoto('ca',snap,{city:'Vancouver',region:'British Columbia'});await mod.exports.pixabayPhoto('ca',snap);
  assert.equal(requests,1);assert.match(mod.exports.photoDiagnostic(snap),/rate_limit.*cooldown/);
@@ -313,4 +313,15 @@ test('Unsplash uses authenticated provider route and direct attributed image URL
  class MockImage{async decode(){} get naturalWidth(){return 1920;}get naturalHeight(){return 1280;}}
  new Function('module','window','fetch','Image',source)(mod,{firebaseAuth:{currentUser:{getIdToken:async()=> 'fixture-token'}}},async(url,init)=>{requested=new URL(url);assert.equal(init.headers.Authorization,'Bearer fixture-token');return new Response(JSON.stringify({provider:'Unsplash',scope:'city',title:'Vancouver tower',url:'https://images.unsplash.com/photo-fixture?w=1080&ixid=abc',source:'https://unsplash.com/photos/test',artistUrl:'https://unsplash.com/@test',artist:'Test',license:'Unsplash License',licenseUrl:'https://unsplash.com/license'}));},MockImage);
  const photo=await mod.exports.unsplashPhoto('ca',{}, {city:'Vancouver',region:'British Columbia'});assert.equal(requested.searchParams.get('provider'),'unsplash');assert.equal(requested.searchParams.get('city'),'Vancouver');assert.equal(new URL(photo.data).searchParams.get('ixid'),'abc');assert.equal(new URL(photo.data).searchParams.get('w'),'1920');assert.equal(photo.artistUrl,'https://unsplash.com/@test');
+});
+
+
+test('selected but blocked image never produces a verified photograph or credit',async()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
+ const patched=source.replace("flagForStudy(snapshot,code),900","Promise.resolve(null),900").replace("()=>selectPhoto(snapshot.dashboard?.station,code,location,active,snapshot)","()=>mock()");
+ const mod={exports:{}};new Function('module','mock',patched)(mod,async()=>({provider:'Pixabay',data:'data:image/jpeg;base64,AA==',title:'Broken',artist:'Test',license:'Test',source:'https://pixabay.com/photos/test'}));
+ const w=new JSDOM('<html><head></head><body><header><h1>Engineering Report</h1></header></body></html>').window;
+ Object.defineProperty(w.HTMLImageElement.prototype,'decode',{value:async()=>{throw Error('blocked');}});
+ const result=await mod.exports.prepare({isConnected:true,contentDocument:w.document},{location:'Vancouver, CAN',reportSource:'CAN_station.epw'},{photo:true,waitMs:50});
+ assert.equal(result.photo,false);assert.equal(result.state,'render_failed');assert.equal(w.document.querySelector('.kq-cover-photo-main'),null);assert.equal(w.document.querySelector('.kq-cover-no-photo')!==null,true);assert.doesNotMatch(w.document.body.textContent,/Photo: Broken/);
 });
