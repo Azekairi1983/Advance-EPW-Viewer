@@ -31,6 +31,37 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
    for(const x of night){assert.equal(Boolean(x.gradient),false,x.selector+' retains a light gradient');const a=lum(x.color),b=lum(x.bg);assert.ok(b<.15,x.selector+' retains a light surface: '+x.bg);assert.ok((Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5,x.selector+' fails contrast: '+JSON.stringify(x));}
    await page.evaluate(()=>document.documentElement.dataset.kqTheme='day');assert.deepEqual(await inspect(),day,'Day mode must restore original appearance');
    console.log('Computed contrast passed for '+targets.length+' workspace targets at '+viewport.width+'px');
+   // Verify the actual layout (not a screenshot mockup) with the workspace visible.
+   await page.evaluate(()=>{
+    const root=document.querySelector('#mainApp');root.style.display='block';root.style.visibility='visible';
+    document.documentElement.classList.remove('kq-booting');
+    for(const t of document.querySelectorAll('.tab-content'))t.classList.toggle('active',t.id==='weather-atlas');
+    window.layoutNodes=['fileInput','parameterSelect','downloadPDFReport','atlas-map','atlas-query','atlas-load'].map(id=>document.getElementById(id));
+   });
+   const geometry=()=>page.evaluate(()=>{
+    const rect=s=>{const r=document.querySelector(s).getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom};};
+    return {upload:rect('.kq-upload-fields'),exports:rect('.kq-export-workspace'),map:rect('.atlas-map-frame'),search:rect('.atlas-sidebar'),layout:getComputedStyle(document.querySelector('.kq-atlas-workspace-layout')).display,atlas:getComputedStyle(document.querySelector('#weather-atlas')).display,grid:getComputedStyle(document.querySelector('.kq-export-grid')).gridTemplateColumns,viewport:innerWidth};
+   });
+   for(const theme of ['day','night']){
+    await page.evaluate(theme=>document.documentElement.dataset.kqTheme=theme,theme);
+    const g=await geometry();
+    assert.ok(g.exports.w>0&&g.map.w>0&&g.search.w>0,'Existing controls remain visible');
+    if(viewport.width>=1050){
+     assert.equal(g.layout,'grid');assert.equal(g.atlas,'contents');
+     assert.ok(g.upload.right<=g.exports.x+1&&Math.abs(g.upload.y-g.exports.y)<2,'Upload and exports must align at top in separate columns');
+     assert.ok(Math.abs(g.map.x-g.upload.x)<2&&Math.abs(g.search.x-g.exports.x)<2,'Map left; search right');
+     assert.ok(g.search.right<=g.viewport&&g.map.right<=g.exports.x+1,'No overlapping or clipped columns');
+    }else{
+     assert.equal(g.layout,'block');assert.equal(g.atlas,'block');
+     assert.ok(g.map.bottom<=g.search.y+1,'Mobile keeps stacked Atlas map and search');
+    }
+   }
+   await page.evaluate(()=>{for(const t of document.querySelectorAll('.tab-content'))t.classList.toggle('active',t.id==='climate');});
+   const restored=await geometry();
+   assert.equal(restored.layout,'block');assert.equal(restored.atlas,'none');
+   assert.ok(restored.exports.w>0,'Export controls remain available on analysis tabs');
+   assert.equal(await page.evaluate(()=>window.layoutNodes.every(node=>node&&node===document.getElementById(node.id))),true,'Existing controls retain their DOM identity');
+   console.log('Atlas layout and analysis-tab restoration passed at '+viewport.width+'px in both themes');
    await page.close();
   }
  }finally{await browser.close();}
