@@ -145,7 +145,7 @@ test('editorial cover uses selectable text, vector overlays, full-bleed page and
  assert.equal(cover.querySelector('h1').textContent,'Climate & Engineering Intelligence');
  assert.match(cover.querySelector('.kq-cover-location').textContent,/Vancouver Harbour CS/);
  assert.match(cover.querySelector('.kq-cover-meta').textContent,/8,760 hourly records · Imperial/);
- assert.match(cover.querySelector('.kq-cover-hero-note').textContent,/National landmark/);
+ assert.match(cover.querySelector('.kq-cover-hero-note').textContent,/Canada · National building reference/);
  assert.match(d.querySelector('style').textContent,/@page kqCover\{size:letter;margin:0\}/);
  assert.match(d.querySelector('style').textContent,/object-fit:cover/);
  assert.match(d.querySelector('.kq-contents-credit').textContent,/Photographer/);
