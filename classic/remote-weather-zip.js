@@ -90,10 +90,18 @@ async function read(get,{signal,onProgress=()=>{},retryDelay=750,validate=()=>{}
   // Avoid extra provider traffic when a complete transfer would be smaller.
   if(transferred+30+e.packed>=total)return await fallback();
   onProgress('Retrieving compressed EPW member only…');
-  const local=await slice(e.offset,30);if(local.unsupported)return await fallback();if(local.full)return await finishFull(local.full);
+  // Coalesce the local header and compressed EPW in one bounded range.
+  // Allow for variable local header fields without downloading the companion archives.
+  const combinedLength=Math.min(d.offset-e.offset,30+e.packed+4096,total-transferred-1);
+  const local=await slice(e.offset,combinedLength);if(local.unsupported)return await fallback();if(local.full)return await finishFull(local.full);
   const start=localStart(local.b,e);if(start+e.packed>d.offset)fail('Invalid ZIP member bounds');
-  const packed=await slice(start,e.packed);if(packed.unsupported)return await fallback();if(packed.full)return await finishFull(packed.full);
-  const result=await inflate(e,packed.b,companions);check();validate(result);return {...result,mode:'partial-range',transferred,archiveBytes:total};
+  let member=local.b.subarray(start-e.offset,start-e.offset+e.packed);
+  // Unusually long local name/extra fields: request only the missing bytes.
+  if(member.length<e.packed){
+   const rest=await slice(start+member.length,e.packed-member.length);if(rest.unsupported)return await fallback();if(rest.full)return await finishFull(rest.full);
+   const joined=new Uint8Array(e.packed);joined.set(member);joined.set(rest.b,member.length);member=joined;
+  }
+  const result=await inflate(e,member,companions);check();validate(result);return {...result,mode:'partial-range',transferred,archiveBytes:total};
  }catch(e){check();if(terminal(e)||fullStarted)throw e;onProgress('Selective retrieval could not be verified; switching to complete temporary ZIP…');return fallback();}
 }
 return {read,full,crc32};
