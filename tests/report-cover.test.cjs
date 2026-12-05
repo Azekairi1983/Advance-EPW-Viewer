@@ -325,3 +325,16 @@ test('selected but blocked image never produces a verified photograph or credit'
  const result=await mod.exports.prepare({isConnected:true,contentDocument:w.document},{location:'Vancouver, CAN',reportSource:'CAN_station.epw'},{photo:true,waitMs:50});
  assert.equal(result.photo,false);assert.equal(result.state,'render_failed');assert.equal(w.document.querySelector('.kq-cover-photo-main'),null);assert.equal(w.document.querySelector('.kq-cover-no-photo')!==null,true);assert.doesNotMatch(w.document.body.textContent,/Photo: Broken/);
 });
+
+
+test('time-series selection uses private result-only chart and export views without another analysis',()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/original-workspace-client.js'),'utf8');
+ const code=source.slice(source.indexOf('function applyCachedSeries(){'),source.indexOf('async function draw(){'));
+ const doc=new JSDOM('<div id="timeseries"><section class="kq-tab-intelligence kq-decision-rationale">Keep</section><section class="kq-tab-intelligence">Old</section></div><div id="histogram"><section class="kq-tab-intelligence">Old</section></div><button id="downloadSelectedCSV"></button><button id="downloadBinCSV"></button>').window.document;
+ const data={labels:['Jan 1'],datasets:[{data:[44]}]},chart={library:'chartjs',config:{data:{datasets:data.datasets}}},payload={content:'Date,Hour ending,relativeHumidity (%)\\n1/1,1,44',filename:'relativeHumidity_SI.csv'};
+ const dto={selection:{bins:20,distribution:'frequency',parameter:'dryBulbTemp',series:'hourly'},charts:{},exports:{all:{content:'unchanged'}},seriesViews:{version:1,labels:{hourly:['Jan 1'],monthly:['Jan']},parameters:{relativeHumidity:{modes:{hourly:{chart,panel:'Humidity interpretation'},monthly:{chart,panel:'Monthly humidity'}},histogram:{chart,panel:'Histogram interpretation'},exports:{selected:payload}}}}};
+ const selection={...dto.selection,parameter:'relativeHumidity'},study={originalWorkspace:dto};let redraws=0,requests=0,download;
+ const api=new Function('study','selection','$','safeHTML','draw','status','controller','analyze','downloadCSVFile',code+';return {changeSeriesView};')(study,selection,id=>doc.getElementById(id),(el,html)=>el.innerHTML=html,()=>redraws++,()=>{},null,()=>requests++,(content,filename)=>download={content,filename});
+ api.changeSeriesView();assert.equal(requests,0);assert.equal(redraws,1);assert.deepEqual(dto.charts.weatherChart.config.data,data);assert.match(doc.querySelector('#timeseries').textContent,/KeepHumidity interpretation/);assert.equal(dto.exports.selected,payload);assert.equal(doc.getElementById('downloadBinCSV').disabled,true);doc.getElementById('downloadSelectedCSV').click();assert.deepEqual(download,payload);assert.equal(dto.exports.all.content,'unchanged');
+ selection.series='monthly';api.changeSeriesView();assert.equal(requests,0);assert.deepEqual(dto.charts.weatherChart.config.data.labels,['Jan']);assert.match(doc.querySelector('#timeseries').textContent,/Monthly humidity/);
+});
