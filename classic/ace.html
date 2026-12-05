@@ -172,7 +172,7 @@
     </style>
     <div id="weather-atlas" class="tab-content card">
       <div class="atlas-head"><div><div class="atlas-eyebrow">KLIMAKOIQ / GLOBAL WEATHER ATLAS</div><h2>Explore the world's climate</h2><p>Choose a weather station and reference period to begin engineering analysis.</p></div><div class="atlas-actions"><button type="button" id="atlas-mode">Globe / flat map</button><button type="button" id="atlas-station-mode" aria-pressed="false" disabled>Performance mode</button></div></div>
-      <div class="atlas-layout"><div class="atlas-map-frame"><div class="atlas-map" id="atlas-map" aria-label="Interactive world weather station map"></div><p id="atlas-map-note" class="atlas-map-note">Preparing geographic view…</p><div id="atlas-region-legend" class="atlas-region-legend" aria-label="Weather station counts by WMO region"></div></div>
+      <div class="atlas-layout"><div class="atlas-map-frame"><div class="atlas-map" id="atlas-map" aria-label="Interactive world weather station map"></div><p id="atlas-map-note" class="atlas-map-note">Preparing geographic view…</p><p id="atlas-benchmark-note" class="atlas-map-note" hidden aria-live="polite"></p><div id="atlas-region-legend" class="atlas-region-legend" aria-label="Weather station counts by WMO region"></div></div>
       <div class="atlas-sidebar"><label for="atlas-query">Find weather near a project</label><input id="atlas-query" type="search" autocomplete="off" placeholder="City, station ID, or latitude, longitude"><div class="atlas-actions"><button type="button" id="atlas-address">Find street address</button><button type="button" id="atlas-retry">Refresh atlas</button></div>
       <p id="atlas-status" class="atlas-status" role="status" aria-live="polite">Preparing station catalogue…</p><div id="atlas-results" class="atlas-results" aria-label="Station search results"></div>
       <div id="atlas-selection" class="atlas-selection" hidden><h3 id="atlas-station-name"></h3><label for="atlas-variants">Weather dataset</label><select id="atlas-variants"></select><div class="atlas-actions"><button type="button" id="atlas-load" class="atlas-primary">Analyze this weather</button><button type="button" id="atlas-cancel" hidden>Cancel</button></div><div id="atlas-manual" hidden><p class="atlas-attribution">Optional backup only. Import a matching local EPW or ZIP if the automatic service is unavailable.</p><button type="button" id="atlas-import">Open downloaded ZIP / EPW</button><input type="file" id="atlas-selected-file" accept=".zip,.epw,application/zip" hidden></div><p class="atlas-attribution"><a id="atlas-source" target="_blank" rel="noopener noreferrer">Original provider archive</a> · Check station suitability, elevation and exposure for the project.</p></div>
@@ -739,7 +739,7 @@
   <script src="../newsletter-preferences.js?v=2"></script>
   <script src="atlas-config.js?v=2"></script>
   <script src="atlas-core.js?v=original-validation-20261201"></script>
-  <script src="atlas-ui.js?v=theme-20261203"></script>
+  <script src="atlas-ui.js?v=retained-benchmark-20261205"></script>
   <script src="../usage-analytics.js?v=3"></script>
-<script src="report-map-presentation.js?v=adaptive-peer-radius-20261204"></script><script src="report-cover-presentation.js?v=verified-building-location-20261205"></script><script src="original-workspace-client.js?v=workspace-night-audit-20261205"></script></body>
+<script src="report-map-presentation.js?v=retained-benchmark-20261205"></script><script src="report-cover-presentation.js?v=verified-building-location-20261205"></script><script src="original-workspace-client.js?v=retained-benchmark-20261205"></script></body>
 </html>
