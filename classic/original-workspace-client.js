@@ -322,6 +322,17 @@ async function loadSample(){
 window.kqBeginAtlasLoad=()=>{controller?.abort();invalidateStudy();return ++epoch;};
 window.kqCancelAtlasLoad=()=>{epoch++;controller?.abort();controller=null;};
 window.kqAcceptAtlasWeather=(file,name,request,provenance)=>{if(request!==epoch)return;choose(file,provenance?.selectedStation||null,!provenance?.localImport);};window.kqAtlasSample=loadSample;
+// Authentication changes must never select or analyze weather on the user's behalf.
+function handleAuthState(user){
+ if(user&&user.uid!==lastUid){
+  lastUid=user.uid;
+  window.kqReleaseSession();
+  status('Select a weather station, upload an EPW, or analyze the Vancouver sample.');
+ }else if(!user){
+  lastUid=null;window.kqReleaseSession();
+ }
+}
+
 const originalPanels=new Map();
 window.kqReleaseSession=()=>{endLoadingProgress();epoch++;controller?.abort();controller=null;selectedFile=null;selectedStation=null;publicWeather=false;study=null;stopPDFProgress();setPDFProgress(0,'',false);settings={};for(const c of charts.values())c.destroy();charts.clear();frame?.remove();frame=null;window.KQAtlas?.close();for(const [id,html] of originalPanels)if($(id))safeHTML($(id),html);if($('weatherFileInfo'))$('weatherFileInfo').textContent='Weather File: Not Loaded';if($('fileInput'))$('fileInput').value='';if($('epw-paste-text'))$('epw-paste-text').value='';status('');for(const id of ['downloadSelectedCSV','downloadAllCSV','downloadBinCSV','downloadPDFReport']){if($(id)){$(id).disabled=true;if(id!=='downloadPDFReport')$(id).onclick=null;}}$('loading').style.display='none';switchTab('weather-atlas');};
 document.addEventListener('DOMContentLoaded',()=>{document.addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b.textContent.trim()==='View complete engineering evidence'){switchTab('advanced');$('advanced').scrollIntoView({block:'start',behavior:'smooth'});status('Complete engineering evidence opened.');}});for(const id of ['verified-summary','timeseries','histogram','psychro','climate','hdd-cdd','advanced','water','daylighting','heatmaps','windrose'])if($(id))originalPanels.set(id,$(id).innerHTML);for(const t of document.querySelectorAll('.tabs .tab'))t.onclick=()=>switchTab(t.dataset.tab);$('fileInput').onchange=()=>choose($('fileInput').files[0]);$('uploadSection').ondragover=e=>e.preventDefault();$('uploadSection').ondrop=e=>{e.preventDefault();choose(e.dataTransfer.files[0]);};$('epw-paste-run').onclick=()=>choose(new File([$('epw-paste-text').value],'pasted-weather.epw'));$('parameterSelect').onchange=()=>{selection.parameter=$('parameterSelect').value;void analyze();};$('kq-cancel-analysis').onclick=()=>{if(!controller)return;endLoadingProgress();controller.abort();status('Analysis canceled.');if(activeTab==='weather-atlas')$('atlas-status').textContent='Analysis canceled.';$('loading').style.display='none';};$('downloadAllCSV').onclick=()=>{const data=study?.originalWorkspace?.exports?.all;if(data)downloadCSVFile(data.content,data.filename);};$('downloadPDFReport').onclick=()=>{
@@ -348,4 +359,4 @@ document.addEventListener('DOMContentLoaded',()=>{document.addEventListener('cli
  finally{ctl.abort();if(pdfProgress===job)stopPDFProgress();if(frame===pdfFrame&&study===snapshot)btn.disabled=false;}
  };
  pdfFrame.srcdoc=report;document.body.append(pdfFrame);
- };try{unit=localStorage.getItem('epw-units')==='SI'?'SI':'IP';}catch{}$('siButton').classList.toggle('active',unit==='SI');$('imperialButton').classList.toggle('active',unit==='IP');let tries=0;const attach=()=>{if(!window.firebaseAuth){if(++tries<30)setTimeout(attach,200);return;}window.firebaseAuth.onAuthStateChanged(user=>{if(user&&user.uid!==lastUid){lastUid=user.uid;void loadSample();}else if(!user){lastUid=null;window.kqReleaseSession();}});};attach();});
+ };try{unit=localStorage.getItem('epw-units')==='SI'?'SI':'IP';}catch{}$('siButton').classList.toggle('active',unit==='SI');$('imperialButton').classList.toggle('active',unit==='IP');let tries=0;const attach=()=>{if(!window.firebaseAuth){if(++tries<30)setTimeout(attach,200);return;}window.firebaseAuth.onAuthStateChanged(handleAuthState);};attach();});
