@@ -435,7 +435,7 @@ function makeCover(d,snapshot,flag,photo,loadedImage=null){
 // Report visuals are optional: network searches never control when print opens.
 // The explicit Prepare photo action and repeat exports share one study-level search.
 const pendingStudyPhotos=new WeakMap(), failedStudyPhotos=new WeakMap();
-const studyFlags=new WeakMap(),printedFlags=new WeakMap();
+const studyFlags=new WeakMap();
 function reportIdentity(snapshot,doc){
  const h=doc?.querySelector('header');
  const location=typeof snapshot.location==='string'?snapshot.location:h?.querySelector('.location')?.textContent;
@@ -461,10 +461,16 @@ function preparePhoto(snapshot,options={}){
  return pendingPhoto(snapshot,()=>selectPhoto(snapshot.dashboard?.station,code,location,active,snapshot),active);
 }
 function flagForStudy(snapshot,code){
- if(!code)return Promise.resolve(null);
- if(studyFlags.has(snapshot))return studyFlags.get(snapshot);
- const p=timed(signal=>imageData('https://flagcdn.com/w160/'+code+'.png',signal),2500);
- studyFlags.set(snapshot,p);return p;
+ if(!code||!validCodes.has(code))return Promise.resolve(null);
+ const cached=studyFlags.get(snapshot);if(cached?.code===code)return cached.promise;
+ const p=(async()=>{
+  const primary=await timed(signal=>imageData('https://flagcdn.com/w160/'+code+'.png',signal),3000);
+  if(primary)return primary;
+  return timed(signal=>imageData('https://flagcdn.com/w320/'+code+'.png',signal),2000);
+ })();
+ const entry={code,promise:p};studyFlags.set(snapshot,entry);
+ p.then(flag=>{if(!flag&&studyFlags.get(snapshot)===entry)studyFlags.delete(snapshot);},()=>{if(studyFlags.get(snapshot)===entry)studyFlags.delete(snapshot);});
+ return p;
 }
 async function loadPrintPhoto(d,photo,ms=8000){
  if(!photo?.data)return null;
@@ -477,9 +483,9 @@ async function prepare(frame,snapshot,options={}){
  const {code,location}=reportIdentity(snapshot,d);
  const started=Date.now(),budget=options.waitMs??PHOTO_SEARCH_BUDGET_MS;
  const photoTask=options.photo?preparePhoto(snapshot,{doc:d,active:options.active}):null;
- if(!printedFlags.has(snapshot))printedFlags.set(snapshot,boundedResult(flagForStudy(snapshot,code),900));
+ const flagTask=boundedResult(flagForStudy(snapshot,code),5500);
  // Never cache a timed-out print result. A later export can reuse a qualified photo or retry.
- let [flag,photo]=await Promise.all([printedFlags.get(snapshot),options.photo?boundedResult(photoTask,budget):null]);
+ let [flag,photo]=await Promise.all([flagTask,options.photo?boundedResult(photoTask,budget):null]);
  if(!frame.isConnected||frame.contentDocument!==d||options.signal?.aborted)return {photo:false};
  let loaded=photo?await loadPrintPhoto(d,photo):null,renderFailed=Boolean(photo&&!loaded);
  if(renderFailed){
@@ -502,5 +508,5 @@ async function prepare(frame,snapshot,options={}){
  await boundedResult(Promise.allSettled([...d.querySelectorAll('.kq-cover-flag')].map(img=>img.decode?.())),500);
  return {photo:verified,state:verified?'ready':renderFailed?'render_failed':photoState(snapshot)};
 }
-const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect,firstQualified,reuseStudyPhoto,preparePhoto,photoState,pendingPhoto,boundedResult,photoDiagnostic,coverArt,PHOTO_SEARCH_BUDGET_MS,selectPhoto,verifiedCommonsCandidates,photoLocality,localityMatch,usablePhotoSize,unsplashPhoto,loadPrintPhoto,buildingPhotoEvidence,photoPlaceEvidence};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
+const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect,firstQualified,reuseStudyPhoto,preparePhoto,photoState,pendingPhoto,boundedResult,photoDiagnostic,coverArt,PHOTO_SEARCH_BUDGET_MS,selectPhoto,verifiedCommonsCandidates,photoLocality,localityMatch,usablePhotoSize,unsplashPhoto,loadPrintPhoto,buildingPhotoEvidence,photoPlaceEvidence,flagForStudy};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
 })(typeof window!=='undefined'?window:globalThis);
