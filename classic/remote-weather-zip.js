@@ -73,7 +73,7 @@ async function read(get,{signal,onProgress=()=>{},retryDelay=750,validate=()=>{}
   if(validator&&current!==validator)fail('Provider archive changed during retrieval');validator=current;
   return {b,start,end};
  }
- async function request(range,tag){try{return await once(range,tag);}catch(e){check();if(!retryable(e))throw e;onProgress('Temporary connection failure; retrying selected weather request…');await pause();return once(range,tag);}}
+ async function request(range,tag){try{return await once(range,tag);}catch(e){check();if(!retryable(e))throw e;/* A failed partial connection must not delay a complete ZIP fallback by another range attempt. */if(range&&(e instanceof TypeError||e.name==='TimeoutError'||[408,504].includes(e.status)))throw e;onProgress('Temporary connection failure; retrying selected weather request…');await pause();return once(range,tag);}}
  async function finishFull(b){fullStarted=true;onProgress('Temporary archive received; extracting selected EPW in memory…');const result=await full(b);check();validate(result);return {...result,mode:'full-memory',transferred,archiveBytes:b.length};}
  async function fallback(){fullStarted=true;tail=null;onProgress('Partial access unavailable; retrieving temporary archive…');const res=await request(null,null);if(!res.full)fail('Expected complete ZIP');return finishFull(res.full);}
  try{
