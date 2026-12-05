@@ -317,3 +317,20 @@ test('Unsplash follows failed Pixabay and stops subsequent providers on success'
  assert.equal(d.querySelector('.kq-cover-photo-main').getAttribute('src'),photo.url);
  assert.match(d.querySelector('.kq-cover-credit').textContent,/Test Author on Unsplash/);
 });
+
+
+test('Vancouver startup uses the live private engine; no static report payload can be exported',async()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/original-workspace-client.js'),'utf8');
+ const sampleCode=source.slice(source.indexOf('async function loadSample(){'),source.indexOf('window.kqBeginAtlasLoad'));
+ assert.ok(!sampleCode.includes('original-sample'));
+ const calls=[];
+ const run=new Function('calls',`let epoch=0,unit='IP',selectedStation=null,selectedFile=null,publicWeather=false,settings={},controller=null;const sample='sample.epw',getAuth=()=>({uid:'test'}),invalidateStudy=()=>calls.push('invalidate'),status=()=>{},switchTab=()=>{},fetch=async url=>({ok:true,blob:async()=>new Blob(['EPW'])}),analyze=async()=>calls.push(selectedFile.name);class File{constructor(parts,name){this.name=name;}};`+sampleCode+';return loadSample') (calls);
+ await run();assert.deepEqual(calls,['invalidate','sample.epw']);
+});
+test('analysis invalidation clears previous study and disables report and CSV exports',()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/original-workspace-client.js'),'utf8');
+ const code=source.slice(source.indexOf('function invalidateStudy(){'),source.indexOf('async function analyze(){'));
+ const test=new Function(`let study={full:'old'},frame={remove(){}};const controls=Object.fromEntries(['downloadPDFReport','downloadSelectedCSV','downloadAllCSV','downloadBinCSV'].map(id=>[id,{disabled:false,onclick(){}}]));const $=id=>controls[id],stopPDFProgress=()=>{},setPDFProgress=()=>{};`+code+';invalidateStudy();return {study,frame,controls};')();
+ assert.equal(test.study,null);assert.equal(test.frame,null);assert.ok(Object.values(test.controls).every(x=>x.disabled));
+ assert.match(source,/async function analyze\(\)\{const user=getAuth\(\);if\(!selectedFile\|\|!user\)return;invalidateStudy\(\);/);
+});
