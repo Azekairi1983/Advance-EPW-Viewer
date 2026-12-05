@@ -19,7 +19,17 @@ self.onmessage=async({data:m})=>{
   const local=m.type==='localArchive';let result;
   if(local){const file=m.file;if(!file||file.size>32*1024*1024||!/\.(epw|zip)$/i.test(file.name))throw Error('Select a local ZIP or EPW (maximum 32 MiB).');result=/\.zip$/i.test(file.name)?await readEpwArchive(file):{content:await readEpwFile(file),filename:file.name,companions:[]};}
   else {
-   const signal=archiveAbort.signal;const get=async(range,tag)=>{const url=new URL('/archive',m.relay);url.searchParams.set('path',variant.path);const headers={Authorization:'Bearer '+m.token};if(range)headers.Range=range;if(tag)headers['If-Range']=tag;return fetch(url,{signal:AbortSignal.any?AbortSignal.any([signal,AbortSignal.timeout(35000)]):signal,cache:'no-store',credentials:'omit',headers});};
+   const signal=archiveAbort.signal;const get=async(range,tag)=>{const url=new URL('/archive',m.relay);url.searchParams.set('path',variant.path);const headers={Authorization:'Bearer '+m.token};if(range)headers.Range=range;if(tag)headers['If-Range']=tag;
+    // Bound headers AND body reads, including browsers without AbortSignal.any.
+    const ctl=new AbortController(),cancel=()=>ctl.abort(signal.reason),timer=setTimeout(()=>ctl.abort(new DOMException('Weather request timed out','TimeoutError')),35000);
+    if(signal.aborted)cancel();else signal.addEventListener('abort',cancel,{once:true});
+    const cleanup=()=>{clearTimeout(timer);signal.removeEventListener('abort',cancel);};
+    try{const res=await fetch(url,{signal:ctl.signal,cache:'no-store',credentials:'omit',headers});const body=res.body;
+     if(!body){cleanup();return res;}
+     const reader=body.getReader();const stream=new ReadableStream({async pull(c){try{const {done,value}=await reader.read();if(done){cleanup();c.close();}else c.enqueue(value);}catch(e){cleanup();c.error(ctl.signal.reason?.name==='TimeoutError'?ctl.signal.reason:e);}},async cancel(reason){cleanup();await reader.cancel(reason).catch(()=>{});}});
+     return new Response(stream,{status:res.status,statusText:res.statusText,headers:res.headers});
+    }catch(e){cleanup();throw ctl.signal.reason?.name==='TimeoutError'?ctl.signal.reason:e;}
+   };
    result=await KQRemoteZip.read(get,{signal,validate:r=>KQAtlasCore.validateSelectedArchive(station,variant,r.filename,r.content),onProgress:message=>{if(n===archiveSeq)postMessage({type:'archiveProgress',request:m.request,message});}});
   }
   const {content,filename,companions,mode,transferred,archiveBytes}=result;
@@ -27,5 +37,5 @@ self.onmessage=async({data:m})=>{
   KQAtlasCore.validateSelectedArchive(station,variant,filename,content);
   postMessage({type:'weather',content,filename,companions,source:variant.path,local,mode,transferred,archiveBytes,request:m.request});
  }
- }catch(e){if(e.name==='AbortError')return;postMessage({type:'error',operation:m.type,request:m.request,message:e.message||String(e),status:e.status,retryAfter:e.retryAfter});}
+ }catch(e){if(e.name==='AbortError'&&(!archiveAbort||archiveAbort.signal.aborted))return;postMessage({type:'error',operation:m.type,request:m.request,message:e.message||String(e),status:e.status,retryAfter:e.retryAfter});}
 };
