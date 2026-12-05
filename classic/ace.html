@@ -129,13 +129,16 @@
       <button type="button" role="tab" class="tab" data-tab="heatmaps" aria-controls="heatmaps" aria-selected="false">Heat Maps</button>
       <button type="button" role="tab" class="tab" data-tab="windrose" aria-controls="windrose" aria-selected="false">Wind Rose</button>
     </nav>
+    <div class="kq-atlas-workspace-layout">
     <div id="uploadSection">
+      <div class="kq-upload-fields">
       <h2>Start a climate analysis</h2><p>Upload or drop an EPW or single-station ZIP weather archive. Engineering calculations run on the authenticated private server.</p>
       <input type="file" id="fileInput" accept=".epw,.zip,text/plain,application/zip" aria-label="Choose EPW or ZIP weather archive"><br>
       
       <p id="upload-status" role="status" aria-live="polite"></p><p class="analysis-note">Selected weather files are analyzed on the private KlimaKoIQ server.</p>
       <details id="kq-ai-download-setting" hidden style="margin:8px 0;font-size:.9rem"><summary>Optional local AI review</summary><p>Engineering calculations are always available. Local AI can review design priorities on supported devices; initial model downloads may be several gigabytes.</p><label><input type="checkbox" id="kq-ai-download-consent"> Enable on-device AI review</label></details>
       <details class="epw-paste"><summary>Having trouble opening a file? Paste EPW text instead.</summary><label for="epw-paste-text" style="display:block!important">EPW content</label><textarea id="epw-paste-text" rows="4" placeholder="Paste the complete EPW file contents"></textarea><button type="button" id="epw-paste-run">Analyze pasted weather data</button></details>
+      </div>
       <div class="kq-export-workspace">
         <div class="kq-export-heading"><div><div class="kq-export-kicker">STUDY DELIVERABLES</div><h3>Export analysis</h3></div><span>CSV · PDF</span></div>
         <div class="kq-export-grid">
@@ -163,6 +166,35 @@
       .kq-csv-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.kq-export-panel button{font-size:13px;border:1px solid #0c5365;border-radius:6px;margin:0!important;padding:10px 12px;box-shadow:none}.kq-csv-actions button{background:#e9f3f5!important;color:#143c4d!important}.kq-export-panel #downloadPDFReport{width:100%;background:#0b756f!important;color:#fff!important;margin-top:auto!important}
       .kq-export-panel button:disabled{opacity:.45;cursor:not-allowed}.kq-export-panel .kq-photo-option{display:flex!important;align-items:flex-start;gap:8px;font-size:12px;font-weight:500;margin:2px 0 4px}.kq-photo-option input{width:15px!important;height:15px;margin:2px 0 0!important;flex:none}.kq-pdf-progress{display:flex;flex-direction:column;gap:6px}.kq-pdf-progress[hidden]{display:none!important}.kq-pdf-progress-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:12px}.kq-pdf-progress-head strong{color:inherit;font-variant-numeric:tabular-nums;white-space:nowrap}.kq-pdf-progress progress{width:100%;height:8px;accent-color:#0b756f;border:0;border-radius:5px;overflow:hidden}.kq-pdf-progress progress::-webkit-progress-bar{background:#dce9e9;border-radius:5px}.kq-pdf-progress progress::-webkit-progress-value{background:#0b756f;border-radius:5px;transition:width .2s ease}.kq-pdf-progress progress::-moz-progress-bar{background:#0b756f;border-radius:5px}.kq-photo-option small{display:block;font-size:11px;line-height:1.35;opacity:.78;margin-top:3px}
       @media(max-width:800px){.kq-export-grid{grid-template-columns:1fr}.kq-export-workspace{padding:13px}.kq-export-panel{padding:14px}}
+
+      /* Desktop Atlas arrangement only. Keep all existing elements and event handlers.
+         Other tabs and narrow viewports retain the original layout. */
+      .kq-upload-fields{display:contents}
+      @media(min-width:1050px){
+        .professional-workspace .kq-atlas-workspace-layout:has(>#weather-atlas.active){
+          display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);
+          grid-template-areas:"upload exports" "heading exports" "map controls" "map search";
+          grid-template-rows:auto auto auto 1fr;gap:12px;align-items:start;min-width:0;
+        }
+        .kq-atlas-workspace-layout:has(>#weather-atlas.active)>#uploadSection,
+        .professional-workspace .kq-atlas-workspace-layout>#weather-atlas.active,
+        .kq-atlas-workspace-layout>#weather-atlas.active>.atlas-head,
+        .kq-atlas-workspace-layout>#weather-atlas.active>.atlas-layout{display:contents}
+        .kq-atlas-workspace-layout:has(>#weather-atlas.active) .kq-upload-fields{
+          display:block;grid-area:upload;min-width:0;background:inherit;border:inherit;
+          border-radius:inherit;box-shadow:inherit;padding:inherit;box-sizing:border-box;
+        }
+        .kq-atlas-workspace-layout:has(>#weather-atlas.active) .kq-export-workspace{
+          grid-area:exports;min-width:0;margin:0;padding:14px;box-sizing:border-box;
+        }
+        .kq-atlas-workspace-layout:has(>#weather-atlas.active) .kq-export-grid{
+          grid-template-columns:minmax(0,1fr);gap:12px;
+        }
+        .kq-atlas-workspace-layout>#weather-atlas.active>.atlas-head>div:first-child{grid-area:heading;min-width:0}
+        .kq-atlas-workspace-layout>#weather-atlas.active>.atlas-head>.atlas-actions{grid-area:controls;justify-content:flex-end;margin:0;min-width:0}
+        .kq-atlas-workspace-layout>#weather-atlas.active .atlas-map-frame{grid-area:map;min-width:0;width:100%;box-sizing:border-box}
+        .kq-atlas-workspace-layout>#weather-atlas.active .atlas-sidebar{grid-area:search;min-width:0;width:100%;box-sizing:border-box}
+      }
       </style>
     </div>
 
@@ -178,6 +210,7 @@
       <div id="atlas-selection" class="atlas-selection" hidden><h3 id="atlas-station-name"></h3><label for="atlas-variants">Weather dataset</label><select id="atlas-variants"></select><div class="atlas-actions"><button type="button" id="atlas-load" class="atlas-primary">Analyze this weather</button><button type="button" id="atlas-cancel" hidden>Cancel</button></div><div id="atlas-manual" hidden><p class="atlas-attribution">Optional backup only. Import a matching local EPW or ZIP if the automatic service is unavailable.</p><button type="button" id="atlas-import">Open downloaded ZIP / EPW</button><input type="file" id="atlas-selected-file" accept=".zip,.epw,application/zip" hidden></div><p class="atlas-attribution"><a id="atlas-source" target="_blank" rel="noopener noreferrer">Original provider archive</a> · Check station suitability, elevation and exposure for the project.</p></div>
       <p class="atlas-attribution">Weather catalogue: <a href="https://climate.onebuilding.org/sources/default.html" target="_blank" rel="noopener noreferrer">Climate.OneBuilding.org</a>. Street-address lookup is explicit and sends the address only to the configured geocoder. No archive is fetched before selection.</p><div class="atlas-actions"><button type="button" id="atlas-sample">Analyze Vancouver sample</button></div><details><summary>Use permitted station catalogue locally</summary><p class="atlas-attribution">Only KML metadata is loaded, not weather archives. <a href="https://climate.onebuilding.org/sources/default.html" target="_blank" rel="noopener noreferrer">Official regional KML files</a>.</p><input id="atlas-local-catalog" type="file" multiple accept=".kml,application/vnd.google-earth.kml+xml" aria-label="Import regional station catalogues"></details><p class="atlas-attribution">You can also use the existing local EPW/ZIP upload above.</p></div></div>
     </div>
+    </div><!-- kq-atlas-workspace-layout -->
     <div id="timeseries" class="tab-content card">
       <div class="chart-wrapper">
         <canvas id="weatherChart"></canvas>
