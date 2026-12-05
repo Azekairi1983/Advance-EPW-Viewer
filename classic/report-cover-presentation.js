@@ -139,7 +139,7 @@ const photoDiagnostics=new WeakMap();
 function photoDiagnostic(snapshot){return (photoDiagnostics.get(snapshot)||[]).join('; ');}
 function photoNote(snapshot,message){if(snapshot)photoDiagnostics.set(snapshot,[...(photoDiagnostics.get(snapshot)||[]),message]);}
 // Upper bound covers every sequential provider's timeout, including nested Commons lookups.
-const PHOTO_SEARCH_BUDGET_MS=95000;
+const PHOTO_SEARCH_BUDGET_MS=119000;
 let pixabayRetryAfter=0;
 async function pixabayPhoto(code,snapshot,locality=null){
  if(Date.now()<pixabayRetryAfter){photoNote(snapshot,'Pixabay: rate-limit cooldown');return null;}
@@ -152,6 +152,23 @@ async function pixabayPhoto(code,snapshot,locality=null){
  const p=await response.json();if(p.provider!=='Pixabay'||(locality&&p.scope!=='city')||!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p.data||'')||p.data.length>12*1024*1024||!urlAt(p.source,'pixabay.com'))return null;
  const img=new Image();img.src=p.data;await img.decode();if(!usablePhotoSize(img.naturalWidth,img.naturalHeight)){if(snapshot)photoNote(snapshot,'Pixabay: downloaded image below print-quality minimum');return null;}
  return {...p,width:img.naturalWidth,height:img.naturalHeight,title:String(p.title||'Architecture'),scope:locality?'city':'national'};
+ },12000);
+}
+let unsplashRetryAfter=0;
+async function unsplashPhoto(code,snapshot,locality=null){
+ if(Date.now()<unsplashRetryAfter){photoNote(snapshot,'Unsplash: rate-limit cooldown');return null;}
+ if(!code||!root.firebaseAuth?.currentUser){photoNote(snapshot,'Unsplash sign-in unavailable');return null;}
+ return timed(async signal=>{
+  const token=await root.firebaseAuth.currentUser.getIdToken(),query=new URLSearchParams({country:code,provider:'unsplash'});
+  if(locality){query.set('city',locality.city);if(locality.region)query.set('region',locality.region);}
+  const response=await fetch('https://klimakoiq-skin-pilot.cutiehunk17.workers.dev/v1/report-photo?'+query,{signal,credentials:'omit',headers:{Authorization:'Bearer '+token},cache:'no-store',referrerPolicy:'no-referrer'});
+  if(!response.ok){if(response.status===429){const retry=Number(response.headers.get('Retry-After'));unsplashRetryAfter=Date.now()+Math.max(60000,Number.isFinite(retry)?retry*1000:0);}let reason='HTTP '+response.status;try{const j=await response.json();if(['rate_limit','provider_not_configured','provider_error','no_matching_metadata','download_tracking_failed','service_error'].includes(j.reason))reason=j.reason;}catch{}photoNote(snapshot,'Unsplash: '+reason);return null;}
+  const p=await response.json(),url=urlAt(p.url,'images.unsplash.com'),source=urlAt(p.source,'unsplash.com'),artistUrl=urlAt(p.artistUrl,'unsplash.com');
+  if(p.provider!=='Unsplash'||p.scope!==(locality?'city':'national')||!url||!new URL(url).pathname.startsWith('/photo-')||!source||!new URL(source).pathname.startsWith('/photos/')||!artistUrl||!new URL(artistUrl).pathname.startsWith('/@')||!p.artist||p.license!=='Unsplash License'||p.licenseUrl!=='https://unsplash.com/license')return null;
+  // Use the provider CDN directly, keeping its tracking query parameters intact.
+  const resized=new URL(url);resized.searchParams.set('w','1920');resized.searchParams.set('fit','max');
+  const img=new Image();img.src=resized.href;await img.decode();if(!usablePhotoSize(img.naturalWidth,img.naturalHeight)){photoNote(snapshot,'Unsplash: downloaded image below print-quality minimum');return null;}
+  return {...p,data:resized.href,source,artistUrl,width:img.naturalWidth,height:img.naturalHeight};
  },12000);
 }
 // A provider is invoked only after all higher-priority providers fail.
@@ -229,6 +246,7 @@ async function selectPhoto(station,code,location,active=()=>true,snapshot){
  ['Wikimedia nearby',async()=>{const local=await localPhoto(station);return local?{...local,scope:'local'}:null;}],
  ...(locality?[
  ['Pixabay city',()=>pixabayPhoto(code,snapshot,locality)],
+ ['Unsplash city',()=>unsplashPhoto(code,snapshot,locality)],
  ['Openverse city',()=>openversePhoto(code,locality)],
  ['Wikimedia city',()=>cityCommonsPhoto(code,locality)]
  ]:[]),
@@ -236,6 +254,7 @@ async function selectPhoto(station,code,location,active=()=>true,snapshot){
  ...commons.filter(p=>p.scope!=='city').map(p=>['Wikimedia reviewed national',()=>directPhoto(p)]),
  ...(candidate&&candidate.scope!=='city'?[['Pexels national',()=>directPhoto(candidate)]]:[]),
  ['Pixabay',()=>pixabayPhoto(code,snapshot)],
+ ['Unsplash',()=>unsplashPhoto(code,snapshot)],
  ['Openverse',()=>openversePhoto(code)],
  ['Wikimedia national',()=>nationalPhoto(code)]
  ]:[])
@@ -364,7 +383,8 @@ function makeCover(d,snapshot,flag,photo){
  if(photo){
   const source=node(d,'a',null,photo.title);
   source.href=photo.source;
-  credit.append(d.createTextNode('Photo: '),source,d.createTextNode(' · '+photo.artist+' · '));
+  credit.append(d.createTextNode('Photo: '),source,d.createTextNode(' · '));
+  if(photo.provider==='Unsplash'&&photo.artistUrl){const artist=node(d,'a',null,photo.artist);artist.href=photo.artistUrl;const provider=node(d,'a',null,'Unsplash');provider.href='https://unsplash.com/?utm_source=klimakoiq&utm_medium=referral';credit.append(artist,d.createTextNode(' / '),provider,d.createTextNode(' · '));}else credit.append(d.createTextNode(photo.artist+' · '));
   if(photo.licenseUrl){
    const license=node(d,'a',null,photo.license);
    license.href=photo.licenseUrl;
@@ -430,9 +450,9 @@ async function prepare(frame,snapshot,options={}){
  const [flag,photo]=await Promise.all([printedFlags.get(snapshot),options.photo?boundedResult(photoTask,options.waitMs??PHOTO_SEARCH_BUDGET_MS):null]);
  if(!frame.isConnected||frame.contentDocument!==d||options.signal?.aborted)return {photo:false};
  makeCover(d,snapshot,flag,photo);
- // All cover images are embedded data URLs. No late remote image can block print.
+ // Unsplash uses a predecoded direct CDN URL; other providers use embedded data URLs.
  await boundedResult(Promise.allSettled([...d.querySelectorAll('.kq-report-cover img')].map(img=>img.decode?.())),500);
  return {photo:Boolean(photo),state:photoState(snapshot)};
 }
-const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect,firstQualified,reuseStudyPhoto,preparePhoto,photoState,pendingPhoto,boundedResult,photoDiagnostic,coverArt,PHOTO_SEARCH_BUDGET_MS,selectPhoto,verifiedCommonsCandidates,photoLocality,localityMatch,usablePhotoSize};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
+const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect,firstQualified,reuseStudyPhoto,preparePhoto,photoState,pendingPhoto,boundedResult,photoDiagnostic,coverArt,PHOTO_SEARCH_BUDGET_MS,selectPhoto,verifiedCommonsCandidates,photoLocality,localityMatch,usablePhotoSize,unsplashPhoto};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
 })(typeof window!=='undefined'?window:globalThis);

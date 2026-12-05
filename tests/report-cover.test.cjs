@@ -293,8 +293,24 @@ test('cover accepts standard and portrait native-resolution images but rejects t
 test('Pixabay 429 suppresses subsequent city and national requests during cooldown',async()=>{
  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
  const mod={exports:{}};let requests=0;
- const patched=source.replace('photoLocality,localityMatch,usablePhotoSize};','photoLocality,localityMatch,usablePhotoSize,pixabayPhoto};');
+ const patched=source.replace('photoLocality,localityMatch,usablePhotoSize,unsplashPhoto};','photoLocality,localityMatch,usablePhotoSize,unsplashPhoto,pixabayPhoto};');
  new Function('module','window','fetch',patched)(mod,{firebaseAuth:{currentUser:{getIdToken:async()=> 'token'}}},async()=>{requests++;return new Response(JSON.stringify({reason:'rate_limit'}),{status:429,headers:{'Retry-After':'60'}});});
  const snap={};await mod.exports.pixabayPhoto('ca',snap,{city:'Vancouver',region:'British Columbia'});await mod.exports.pixabayPhoto('ca',snap);
  assert.equal(requests,1);assert.match(mod.exports.photoDiagnostic(snap),/rate_limit.*cooldown/);
+});
+
+
+test('Unsplash city is tried immediately after Pixabay city and stops later providers when qualified',async()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
+ const calls=[],photo={title:'Unsplash architecture',scope:'city',data:'https://images.unsplash.com/photo-example?ixid=fixture'};
+ const patched=source.replace("const local=await localPhoto(station)","const local=await mock('nearby')").replace("()=>pixabayPhoto(code,snapshot,locality)","()=>mock('Pixabay city')").replace("()=>unsplashPhoto(code,snapshot,locality)","()=>mock('Unsplash city')").replace("()=>openversePhoto(code,locality)","()=>mock('Openverse city')");
+ const mod={exports:{}};new Function('module','mock',patched)(mod,async name=>{calls.push(name);return name==='Unsplash city'?photo:null;});
+ const snap={};assert.equal(await mod.exports.selectPhoto(null,'ca','Vancouver, CAN',()=>true,snap),photo);assert.deepEqual(calls,['nearby','Pixabay city','Unsplash city']);assert.match(mod.exports.photoDiagnostic(snap),/Unsplash city qualified/);
+});
+
+test('Unsplash uses authenticated provider route and direct attributed image URL preserving ixid',async()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');const mod={exports:{}};let requested;
+ class MockImage{async decode(){} get naturalWidth(){return 1920;}get naturalHeight(){return 1280;}}
+ new Function('module','window','fetch','Image',source)(mod,{firebaseAuth:{currentUser:{getIdToken:async()=> 'fixture-token'}}},async(url,init)=>{requested=new URL(url);assert.equal(init.headers.Authorization,'Bearer fixture-token');return new Response(JSON.stringify({provider:'Unsplash',scope:'city',title:'Vancouver tower',url:'https://images.unsplash.com/photo-fixture?w=1080&ixid=abc',source:'https://unsplash.com/photos/test',artistUrl:'https://unsplash.com/@test',artist:'Test',license:'Unsplash License',licenseUrl:'https://unsplash.com/license'}));},MockImage);
+ const photo=await mod.exports.unsplashPhoto('ca',{}, {city:'Vancouver',region:'British Columbia'});assert.equal(requested.searchParams.get('provider'),'unsplash');assert.equal(requested.searchParams.get('city'),'Vancouver');assert.equal(new URL(photo.data).searchParams.get('ixid'),'abc');assert.equal(new URL(photo.data).searchParams.get('w'),'1920');assert.equal(photo.artistUrl,'https://unsplash.com/@test');
 });
