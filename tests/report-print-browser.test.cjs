@@ -27,9 +27,10 @@ test('Chromium prints the same full-size Letter cover for every edition, includi
     await page.addScriptTag({content:formatter});
     await page.evaluate(({sample,kind})=>{
      // A synthetic graphic is only a test fixture, never a production photograph.
-     const photo=kind==='Executive Brief'?null:{data:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="#4c85a8"/></svg>'),title:'Test fixture',scope:'national',source:'https://example.invalid/photo',artist:'Test',license:'Test'};
+     const photo=kind==='Executive Brief'?null:{data:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="#ef137e"/></svg>'),title:'Test fixture',scope:'national',source:'https://example.invalid/photo',artist:'Test',license:'Test'};
      window.KQReportCover.makeCover(document,sample,null,photo);prepareReportPrint(document,sample);
     },{sample,kind});
+    await page.evaluate(async()=>{const img=document.querySelector('.kq-cover-photo-main');if(img)await img.decode();});
     await page.emulateMedia({media:'print'});
     const geometry=await page.evaluate(()=>{const c=document.querySelector('.kq-report-cover'),s=getComputedStyle(c);return {width:c.offsetWidth,height:c.offsetHeight,page:s.page,bodyScroll:document.body.scrollWidth};});
     console.log(kind,geometry);
@@ -47,6 +48,9 @@ test('Chromium prints the same full-size Letter cover for every edition, includi
     for(let y=Math.floor(h*.91);y<Math.floor(h*.98);y++)for(let x=Math.floor(w*.035);x<Math.floor(w*.30);x++){const i=offset+3*(y*w+x);if(ppm[i]<90&&ppm[i+1]<130&&ppm[i+2]<170)colored++;total++;}
     console.log(kind,'bottom coverage',colored/total,'pages',info.match(/Pages:\s+\d+/)?.[0]);
     assert.ok(colored/total>.8,kind+' cover did not extend to the bottom of Letter paper: '+(colored/total).toFixed(3)+' '+JSON.stringify(geometry));
+    // Assert that the actual rasterized PDF contains the photograph fixture pixels,
+    // not merely a photo element or the decorative navy/teal cover artwork.
+    if(kind!=='Executive Brief'){let photoPixels=0;for(let y=Math.floor(h*.32);y<Math.floor(h*.52);y++)for(let x=Math.floor(w*.15);x<Math.floor(w*.85);x++){const i=offset+3*(y*w+x);if(ppm[i]>210&&ppm[i+1]<65&&ppm[i+2]>90&&ppm[i+2]<165)photoPixels++;}assert.ok(photoPixels>1500,kind+' image missing from rasterized PDF: '+photoPixels);}
    }finally{await page.close();}
   }
  }finally{await browser.close();fs.rmSync(temp,{recursive:true,force:true});}
@@ -62,5 +66,28 @@ test('component schedule gives the rationale a majority of printable width and w
   const m=await page.evaluate(()=>{const t=document.querySelector('.kq-component-performance table'),c=[...t.tBodies[0].rows[0].cells],w=t.getBoundingClientRect().width;return {shares:c.map(x=>x.getBoundingClientRect().width/w),wrap:c.map(x=>getComputedStyle(x).whiteSpace),fonts:c.map(x=>parseFloat(getComputedStyle(x).fontSize)),meta:parseFloat(getComputedStyle(c[0].querySelector('.meta')).fontSize),other:[...document.querySelector('#other tr').cells].map(x=>x.getBoundingClientRect().width/document.querySelector('#other').getBoundingClientRect().width),overflow:c.some(x=>x.scrollWidth>x.clientWidth+2)};});
   assert.ok(m.shares[2]>.54&&m.shares[2]<.58,JSON.stringify(m));assert.ok(m.shares[0]<.25&&m.shares[1]<.23);
   assert.ok(m.wrap.every(x=>x==='normal'));assert.ok(m.fonts[2]<m.fonts[0]&&m.fonts[2]>=10.5);assert.ok(m.meta<m.fonts[0]);assert.ok(!m.overflow);assert.ok(m.other.every(x=>Math.abs(x-1/3)<.03));
+ }finally{await browser.close();}
+});
+
+
+test('real sandboxed report frame permits only Unsplash CDN and decodes the photograph',async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/google-chrome',args:['--no-sandbox']});
+ try{
+  const page=await browser.newPage({viewport:{width:800,height:1050}});
+  await page.route('https://images.unsplash.com/photo-fixture**',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"><rect width="1600" height="900" fill="#ef137e"/></svg>'}));
+  await page.setContent('<html><body></body></html>');await page.addScriptTag({path:path.join(dir,'report-cover-presentation.js')});await page.addScriptTag({content:formatter});
+  const result=await page.evaluate(async sample=>{
+   const markup=`<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"></head><body><header><h1>Engineering Report</h1></header></body></html>`;
+   const create=async html=>{const frame=document.createElement('iframe');frame.sandbox='allow-same-origin allow-modals';const done=new Promise(resolve=>frame.onload=resolve);frame.srcdoc=html;document.body.append(frame);await done;return frame;};
+   const blocked=await create(reportPhotoPolicy(markup,false)),allowed=await create(reportPhotoPolicy(markup,true));
+   const photo={data:'https://images.unsplash.com/photo-fixture?ixid=test',provider:'Unsplash',scope:'city',title:'Photo fixture',artist:'Test',source:'https://unsplash.com/photos/test',license:'Unsplash License'};
+   const denied=await KQReportCover.loadPrintPhoto(blocked.contentDocument,photo,1000);
+   const loaded=await KQReportCover.loadPrintPhoto(allowed.contentDocument,photo,3000);
+   KQReportCover.makeCover(allowed.contentDocument,sample,null,photo,loaded);
+   const hero=allowed.contentDocument.querySelector('.kq-cover-photo-main');
+   const csp=allowed.contentDocument.querySelector('meta[http-equiv]').content;
+   return {blocked:denied===null,loaded:hero===loaded&&hero.complete&&hero.naturalWidth===1600,csp};
+  },sample);
+  assert.equal(result.blocked,true);assert.equal(result.loaded,true);assert.match(result.csp,/img-src data: https:\/\/images\.unsplash\.com;/);assert.match(result.csp,/default-src 'none'/);assert.doesNotMatch(result.csp,/img-src[^;]*\*/);
  }finally{await browser.close();}
 });
