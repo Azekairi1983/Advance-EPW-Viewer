@@ -48,12 +48,12 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
     assert.ok(g.exports.w>0&&g.map.w>0&&g.search.w>0,'Existing controls remain visible');
     if(viewport.width>=1050){
      assert.equal(g.layout,'grid');assert.equal(g.atlas,'grid');
-     assert.ok(g.heading.y-g.upload.bottom>=0&&g.heading.y-g.upload.bottom<=16,'No gap between upload and Atlas heading');
-     assert.ok(g.map.y-g.heading.bottom>=0&&g.map.y-g.heading.bottom<=16,'No gap between heading and map');
+     assert.ok(g.heading.y-g.upload.bottom>=0&&g.heading.y-g.upload.bottom<=16,'No gap between upload and Atlas heading: '+JSON.stringify(g));
+     assert.ok(g.map.y-g.heading.bottom>=0&&g.map.y-g.heading.bottom<=16,'No gap between heading and map: '+JSON.stringify(g));
      assert.ok(g.brand.x-g.header.x<=24,'Brand anchors at upper left');
      assert.ok(g.appearance.x>g.brand.x,'Appearance belongs to account controls');
      assert.ok(g.canvas.h>=400,'Desktop globe has sufficient canvas height');
-     assert.ok(g.upload.right<=g.exports.x+1&&Math.abs(g.upload.y-g.exports.y)<2,'Upload and exports must align at top in separate columns');
+     assert.ok(g.upload.right<=g.exports.x+1&&Math.abs(g.upload.y-g.exports.y)<2,'Upload and exports must align at top in separate columns: '+JSON.stringify(g));
      assert.ok(Math.abs(g.map.x-g.upload.x)<2&&Math.abs(g.search.x-g.exports.x)<2,'Map left; search right');
      assert.ok(g.search.right<=g.viewport&&g.map.right<=g.exports.x+1,'No overlapping or clipped columns');
     }else{

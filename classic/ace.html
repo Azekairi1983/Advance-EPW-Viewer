@@ -189,13 +189,13 @@
         .professional-workspace>header #kq-feedback-privacy{grid-column:1/-1;grid-row:5}
         .professional-workspace>header .unit-toggle-container{margin:0;align-self:center}
         .professional-workspace #weather-atlas.kq-compact-atlas.active{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:12px;padding:0;margin-top:0;background:transparent!important;border:0;box-shadow:none;align-items:start}
-        #weather-atlas.kq-compact-atlas .kq-atlas-column{display:flex;flex-direction:column;gap:12px;min-width:0}
-        .professional-workspace #weather-atlas.kq-compact-atlas #uploadSection{margin:0;padding:14px;min-width:0}
+        #weather-atlas.kq-compact-atlas .kq-atlas-column{display:flex;flex-direction:column;align-items:stretch;gap:12px;min-width:0;box-sizing:border-box}
+        .professional-workspace #weather-atlas.kq-compact-atlas #uploadSection{margin:0;padding:14px;min-width:0;width:100%;box-sizing:border-box;transition:background-color .2s,border-color .2s,box-shadow .2s}
         #weather-atlas.kq-compact-atlas .atlas-head{margin:0;padding:0 4px;min-width:0}
         #weather-atlas.kq-compact-atlas .atlas-head p{margin:4px 0}
         #weather-atlas.kq-compact-atlas .atlas-map-frame{width:100%;min-width:0;box-sizing:border-box}
         #weather-atlas.kq-compact-atlas .atlas-map{height:clamp(400px,60vh,760px)}
-        #weather-atlas.kq-compact-atlas .kq-export-workspace{margin:0;padding:12px;min-width:0}
+        #weather-atlas.kq-compact-atlas .kq-export-workspace{margin:0;padding:12px;min-width:0;width:100%;box-sizing:border-box}
         #weather-atlas.kq-compact-atlas .kq-export-grid{grid-template-columns:minmax(0,1fr);gap:10px}
         #weather-atlas.kq-compact-atlas .kq-export-panel{padding:12px}
         #weather-atlas.kq-compact-atlas .kq-atlas-right>.atlas-head{justify-content:flex-end;padding:0;margin:0}
