@@ -56,7 +56,7 @@ test('workspace export cards and guidance use high-contrast night-only surfaces'
  for(const [fg,bg] of [['e3edf2','192630'],['e3edf2','13202a'],['b4c5cf','13202a'],['78d4c8','192630'],['e3edf2','244453'],['ffffff','176b64']]){
   assert.ok(css.includes('#'+fg)&&css.includes('#'+bg));assert.ok((luminance(fg)+.05)/(luminance(bg)+.05)>=4.5);
  }
- assert.match(html,/site-theme\.css\?v=workspace-night-audit-20261205/);
+ assert.match(html,/site-theme\.css\?v=workspace-night-compact-20261205/);
 });
 
 test('night palette covers legacy and dynamic climate workspace surfaces',()=>{
