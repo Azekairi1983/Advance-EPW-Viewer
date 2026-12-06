@@ -12,7 +12,7 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
    return file&&['professional.css','atlas.css','workspace.css','site-theme.css'].includes(file)?'<style>'+read(file)+'</style>':'';
   });
   const targets=['.climate-zone-card','.climate-zone-title','.climate-zone-description','.kq-zone-item','.kq-zone-item small','.kq-zone-item strong','.kq-zone-evidence summary','.kq-export-workspace','.kq-export-panel','.kq-export-panel h4','.analysis-note','.recommendation-card','.facade-card','.kq-interpretation','.kq-tab-intelligence article','.risk-item','.good-traits','.performance-item','.analysis-section','.stat-card','#verified-summary'];
-  for(const viewport of [{width:390,height:844},{width:1100,height:800},{width:1440,height:900}]){
+  for(const viewport of [{width:360,height:800},{width:390,height:844},{width:1100,height:800},{width:1440,height:900}]){
    const page=await browser.newPage({viewport});await page.route('**/*',route=>route.abort());await page.setContent(html,{waitUntil:'domcontentloaded'});await page.addScriptTag({content:read('classic/atlas-layout.js')});
    await page.evaluate(()=>{
     const root=document.querySelector('.professional-workspace');if(!root)throw Error('Missing actual workspace');
@@ -59,6 +59,9 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
     }else{
      assert.equal(g.layout,'block');assert.equal(g.atlas,'block');
      assert.ok(g.map.bottom<=g.search.y+1,'Mobile keeps stacked Atlas map and search');
+     const nav=await page.evaluate(()=>{const bar=document.querySelector('.tabs');return {height:bar.getBoundingClientRect().height,count:bar.querySelectorAll('.tab').length,scroll:bar.scrollWidth,client:bar.clientWidth,buttons:[...bar.querySelectorAll('.tab')].map(x=>({w:x.getBoundingClientRect().width,h:x.getBoundingClientRect().height}))};});
+     assert.equal(nav.count,11);assert.ok(nav.height<=70&&nav.scroll>nav.client,'Compact single-row mobile tab strip: '+JSON.stringify(nav));
+     assert.ok(nav.buttons.every(x=>x.h>=44&&x.w<nav.client),'All tabs are reachable and touch sized');
     }
    }
    await page.evaluate(()=>{for(const t of document.querySelectorAll('.tab-content'))t.classList.toggle('active',t.id==='climate');});
