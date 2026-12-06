@@ -66,6 +66,7 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
    }
    await page.evaluate(()=>{for(const t of document.querySelectorAll('.tab-content'))t.classList.toggle('active',t.id==='climate');});
    await page.waitForFunction(()=>!document.querySelector('#weather-atlas').classList.contains('kq-compact-atlas'));const restored=await geometry();
+   assert.equal(await page.locator('#weather-drop').isVisible(),false,'Upload must be Atlas only');
    assert.equal(restored.layout,'block');assert.equal(restored.atlas,'none');
    assert.equal(restored.exports.w,0,'PDF controls must be hidden outside the Atlas');
    assert.equal(await page.locator('#kq-csv-workspace').isVisible(),false,'CSV hidden outside Time Series');
@@ -74,8 +75,15 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
     await page.waitForFunction(id=>document.querySelector('#kq-pdf-workspace').hidden===(id!=='weather-atlas'),id);
     assert.equal(await page.locator('#kq-pdf-workspace').isVisible(),id==='weather-atlas',id+' PDF scope');
     assert.equal(await page.locator('#kq-csv-workspace').isVisible(),id==='timeseries',id+' CSV scope');
+    assert.equal(await page.locator('#uploadSection').isVisible(),id==='weather-atlas',id+' upload scope');
+    assert.equal(await page.locator('#weather-drop').isVisible(),id==='weather-atlas',id+' dropzone scope');
+    if(id==='timeseries')assert.ok(await page.evaluate(()=>document.querySelector('#kq-csv-workspace').getBoundingClientRect().bottom<=document.querySelector('#weatherChart').getBoundingClientRect().top),'CSV controls must precede chart');
    }
    assert.equal(await page.evaluate(()=>window.layoutNodes.every(node=>node&&node===document.getElementById(node.id))),true,'Existing controls retain their DOM identity');
+   const client=read('classic/original-workspace-client.js');const extract=name=>{const start=client.indexOf('function '+name+'(');if(start<0)throw Error('Missing '+name);return client.slice(start,client.indexOf('\n',start));};
+   await page.addScriptTag({content:extract('safeHTML')+'\n'+extract('replaceWorkspacePanel')});
+   await page.evaluate(()=>{const t=document.getElementById('timeseries');window.savedExport=t.querySelector('#kq-csv-workspace');window.savedPicker=t.querySelector('#parameterSelect');window.savedButton=t.querySelector('#downloadSelectedCSV');window.savedButton.disabled=false;window.testClicks=0;window.savedButton.onclick=()=>window.testClicks++;for(let i=0;i<3;i++)replaceWorkspacePanel(t,'<div class="chart-wrapper"><canvas id="weatherChart"></canvas></div>');window.savedButton.click();});
+   assert.equal(await page.evaluate(()=>{const t=document.getElementById('timeseries');return t.firstElementChild===window.savedExport&&t.querySelector('#parameterSelect')===window.savedPicker&&t.querySelector('#downloadSelectedCSV')===window.savedButton&&window.testClicks===1&&t.querySelectorAll('#kq-csv-workspace').length===1;}),true,'CSV controls survive repeated server-rendered tab refreshes with their handlers');
    console.log('Atlas layout and analysis-tab restoration passed at '+viewport.width+'px in both themes');
    await page.close();
   }
