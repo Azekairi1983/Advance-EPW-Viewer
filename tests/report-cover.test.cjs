@@ -81,7 +81,7 @@ test('no photo means a clean cover with no placeholder hero',()=>{
 });
 test('download controls have distinct CSV and PDF groups',()=>{
  const html=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/ace.html'),'utf8');const d=new JSDOM(html).window.document;
- assert.ok(d.querySelector('#timeseries #kq-csv-workspace #downloadSelectedCSV'));assert.ok(d.querySelector('#timeseries #downloadEngineeringCSV'));assert.ok(d.querySelector('#uploadSection #kq-pdf-workspace #downloadPDFReport'));assert.ok(d.querySelector('#kq-pdf-workspace').hidden);assert.ok(d.querySelector('#weather-drop #fileInput'));assert.match(d.querySelector('#weather-drop').textContent,/Drop it like it's hot\. Which, given your climate file, it probably is\./);
+ assert.ok(d.querySelector('#weather-atlas #uploadSection #weather-drop'));assert.equal(d.querySelector('#timeseries').firstElementChild.id,'kq-csv-workspace');assert.ok(d.querySelector('#timeseries #kq-csv-workspace #downloadSelectedCSV'));assert.ok(d.querySelector('#timeseries #downloadEngineeringCSV'));assert.ok(d.querySelector('#uploadSection #kq-pdf-workspace #downloadPDFReport'));assert.ok(d.querySelector('#kq-pdf-workspace').hidden);assert.ok(d.querySelector('#weather-drop #fileInput'));assert.match(d.querySelector('#weather-drop').textContent,/Drop it like it's hot\. Which, given your climate file, it probably is\./);
  for(const id of ['parameterSelect','downloadSelectedCSV','downloadAllCSV','downloadBinCSV','downloadPDFReport','pdfReportType','pdfCoverPhoto'])assert.equal(d.querySelectorAll('#'+id).length,1);
 });
 

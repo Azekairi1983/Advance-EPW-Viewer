@@ -130,7 +130,13 @@
       <button type="button" role="tab" class="tab" data-tab="heatmaps" aria-controls="heatmaps" aria-selected="false">Heat Maps</button>
       <button type="button" role="tab" class="tab" data-tab="windrose" aria-controls="windrose" aria-selected="false">Wind Rose</button>
     </nav>
+    <p id="analysis-status" class="kq-analysis-status" role="status" aria-live="polite" hidden></p>
     <div class="kq-atlas-workspace-layout">
+
+    <style>
+      .verified-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:16px 0}.verified-grid article{border:1px solid #cbd5e1;padding:14px;border-radius:9px;background:#f8fafc;border-top:3px solid #087a82}.verified-grid strong{display:block;font-size:1.3rem;margin-top:6px}#verified-summary table{width:100%;border-collapse:collapse}#verified-summary td,#verified-summary th{padding:8px;text-align:left;border-bottom:1px solid #e2e8f0;white-space:nowrap}#verified-summary button{background:#087a82;color:white;border:0;border-radius:7px;padding:10px 15px;cursor:pointer}#verified-summary button:disabled{opacity:.55;cursor:wait}#verified-summary select{max-width:100%}
+    </style>
+    <div id="weather-atlas" class="tab-content card">
     <div id="uploadSection">
       <div class="kq-upload-fields">
       <h2>Start a climate analysis</h2>
@@ -161,7 +167,10 @@
       .kq-export-workspace{margin-top:20px;padding:18px 20px;border:1px solid #cbd9df;border-radius:12px;background:var(--card-bg,#f7fafb);color:var(--text-color,#183b4c)}
       .kq-export-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}
       .kq-export-heading h3{font-size:19px;margin:3px 0;color:inherit}.kq-export-heading span,.kq-export-kicker{font-size:11px;letter-spacing:1.15px;color:#087b77;font-weight:700}
-      .kq-export-workspace[hidden],#viewClimateResults[hidden]{display:none!important}
+      .kq-export-workspace[hidden],#viewClimateResults[hidden],#analysis-status[hidden],#analysis-status:empty{display:none!important}
+      .kq-analysis-status{margin:0 0 8px;font-size:13px;color:inherit}
+      #timeseries>#kq-csv-workspace{margin:0 0 16px}
+      .professional-workspace #weather-atlas:not(.active){display:none!important}
       .kq-weather-drop{position:relative;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:7px;text-align:center;padding:20px 12px;margin:12px 0;border:2px dashed #77a4ad;border-radius:12px;background:#eaf4f5;color:#16485a;cursor:pointer;box-sizing:border-box;min-height:155px;transition:background .15s,border-color .15s,box-shadow .15s}
       .kq-weather-drop:hover,.kq-weather-drop:focus-within,.kq-weather-drop.is-dragging{border-color:#0a8178;box-shadow:0 0 0 3px #0a817822;background:#dcefed}
       .kq-weather-drop-icon{flex:none;color:#087b77}.kq-drop-title{font-size:clamp(17px,2vw,24px);font-weight:750;line-height:1.25}.kq-drop-subtitle{font-size:13px}.kq-weather-drop small{font-size:11px;opacity:.85}.kq-drop-choose{display:inline-block;margin-top:3px;padding:7px 13px;border-radius:6px;background:#126b68;color:#fff;font-size:13px;font-weight:650}
@@ -230,11 +239,6 @@
       </style>
     </div>
 
-    
-    <style>
-      .verified-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:16px 0}.verified-grid article{border:1px solid #cbd5e1;padding:14px;border-radius:9px;background:#f8fafc;border-top:3px solid #087a82}.verified-grid strong{display:block;font-size:1.3rem;margin-top:6px}#verified-summary table{width:100%;border-collapse:collapse}#verified-summary td,#verified-summary th{padding:8px;text-align:left;border-bottom:1px solid #e2e8f0;white-space:nowrap}#verified-summary button{background:#087a82;color:white;border:0;border-radius:7px;padding:10px 15px;cursor:pointer}#verified-summary button:disabled{opacity:.55;cursor:wait}#verified-summary select{max-width:100%}
-    </style>
-    <div id="weather-atlas" class="tab-content card">
       <div class="atlas-head"><div><div class="atlas-eyebrow">KLIMAKOIQ / GLOBAL WEATHER ATLAS</div><h2>Explore the world's climate</h2><p>Choose a weather station and reference period to begin engineering analysis.</p></div><div class="atlas-actions"><button type="button" id="atlas-mode">Globe / flat map</button><button type="button" id="atlas-station-mode" aria-pressed="false" disabled>Performance mode</button></div></div>
       <div class="atlas-layout"><div class="atlas-map-frame"><div class="atlas-map" id="atlas-map" aria-label="Interactive world weather station map"></div><p id="atlas-map-note" class="atlas-map-note">Preparing geographic view…</p><p id="atlas-benchmark-note" class="atlas-map-note" hidden aria-live="polite"></p><div id="atlas-region-legend" class="atlas-region-legend" aria-label="Weather station counts by WMO region"></div></div>
       <div class="atlas-sidebar"><label for="atlas-query">Find weather near a project</label><input id="atlas-query" type="search" autocomplete="off" placeholder="City, station ID, or latitude, longitude"><div class="atlas-actions"><button type="button" id="atlas-address">Find street address</button><button type="button" id="atlas-retry">Refresh atlas</button></div>
@@ -244,14 +248,6 @@
     </div>
     </div><!-- kq-atlas-workspace-layout -->
     <div id="timeseries" class="tab-content card">
-      <div class="chart-wrapper">
-        <canvas id="weatherChart"></canvas>
-      </div>
-      <div class="controls">
-        <button id="resetZoom">Reset Zoom</button>
-        <button id="toggleDaily">Toggle Daily/Hourly</button>
-        <button id="toggleMonthly">Toggle Monthly View</button>
-      </div>
       <div id="kq-csv-workspace" class="kq-export-workspace">
         <div class="kq-export-heading"><div><div class="kq-export-kicker">ENGINEERING DATA</div><h3>Export analysis</h3></div><span>CSV</span></div>
         <div class="kq-export-grid">          <div class="kq-export-panel">
@@ -261,6 +257,15 @@
           </div>
         </div>
       </div>
+      <div class="chart-wrapper">
+        <canvas id="weatherChart"></canvas>
+      </div>
+      <div class="controls">
+        <button id="resetZoom">Reset Zoom</button>
+        <button id="toggleDaily">Toggle Daily/Hourly</button>
+        <button id="toggleMonthly">Toggle Monthly View</button>
+      </div>
+
     </div>
 
     <div id="histogram" class="tab-content card">
@@ -814,8 +819,8 @@
   <script src="../newsletter-preferences.js?v=2"></script>
   <script src="atlas-config.js?v=2"></script>
   <script src="atlas-core.js?v=original-validation-20261201"></script>
-  <script src="atlas-layout.js?v=tab-exports-20261205"></script>
+  <script src="atlas-layout.js?v=atlas-only-20261205"></script>
   <script src="atlas-ui.js?v=compact-reference-20261205"></script>
   <script src="../usage-analytics.js?v=3"></script>
-<script src="report-map-presentation.js?v=retained-benchmark-20261205"></script><script src="report-cover-presentation.js?v=flag-retry-20261205"></script><script src="original-workspace-client.js?v=tab-exports-20261205"></script></body>
+<script src="report-map-presentation.js?v=retained-benchmark-20261205"></script><script src="report-cover-presentation.js?v=flag-retry-20261205"></script><script src="original-workspace-client.js?v=atlas-only-20261205"></script></body>
 </html>
