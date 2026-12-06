@@ -67,7 +67,14 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
    await page.evaluate(()=>{for(const t of document.querySelectorAll('.tab-content'))t.classList.toggle('active',t.id==='climate');});
    await page.waitForFunction(()=>!document.querySelector('#weather-atlas').classList.contains('kq-compact-atlas'));const restored=await geometry();
    assert.equal(restored.layout,'block');assert.equal(restored.atlas,'none');
-   assert.ok(restored.exports.w>0,'Export controls remain available on analysis tabs');
+   assert.equal(restored.exports.w,0,'PDF controls must be hidden outside the Atlas');
+   assert.equal(await page.locator('#kq-csv-workspace').isVisible(),false,'CSV hidden outside Time Series');
+   for(const id of ['histogram','psychro','hdd-cdd','advanced','water','daylighting','heatmaps','windrose','timeseries','weather-atlas']){
+    await page.evaluate(id=>{for(const t of document.querySelectorAll('.tab-content'))t.classList.toggle('active',t.id===id);},id);
+    await page.waitForFunction(id=>document.querySelector('#kq-pdf-workspace').hidden===(id!=='weather-atlas'),id);
+    assert.equal(await page.locator('#kq-pdf-workspace').isVisible(),id==='weather-atlas',id+' PDF scope');
+    assert.equal(await page.locator('#kq-csv-workspace').isVisible(),id==='timeseries',id+' CSV scope');
+   }
    assert.equal(await page.evaluate(()=>window.layoutNodes.every(node=>node&&node===document.getElementById(node.id))),true,'Existing controls retain their DOM identity');
    console.log('Atlas layout and analysis-tab restoration passed at '+viewport.width+'px in both themes');
    await page.close();

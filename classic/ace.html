@@ -133,22 +133,22 @@
     <div class="kq-atlas-workspace-layout">
     <div id="uploadSection">
       <div class="kq-upload-fields">
-      <h2>Start a climate analysis</h2><p>Upload or drop an EPW or single-station ZIP weather archive. Engineering calculations run on the authenticated private server.</p>
-      <input type="file" id="fileInput" accept=".epw,.zip,text/plain,application/zip" aria-label="Choose EPW or ZIP weather archive"><br>
+      <h2>Start a climate analysis</h2>
+      <label class="kq-weather-drop" id="weather-drop" for="fileInput">
+        <svg class="kq-weather-drop-icon" width="38" height="38" viewBox="0 0 40 40" fill="none" aria-hidden="true"><path d="M10 25a7 7 0 0 1 0-14 11 11 0 0 1 21 3 6 6 0 0 1-1 11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M20 17v17m-6-6 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="kq-drop-title">Drop it like it's hot. Which, given your climate file, it probably is.</span>
+        <span class="kq-drop-subtitle">A whole year of weather. A world of design insight.</span>
+        <span class="kq-drop-choose">Browse weather files</span><small>EPW or single-station ZIP · Up to 30 MiB</small>
+        <input type="file" id="fileInput" accept=".epw,.zip,text/plain,application/zip" aria-label="Choose EPW or ZIP weather archive">
+      </label>
       
-      <p id="upload-status" role="status" aria-live="polite"></p><p class="analysis-note">Selected weather files are analyzed on the private KlimaKoIQ server.</p>
+      <p id="upload-status" role="status" aria-live="polite"></p><p class="analysis-note">Engineering calculations run on the authenticated private server.</p><button type="button" id="viewClimateResults" class="secondary" hidden disabled>View climate analysis</button>
       <details id="kq-ai-download-setting" hidden style="margin:8px 0;font-size:.9rem"><summary>Optional local AI review</summary><p>Engineering calculations are always available. Local AI can review design priorities on supported devices; initial model downloads may be several gigabytes.</p><label><input type="checkbox" id="kq-ai-download-consent"> Enable on-device AI review</label></details>
       <details class="epw-paste"><summary>Having trouble opening a file? Paste EPW text instead.</summary><label for="epw-paste-text" style="display:block!important">EPW content</label><textarea id="epw-paste-text" rows="4" placeholder="Paste the complete EPW file contents"></textarea><button type="button" id="epw-paste-run">Analyze pasted weather data</button></details>
       </div>
-      <div class="kq-export-workspace">
-        <div class="kq-export-heading"><div><div class="kq-export-kicker">STUDY DELIVERABLES</div><h3>Export analysis</h3></div><span>CSV · PDF</span></div>
-        <div class="kq-export-grid">
-          <div class="kq-export-panel">
-            <h4>Engineering data</h4><p>Download hourly values, complete datasets or selected parameter bins.</p>
-            <label for="parameterSelect">Weather parameter</label><select id="parameterSelect" disabled></select>
-            <div class="kq-csv-actions"><button id="downloadSelectedCSV" disabled>Selected parameter</button><button id="downloadAllCSV" disabled>All parameters</button><button id="downloadBinCSV" disabled>Selected bins</button></div>
-          </div>
-          <div class="kq-export-panel">
+      <div id="kq-pdf-workspace" class="kq-export-workspace" hidden>
+        <div class="kq-export-heading"><div><div class="kq-export-kicker">STUDY DELIVERABLE</div><h3>Climate report</h3></div><span>PDF</span></div>
+        <div class="kq-export-grid">          <div class="kq-export-panel">
             <h4>Climate intelligence report</h4><p>Professionally formatted PDF with cover, contents and engineering evidence.</p>
             <label for="pdfReportType">Report edition</label><select id="pdfReportType"><option value="brief" selected>Engineering Design Report</option><option value="executive">Executive Brief</option><option value="full">Full Technical Evidence Report</option></select>
             <label class="kq-photo-option"><input type="checkbox" id="pdfCoverPhoto" checked><span>Include architectural cover photograph<small>National architecture or local landmark. Photo providers may receive the country or approximate station coordinates.</small></span></label>
@@ -161,7 +161,16 @@
       .kq-export-workspace{margin-top:20px;padding:18px 20px;border:1px solid #cbd9df;border-radius:12px;background:var(--card-bg,#f7fafb);color:var(--text-color,#183b4c)}
       .kq-export-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}
       .kq-export-heading h3{font-size:19px;margin:3px 0;color:inherit}.kq-export-heading span,.kq-export-kicker{font-size:11px;letter-spacing:1.15px;color:#087b77;font-weight:700}
-      .kq-export-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.kq-export-panel{border:1px solid #cbd9df;border-radius:9px;padding:17px;background:var(--card-bg,#fff);display:flex;flex-direction:column;gap:9px;min-width:0}
+      .kq-export-workspace[hidden],#viewClimateResults[hidden]{display:none!important}
+      .kq-weather-drop{position:relative;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:7px;text-align:center;padding:20px 12px;margin:12px 0;border:2px dashed #77a4ad;border-radius:12px;background:#eaf4f5;color:#16485a;cursor:pointer;box-sizing:border-box;min-height:155px;transition:background .15s,border-color .15s,box-shadow .15s}
+      .kq-weather-drop:hover,.kq-weather-drop:focus-within,.kq-weather-drop.is-dragging{border-color:#0a8178;box-shadow:0 0 0 3px #0a817822;background:#dcefed}
+      .kq-weather-drop-icon{flex:none;color:#087b77}.kq-drop-title{font-size:clamp(17px,2vw,24px);font-weight:750;line-height:1.25}.kq-drop-subtitle{font-size:13px}.kq-weather-drop small{font-size:11px;opacity:.85}.kq-drop-choose{display:inline-block;margin-top:3px;padding:7px 13px;border-radius:6px;background:#126b68;color:#fff;font-size:13px;font-weight:650}
+      .kq-weather-drop #fileInput{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:0!important;overflow:hidden!important;clip-path:inset(50%);white-space:nowrap}
+      html[data-kq-theme=night] .professional-workspace .kq-weather-drop{background:#152b35!important;color:#e3edf2!important;border-color:#628894!important}
+      html[data-kq-theme=night] .professional-workspace .kq-weather-drop:is(:hover,:focus-within,.is-dragging){background:#20424b!important;border-color:#78d4c8!important}
+      html[data-kq-theme=night] .professional-workspace .kq-weather-drop-icon{color:#78d4c8}
+      @media(prefers-reduced-motion:reduce){.kq-weather-drop{transition:none}}
+      .kq-export-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}.kq-export-panel{border:1px solid #cbd9df;border-radius:9px;padding:17px;background:var(--card-bg,#fff);display:flex;flex-direction:column;gap:9px;min-width:0}
       .kq-export-panel h4{margin:0;color:inherit;font-size:16px;font-weight:700}.kq-export-panel p{margin:0 0 4px;font-size:13px;line-height:1.4;color:inherit;opacity:.78}
       .kq-export-panel label{display:block!important;font-size:12px;font-weight:600;margin:0;color:inherit}.kq-export-panel select{width:100%!important;max-width:none!important;box-sizing:border-box;margin:0!important;min-height:42px;font-size:14px}
       .kq-csv-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.kq-export-panel button{font-size:13px;border:1px solid #0c5365;border-radius:6px;margin:0!important;padding:10px 12px;box-shadow:none}.kq-csv-actions button{background:#e9f3f5!important;color:#143c4d!important}.kq-export-panel #downloadPDFReport{width:100%;background:#0b756f!important;color:#fff!important;margin-top:auto!important}
@@ -243,9 +252,19 @@
         <button id="toggleDaily">Toggle Daily/Hourly</button>
         <button id="toggleMonthly">Toggle Monthly View</button>
       </div>
+      <div id="kq-csv-workspace" class="kq-export-workspace">
+        <div class="kq-export-heading"><div><div class="kq-export-kicker">ENGINEERING DATA</div><h3>Export analysis</h3></div><span>CSV</span></div>
+        <div class="kq-export-grid">          <div class="kq-export-panel">
+            <h4>Engineering data</h4><p>Download hourly values, complete datasets or selected parameter bins.</p>
+            <label for="parameterSelect">Weather parameter</label><select id="parameterSelect" disabled></select>
+            <div class="kq-csv-actions"><button id="downloadSelectedCSV" disabled>Selected parameter</button><button id="downloadAllCSV" disabled>All parameters</button><button id="downloadBinCSV" disabled>Selected bins</button><button id="downloadEngineeringCSV" disabled>Engineering analysis</button></div>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div id="histogram" class="tab-content card">
+      <div id="kq-histogram-parameter" class="controls-group"><label for="histogramParameterSelect">Weather parameter</label><select id="histogramParameterSelect" disabled></select></div>
       <div class="controls-group"><label for="kqDistributionMode">Distribution view</label><select id="kqDistributionMode" onchange="updateHistogram()"><option value="frequency">Frequency histogram · selected parameter</option><option value="monthly">Monthly dry-bulb percentiles</option><option value="diurnal">Monthly hourly profiles</option><option value="duration">Temperature duration curve</option></select></div>
       <div id="kqDistributionPlot" hidden style="min-height:500px;width:100%"></div>
       <div class="chart-wrapper">
@@ -795,8 +814,8 @@
   <script src="../newsletter-preferences.js?v=2"></script>
   <script src="atlas-config.js?v=2"></script>
   <script src="atlas-core.js?v=original-validation-20261201"></script>
-  <script src="atlas-layout.js?v=compact-reference-20261205"></script>
+  <script src="atlas-layout.js?v=tab-exports-20261205"></script>
   <script src="atlas-ui.js?v=compact-reference-20261205"></script>
   <script src="../usage-analytics.js?v=3"></script>
-<script src="report-map-presentation.js?v=retained-benchmark-20261205"></script><script src="report-cover-presentation.js?v=flag-retry-20261205"></script><script src="original-workspace-client.js?v=retained-benchmark-20261205"></script></body>
+<script src="report-map-presentation.js?v=retained-benchmark-20261205"></script><script src="report-cover-presentation.js?v=flag-retry-20261205"></script><script src="original-workspace-client.js?v=tab-exports-20261205"></script></body>
 </html>
