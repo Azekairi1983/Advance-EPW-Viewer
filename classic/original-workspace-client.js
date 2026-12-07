@@ -308,7 +308,7 @@ function endLoadingProgress(){if(loadingProgress){clearInterval(loadingProgress.
 function progressView(state,percent,step,title,copy,label){
  if(loadingProgress!==state)return;
  state.percent=Math.max(state.percent,Math.min(100,Math.floor(percent)));
- for(const [i,stripe] of [...document.querySelectorAll('[data-kq-stripe]')].entries()){const reveal=Math.max(0,Math.min(1,state.percent/100*40-i));stripe.setAttribute('opacity',String(.18+.82*reveal));}
+ const warmth=state.percent/100;for(const [id,value] of [['kq-orb-heat',warmth],['kq-cold-effects',Math.max(0,1-warmth*1.65)],['kq-warm-effects',Math.max(0,(warmth-.35)/.65)]]){const el=$(id);if(el)el.setAttribute('opacity',String(value));}
  const bar=$('kq-load-fill'),track=bar?.parentElement;
  if(bar)bar.style.width=state.percent+'%';
  if(track){track.setAttribute('aria-valuenow',String(state.percent));track.setAttribute('aria-valuetext',state.percent+'% · '+label);}
