@@ -310,29 +310,46 @@ function apply(data){const dto=data.originalWorkspace;if(dto?.version!==1)throw 
  const errors=Object.keys(dto.failures||{});status(errors.length?'Private study returned; unavailable tabs: '+errors.join(', '):'Weather study ready.');bindControls();presentWindAvailability(data);if(!applyCachedSeries()){selection.parameter=dto.selection.parameter;selection.series=dto.selection.series;params.value=selection.parameter;syncParameterControls();void draw();}
 }
 
+const climateWaitInsights=[
+ 'A typical weather year contains 8,760 hourly records.',
+ 'Solar exposure changes with façade orientation, shading and time of day.',
+ 'Dew point helps engineers assess condensation risk.',
+ 'Heating and cooling degree days compare seasonal thermal demand.',
+ 'Thermal mass can slow indoor temperature changes during an outage.',
+ 'Wind roses reveal how wind direction and speed vary together.',
+ 'Future climate scenarios describe possible pathways, not exact forecasts.',
+ 'A weather file is a starting point for design, not a substitute for building simulation.'
+];
 let loadingProgress=null;
 function endLoadingProgress(){if(loadingProgress){clearInterval(loadingProgress.timer);loadingProgress=null;}}
-function progressView(state,percent,step,title,copy,label){
+function progressView(state,percent,step,title,copy,label,queue=null){
  if(loadingProgress!==state)return;
+ const waiting=queue!==null;
  state.percent=Math.max(state.percent,Math.min(100,Math.floor(percent)));
  const warmth=state.percent/100;for(const [id,value] of [['kq-orb-heat',warmth],['kq-cold-effects',Math.max(0,1-warmth*1.65)],['kq-warm-effects',Math.max(0,(warmth-.35)/.65)]]){const el=$(id);if(el)el.setAttribute('opacity',String(value));}
  const bar=$('kq-load-fill'),track=bar?.parentElement;
+ $('loading').classList.toggle('kq-waiting',waiting);
  if(bar)bar.style.setProperty('--kq-progress',state.percent+'%');
- if(track){track.setAttribute('aria-valuenow',String(state.percent));track.setAttribute('aria-valuetext',state.percent+'% · '+label);}
- $('kq-load-percent').textContent=state.percent+'%';
- $('kq-load-progress-label').textContent='Stage progress';
+ if(track){if(waiting){track.removeAttribute('aria-valuenow');track.setAttribute('aria-valuetext','Queued; waiting for calculation');}else{track.setAttribute('aria-valuenow',String(state.percent));track.setAttribute('aria-valuetext',state.percent+'% · '+label);}}
+ $('kq-load-percent').textContent=waiting?'Queued':state.percent+'%';
+ $('kq-load-progress-label').textContent=waiting?'Waiting for a worker':'Stage progress';
  $('kq-load-elapsed').textContent=Math.floor((performance.now()-state.start)/1000)+'s elapsed';
- $('kq-load-title').textContent=title;
- $('kq-load-copy').textContent='';
+ if($('kq-load-title').textContent!==title)$('kq-load-title').textContent=title;
+ let message='';
+ if(waiting){const parts=[];if(Number.isInteger(queue.queuePosition)&&queue.queuePosition>0&&queue.queuePosition<=10000)parts.push('Position '+queue.queuePosition);if(Number.isFinite(queue.estimatedWaitSeconds)&&queue.estimatedWaitSeconds>=0&&queue.estimatedWaitSeconds<=86400)parts.push('Estimated wait: '+(queue.estimatedWaitSeconds<60?Math.ceil(queue.estimatedWaitSeconds)+' sec':Math.ceil(queue.estimatedWaitSeconds/60)+' min'));message=parts.length?parts.join(' · '):'Your calculation will start when capacity is available.';}
+ if($('kq-load-copy').textContent!==message)$('kq-load-copy').textContent=message;
  const stages=['read','weather','science','render'],index=stages.indexOf(step);
- for(const el of document.querySelectorAll('[data-kq-step]')){const i=stages.indexOf(el.dataset.kqStep);el.classList.toggle('active',i===index&&state.percent<100);el.classList.toggle('done',i<index||state.percent===100);}
+ for(const el of document.querySelectorAll('[data-kq-step]')){const i=stages.indexOf(el.dataset.kqStep);el.classList.toggle('active',!waiting&&i===index&&state.percent<100);el.classList.toggle('done',i<index||state.percent===100);}
 }
 function beginLoadingProgress(){
- endLoadingProgress();const state={start:performance.now(),requestStart:null,percent:0,timer:null};loadingProgress=state;
+ endLoadingProgress();const state={start:performance.now(),requestStart:null,percent:0,timer:null,insight:-1};loadingProgress=state;
+ const updateInsight=()=>{const index=Math.floor((performance.now()-state.start)/12000)%climateWaitInsights.length;if(index!==state.insight){state.insight=index;$('kq-load-note').textContent='Climate insight · '+climateWaitInsights[index];}};
  progressView(state,0,'read','Reading weather file','','Stage progress');
+ updateInsight();
  state.timer=setInterval(()=>{
  if(loadingProgress!==state)return;
  $('kq-load-elapsed').textContent=Math.floor((performance.now()-state.start)/1000)+'s elapsed';
+ updateInsight();
  },500);return state;
 }
 
@@ -364,7 +381,7 @@ async function pollClimateFuture(target,n,uid,signal,progress){
    const data=await response.json();if(!current())return;
    if(data.status==='pending'){
     const phases={queued:[55,'Preparing Climate Future',''],cmip6:[60,'Analyzing future climate',''],era5:[75,'Retrieving climate history',''],engineering:[85,'Analyzing resilience',''],review:[88,'Checking results','']};
-    const p=Object.hasOwn(phases,data.phase)?phases[data.phase]:null;if(progress&&p&&p[0]>=progress.percent)progressView(progress,p[0],'science',p[1],p[2],'Confirmed server stage · not measured compute percentage');
+    const p=Object.hasOwn(phases,data.phase)?phases[data.phase]:null;if(progress&&data.phase==='queued')progressView(progress,progress.percent,'science','Waiting for your calculation','','Queued',data);else if(progress&&p)progressView(progress,p[0],'science',p[1],p[2],'Confirmed server stage · not measured compute percentage');
     continue;
    }
    if(data.status==='ready'&&data.report?.originalWorkspace?.version===1){
