@@ -413,6 +413,43 @@ async function submitWeatherAnalysis(file,options,token,signal,eligible){
  }
  return response;
 }
+// Exact compact JSON decoder; ordinary report objects remain unchanged.
+function decodeDistributedWire(packet){
+const REPORT_WIRE_FORMAT='kq-report-refs-v1';
+const MAX_EXPANDED_REPORT_BYTES=28*1024*1024;
+const REF='$kqRef',MAX_DICT=4096,MAX_DEPTH=64;
+const encoder=new TextEncoder();
+const bytes=s=>encoder.encode(s).length;
+const primitive=v=>v===null||typeof v==='string'||typeof v==='number'&&Number.isFinite(v)||typeof v==='boolean';
+const candidate=v=>typeof v==='string'&&v.length>=256||Array.isArray(v)&&v.length>=128&&v.every(primitive);
+function unpackReport(packet,maxExpanded=MAX_EXPANDED_REPORT_BYTES){
+ if(packet?.format!==REPORT_WIRE_FORMAT)return packet;
+ if(!Number.isSafeInteger(maxExpanded)||maxExpanded<1||maxExpanded>MAX_EXPANDED_REPORT_BYTES||
+    Object.keys(packet).length!==4||!Number.isSafeInteger(packet.expandedBytes)||packet.expandedBytes<1||packet.expandedBytes>maxExpanded||
+    !Array.isArray(packet.dict)||packet.dict.length<1||packet.dict.length>MAX_DICT||
+    !packet.dict.every(candidate))throw Error('Invalid report wire packet');
+ const sizes=packet.dict.map(x=>bytes(JSON.stringify(x)));
+ let total=0;
+ const add=n=>{total+=n;if(total>packet.expandedBytes||total>maxExpanded)throw Error('Expanded report size');};
+ function decode(v,d){
+  if(d>MAX_DEPTH)throw Error('Report depth');
+  if(primitive(v)){add(typeof v==='string'?bytes(JSON.stringify(v)):JSON.stringify(v).length);return v;}
+  if(!v||typeof v!=='object')throw Error('Invalid report value');
+  if(Object.hasOwn(v,REF)){
+   const n=v[REF];if(Object.keys(v).length!==1||!Number.isInteger(n)||n<0||n>=packet.dict.length)throw Error('Invalid report reference');
+   add(sizes[n]);const x=packet.dict[n];return Array.isArray(x)?x.slice():x;
+  }
+  if(Array.isArray(v)){add(2+Math.max(0,v.length-1));return v.map(x=>decode(x,d+1));}
+  const pairs=Object.entries(v);add(2+Math.max(0,pairs.length-1));
+  return Object.fromEntries(pairs.map(([k,x])=>{add(bytes(JSON.stringify(k))+1);return [k,decode(x,d+1)];}));
+ }
+ const report=decode(packet.data,0);
+ if(total!==packet.expandedBytes)throw Error('Report expanded size mismatch');
+ return report;
+}
+
+return unpackReport(packet);
+}
 async function pollDistributedReport(id,n,uid,signal,progress){
  if(!/^[a-f0-9]{32}$/.test(id||''))throw Error('Report job identifier unavailable.');
  const current=()=>!signal.aborted&&n===epoch&&getAuth()?.uid===uid;
@@ -425,7 +462,7 @@ async function pollDistributedReport(id,n,uid,signal,progress){
   try{
    const token=await getAuth().getIdToken();
    if(!current())throw new DOMException('Analysis canceled','AbortError');
-   const u=new URL('/v1/climate-future-job',endpoint);u.searchParams.set('id',id);
+   const u=new URL('/v1/climate-future-job',endpoint);u.searchParams.set('id',id);u.searchParams.set('format','refs-v1');
    response=await fetch(u,{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])});
   }catch(e){if(!current())throw e;delay=Math.min(15000,delay+1000);continue;}
   if(response.status===401||response.status===403)throw Error('Sign-in authorization expired.');
@@ -433,8 +470,9 @@ async function pollDistributedReport(id,n,uid,signal,progress){
   let result;try{result=await response.json();}catch{continue;}
   if(!current())throw new DOMException('Analysis canceled','AbortError');
   if(result.status==='ready'){
-   if(result.report?.originalWorkspace?.version!==1||!result.report.dashboard||typeof result.report.full!=='string')throw Error('Completed report is invalid.');
-   return result.report;
+   const report=decodeDistributedWire(result.report);
+   if(report?.originalWorkspace?.version!==1||!report.dashboard||typeof report.full!=='string')throw Error('Completed report is invalid.');
+   return report;
   }
   if(result.status==='unavailable')throw Error('Report unavailable: '+String(result.reason||'calculation could not be completed')+'.');
   if(result.status==='pending'){
