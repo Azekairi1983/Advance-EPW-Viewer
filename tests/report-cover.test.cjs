@@ -396,3 +396,20 @@ test('country flags retry after transient failures and cache only successful res
  assert.equal(await mod.exports.flagForStudy(snapshot,'fr'),flag);
  assert.equal(calls.at(-1),'w160:fr');
 });
+
+
+test('distributed compact wire decoder preserves values, independent arrays and legacy responses',()=>{
+ const fs=require('node:fs'),source=fs.readFileSync(require('node:path').join(__dirname,'../classic/original-workspace-client.js'),'utf8');
+ const start=source.indexOf('function decodeDistributedWire(packet){'),end=source.indexOf('async function pollDistributedReport',start);
+ assert.ok(start>=0&&end>start);
+ const decode=new Function(source.slice(start,end)+';return decodeDistributedWire;')();
+ const arr=Array.from({length:128},(_,i)=>i+0.123456789),str='温度 °C '.repeat(100);
+ const report={full:str,brief:str,dashboard:{a:arr,b:[...arr]},originalWorkspace:{version:1}};
+ const packet={format:'kq-report-refs-v1',expandedBytes:Buffer.byteLength(JSON.stringify(report)),dict:[str,arr],data:{full:{$kqRef:0},brief:{$kqRef:0},dashboard:{a:{$kqRef:1},b:{$kqRef:1}},originalWorkspace:{version:1}}};
+ assert.deepEqual(decode(packet),report);
+ const d=decode(packet);assert.notEqual(d.dashboard.a,d.dashboard.b);
+ assert.equal(decode(report),report);
+ assert.throws(()=>decode({...packet,expandedBytes:1}),/size/);
+ assert.throws(()=>decode({...packet,data:{$kqRef:9999}}),/reference/);
+ assert.match(source.slice(end),/searchParams\.set\('format','refs-v1'\)/);
+});
