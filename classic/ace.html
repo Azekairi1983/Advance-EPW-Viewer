@@ -43,6 +43,16 @@
   
   <!-- Chart libraries are loaded on demand, not before authentication. -->
   
+  <style>
+/* Waiting is indeterminate: the warming strip shimmers, never simulates completion. */
+#loading.kq-waiting .kq-load-track i{clip-path:none;opacity:.78;animation:kqQueueBreathe 3.2s ease-in-out infinite}
+#loading.kq-waiting .kq-load-track:after{content:"";position:absolute;inset:0;width:32%;background:linear-gradient(90deg,transparent,#ffffff70,transparent);transform:translateX(-110%);animation:kqQueueSweep 3.6s ease-in-out infinite;pointer-events:none}
+#loading.kq-waiting #kq-load-percent{font-size:clamp(19px,5vw,26px)}
+#loading .kq-load-note{min-height:3.5em}
+@keyframes kqQueueBreathe{0%,100%{opacity:.5}50%{opacity:1}}
+@keyframes kqQueueSweep{0%{transform:translateX(-110%)}100%{transform:translateX(420%)}}
+@media(prefers-reduced-motion:reduce){#loading .kq-orb-rotate,#loading .kq-orb-snow circle,#loading .kq-orb-steam path,#loading .kq-load-track i,#loading .kq-load-track:after{animation:none!important;transition:none!important}#loading.kq-waiting .kq-load-track:after{display:none}}
+</style>
   <script src="workspace-auth.js"></script>
   <script src="developer-operations.js" defer></script>
   <link rel="stylesheet" href="../workspace.css?v=progress-20261201">
@@ -786,7 +796,7 @@
     </div>
   </div>
 
-  <div class="loading" id="loading" role="status" aria-live="polite" aria-label="Climate analysis in progress">
+  <div class="loading" id="loading" aria-label="Climate analysis in progress">
     <div class="kq-load-card">
       <div class="kq-load-brand">KLIMAKOIQ <span> / CLIMATE INTELLIGENCE</span></div>
       <svg class="kq-load-world kq-climate-orb" id="kq-climate-orb" viewBox="0 0 320 180" aria-hidden="true">
@@ -799,12 +809,12 @@
 <path d="M100 58Q160 78 220 58M98 82H222M100 106Q160 86 220 106" fill="none" stroke="#fff" stroke-opacity=".30"/><circle cx="160" cy="82" r="62" fill="url(#kqOrbShade)"/></g><circle cx="160" cy="82" r="63" fill="none" stroke="#b9e9ee" stroke-opacity=".58"/>
 <text x="160" y="174" text-anchor="middle" fill="#b7c7d1" font-size="9">Cold → warm · illustrative stage animation</text></svg>
       <div class="kq-load-kicker">WEATHER → ENGINEERING EVIDENCE</div>
-      <h2 id="kq-load-title">Reading weather file</h2>
-      <p id="kq-load-copy"></p>
-      <div class="kq-load-metrics"><strong id="kq-load-percent">0%</strong><span id="kq-load-progress-label">Stage progress</span><span id="kq-load-elapsed">0s elapsed</span></div>
+      <h2 id="kq-load-title" role="status" aria-live="polite">Reading weather file</h2>
+      <p id="kq-load-copy" role="status" aria-live="polite"></p>
+      <div class="kq-load-metrics"><strong id="kq-load-percent">0%</strong><span id="kq-load-progress-label">Stage progress</span><span id="kq-load-elapsed" aria-live="off">0s elapsed</span></div>
       <div class="kq-load-track" role="progressbar" aria-label="Analysis stage progress (milestones, not measured compute percentage)" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="Preparing request"><i id="kq-load-fill"></i></div>
       <ol class="kq-load-steps" aria-label="Analysis stages"><li data-kq-step="read" class="active">Read</li><li data-kq-step="weather">Validate</li><li data-kq-step="science">Analyze</li><li data-kq-step="render">Present</li></ol>
-      <p class="kq-load-note" id="kq-load-note">One year of weather reveals how buildings respond to their surroundings.</p>
+      <p class="kq-load-note" id="kq-load-note" aria-live="off">One year of weather reveals how buildings respond to their surroundings.</p>
       <small>Private engineering analysis</small><div><button type="button" id="kq-cancel-analysis" style="margin:12px 0 0;padding:8px 16px;border:1px solid #9ed3d0;color:#efffff;background:#244d51;border-radius:7px;cursor:pointer">Cancel analysis</button></div>
     </div>
   </div>
