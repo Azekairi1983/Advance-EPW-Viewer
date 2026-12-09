@@ -172,7 +172,7 @@ function reportPhotoPolicy(report,wantPhoto){
 async function boundedReportMaps(pdfFrame,snapshot,hasMaps){
  if(!hasMaps||!window.KQReportMaps?.prepare)return 0;
  const ctl=new AbortController();let timer;
- try{return await Promise.race([Promise.resolve().then(()=>window.KQReportMaps.prepare(pdfFrame,snapshot,ctl.signal)).catch(()=>0),new Promise(resolve=>{timer=setTimeout(()=>{ctl.abort();resolve(0);},11500);})]);}
+ try{return await Promise.race([Promise.resolve().then(()=>window.KQReportMaps.prepare(pdfFrame,snapshot,ctl.signal)).catch(()=>0),new Promise(resolve=>{timer=setTimeout(()=>{ctl.abort();resolve(0);},(window.KQReportMaps.MAP_CAPTURE_BUDGET_MS||22000)+1500);})]);}
  finally{clearTimeout(timer);ctl.abort();}
 }
 // Honor the complete provider chain rather than stopping after the first slow source.
@@ -189,7 +189,7 @@ function startPDFProgress(snapshot,wantPhoto){
  setPDFProgress(5,'Generating report…');
  job.timer=setInterval(()=>{if(pdfProgress!==job)return;if(study!==snapshot){stopPDFProgress();setPDFProgress(0,'',false);return;}
  const elapsed=performance.now()-job.start;const state=window.KQReportCover?.photoState(snapshot);
- const value=Math.min(90,15+Math.floor(75*elapsed/(wantPhoto?PDF_PHOTO_WAIT:11500)));
+ const value=Math.min(90,15+Math.floor(75*elapsed/(wantPhoto?PDF_PHOTO_WAIT:(window.KQReportMaps?.MAP_CAPTURE_BUDGET_MS||22000)+1500)));
  setPDFProgress(value,wantPhoto&&state!=='ready'?'Finding cover photograph…':'Preparing station maps and formatting report…');
  },200);return job;
 }

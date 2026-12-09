@@ -168,13 +168,16 @@ test('all three editions have one top-level full-page cover and location section
  assert.equal(doc.querySelector('.kq-report-cover').parentElement,doc.body);
  }
 });
-test('map pair is shared within the same study; unavailable tiles use honest coordinate schematics',async()=>{
+test('map pair is shared in flight; unavailable tiles use attributed geographic basemaps and can retry',async()=>{
  const maps=require('../classic/report-map-presentation.js');
  const s={dashboard:{station:{lat:49.3,lon:-123.1}}};
  const a=maps.getMaps(s,5),b=maps.getMaps(s,5);assert.equal(a,b);
  const pair=await a;assert.ok(pair.globe.fallback&&pair.local.fallback);
  assert.match(decodeURIComponent(pair.globe.url),/49.3000°, -123.1000°/);
- assert.match(decodeURIComponent(pair.local.url),/geographic basemap not captured/);
+ assert.match(decodeURIComponent(pair.local.url),/Natural Earth 1:110m/);
+ assert.equal(pair.globe.source,'natural-earth');assert.equal(pair.local.source,'natural-earth');
+ assert.match(decodeURIComponent(pair.globe.url),/fill="#e2e7d4"/);
+ assert.notEqual(maps.getMaps(s,5),a,'a failed online capture must not be cached permanently');
  assert.deepEqual(await maps.getMaps({dashboard:{station:{lat:100,lon:0}}},5),{});
 });
 
@@ -412,4 +415,20 @@ test('distributed compact wire decoder preserves values, independent arrays and 
  assert.throws(()=>decode({...packet,expandedBytes:1}),/size/);
  assert.throws(()=>decode({...packet,data:{$kqRef:9999}}),/reference/);
  assert.match(source.slice(end),/searchParams\.set\('format','refs-v1'\)/);
+});
+
+
+test('offline Vietnam map preserves actual land, 1000-mile boundary and selected peers; date-line and polar views are finite',()=>{
+ const api=require('../classic/report-map-presentation.js');
+ const q={lat:16.044,lon:108.199},peer={lat:21.03,lon:105.85,station:'peer',distanceKm:605};
+ const benchmarking={radiusMiles:1000,radiusKm:1609.344,peers:[peer],representative:peer};
+ for(const site of [{...q,benchmarking},{lat:10,lon:179.9,benchmarking:{...benchmarking,peers:[{lat:10,lon:-179.9,station:'peer',distanceKm:22}]}},{lat:-77.85,lon:166.67,benchmarking:{...benchmarking,peers:[]}}]){
+  for(const kind of ['globe','local']){
+   const map=api.offlineLocator(site,kind),svg=decodeURIComponent(map.url);
+   assert.equal(map.source,'natural-earth');assert.equal(map.radiusMiles,1000);
+   assert.match(svg,/Natural Earth 1:110m/);assert.match(svg,/fill="#e2e7d4"/);assert.match(svg,/1000 mi search/);
+   assert.match(svg,/stroke="#137b76"/);assert.match(svg,/fill="#c43b42"/);assert.doesNotMatch(svg,/NaN|Infinity/);
+   if(site.benchmarking.peers.length)assert.match(svg,/fill="#16834f"|fill="#647b91"/);
+  }
+ }
 });
