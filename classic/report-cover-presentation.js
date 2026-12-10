@@ -36,7 +36,10 @@ async function localPhoto(station,code,locality){
    const licenseUrl=urlAt(m.LicenseUrl?.value,'creativecommons.org');
    if(!urls.length||!source||(/^CC /i.test(license)&&!licenseUrl))continue;
    const q=p.coordinates[0];if(!Number.isFinite(q.lat)||!Number.isFinite(q.lon))continue;
-   const delta=Math.hypot((q.lat-lat)*111,(q.lon-lon)*111*Math.cos(lat*Math.PI/180));if(delta>12)continue;
+   const rad=Math.PI/180,dl=(q.lat-lat)*rad,dn=(q.lon-lon)*rad;
+   if(Math.abs(q.lat)>90||Math.abs(q.lon)>180)continue;
+   const hv=Math.sin(dl/2)**2+Math.cos(lat*rad)*Math.cos(q.lat*rad)*Math.sin(dn/2)**2;
+   const delta=12742*Math.asin(Math.sqrt(Math.max(0,Math.min(1,hv))));if(delta>12)continue;
    const score=(/\b(skyline|cityscape|architecture|building|tower|skyscraper)\b/i.test(title)?5:0)+Math.min(i.width/2000,2)-delta/12;
    candidates.push({title,artist,license,licenseUrl,source,urls,score,geography:photoGeography(code,locality)});
   }
