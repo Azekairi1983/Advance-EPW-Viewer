@@ -439,3 +439,58 @@ test('cover building metadata refuses jewelry even with genuine place and archit
  assert.equal(buildingPhotoEvidence('Gold Coast Australia architecture skyline'),true);
  assert.equal(buildingPhotoEvidence('San Diego California USA architecture skyline'),true);
 });
+
+
+test('distributed loading state is not queued during engineering or reconnecting',()=>{
+ const fs=require('node:fs'),source=fs.readFileSync(require('node:path').join(__dirname,'../classic/original-workspace-client.js'),'utf8');
+ const start=source.indexOf('function progressView('),end=source.indexOf('function beginLoadingProgress(',start);
+ assert.ok(start>=0&&end>start);
+ const nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',setAttribute(){},removeAttribute(){},style:{setProperty(){}},classList:{toggle(){}}});return nodes.get(id);};
+ const state={percent:0,start:performance.now()};
+ const progress=new Function('$','document','loadingProgress',source.slice(start,end)+';return progressView;')($,{querySelectorAll:()=>[]},state);
+ progress(state,55,'science','Queued','','Queued',{phase:'queued'});
+ assert.equal($('kq-load-percent').textContent,'Queued');
+ progress(state,75,'science','Calculating','','Engineering',{phase:'engineering'});
+ assert.equal($('kq-load-percent').textContent,'75%');
+ assert.equal($('kq-load-progress-label').textContent,'Stage progress');
+ progress(state,75,'science','Reconnecting','','Connection retry');
+ assert.equal($('kq-load-percent').textContent,'75%');
+});
+test('browser expands lossless gzip packet exactly and rejects truncated or oversized expansion',async()=>{
+ const fs=require('node:fs'),zlib=require('node:zlib'),source=fs.readFileSync(require('node:path').join(__dirname,'../classic/original-workspace-client.js'),'utf8');
+ const start=source.indexOf('function decodeDistributedWire('),end=source.indexOf('async function verifyDistributedSelection(',start);
+ assert.ok(start>=0&&end>start);
+ const decode=new Function(source.slice(start,end)+';return decodeDeliveredReport;')();
+ const expected={full:'<p>Temperature °C</p>'.repeat(2000),dashboard:{value:1.2345678901234567,values:[null,-4.7,0,22.1]}};
+ const raw=Buffer.from(JSON.stringify(expected)),packet={format:'kq-report-gzip-v1',expandedBytes:raw.length,data:zlib.gzipSync(raw).toString('base64')};
+ assert.deepEqual(await decode(packet),expected);
+ assert.deepEqual(await decode(expected),expected);
+ await assert.rejects(decode({...packet,expandedBytes:1}),/limit/);
+ await assert.rejects(decode({...packet,expandedBytes:28*1024*1024+1}),/Invalid/);
+ await assert.rejects(decode({...packet,data:'%%%%'}),/Invalid/);
+});
+test('selected Atlas EPW fingerprint is verified before report use',async()=>{
+ const fs=require('node:fs'),source=fs.readFileSync(require('node:path').join(__dirname,'../classic/original-workspace-client.js'),'utf8');
+ const start=source.indexOf('async function verifyDistributedSelection('),end=source.indexOf('async function pollDistributedReport(',start);
+ assert.ok(start>=0&&end>start);
+ const verify=new Function(source.slice(start,end)+';return verifyDistributedSelection;')();
+ const epw='LOCATION,Fixture,SCT,GBR,TMY,030080,59.533,-1.633,0,10\n',file=new File([epw],'fixture.epw');
+ const hash=require('node:crypto').createHash('sha256').update(epw).digest('hex');
+ const report={reportSource:file.name,dashboard:{station:{lat:59.533,lon:-1.633},climateFutureSlice:{epw_sha256:hash}}};
+ await verify(report,file,{station:'030080'});
+ await assert.rejects(verify({...report,reportSource:'other.epw'},file,{station:'030080'}),/Results withheld/);
+ await assert.rejects(verify({...report,dashboard:{...report.dashboard,climateFutureSlice:{epw_sha256:'wrong'}}},file,{station:'030080'}),/Results withheld/);
+});
+
+
+test('new EPW selection discards stale report content and disables exports before analysis',()=>{
+ const fs=require('node:fs'),source=fs.readFileSync(require('node:path').join(__dirname,'../classic/original-workspace-client.js'),'utf8');
+ const start=source.indexOf('function invalidatePreviousStudy('),end=source.indexOf('function choose(',start);
+ assert.ok(start>=0&&end>start);
+ const nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,{disabled:false,textContent:'old',onclick:()=>{}});return nodes.get(id);};
+ const charts=new Map([['chart',{destroy(){}}]]),originalPanels=new Map([['climate','empty']]);
+ const run=new Function('$','charts','originalPanels','replaceWorkspacePanel','stopPDFProgress','setPDFProgress','let study={old:true},frame=null;'+source.slice(start,end)+';invalidatePreviousStudy();return study;');
+ assert.equal(run($,charts,originalPanels,(node,html)=>{node.textContent=html;},()=>{},()=>{}),null);
+ assert.equal(charts.size,0);assert.equal($('climate').textContent,'empty');assert.equal($('downloadAllCSV').disabled,true);assert.equal($('downloadPDFReport').disabled,true);
+ assert.match(source.slice(end,source.indexOf('async function loadSample(',end)),/invalidatePreviousStudy\(\)/);
+});
