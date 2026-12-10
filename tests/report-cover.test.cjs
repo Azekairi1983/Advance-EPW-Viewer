@@ -195,7 +195,7 @@ test('PDF export names are concise and distinguish editions while preserving sou
  assert.equal(formatter(doc,{location:'São Paulo, BRA',reportSource:'BRA_station.epw'}),'KlimaKoIQ_São_Paulo_BRA_Full');
 });
 
-test('quality-rejected Pixabay advances to Openverse and then Wikimedia',async()=>{
+test('quality-rejected Pixabay and Unsplash advance to Wikimedia',async()=>{
  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
  const calls=[],photo={title:'Qualified Commons photo',data:'data:image/jpeg;base64,AA==',scope:'national'};
  // Inject provider outcomes at the actual selector boundary without live network or credentials.
@@ -209,8 +209,8 @@ test('quality-rejected Pixabay advances to Openverse and then Wikimedia',async()
  .replace("()=>nationalPhoto(code)","()=>mock('Wikimedia national')");
  const mod={exports:{}};new Function('module','mock',patched)(mod,async name=>{calls.push(name);return name==='Wikimedia national'?photo:null;});
  const snapshot={};assert.equal(await mod.exports.selectPhoto(null,'ca','Vancouver, CAN',()=>true,snapshot),photo);
- assert.deepEqual(calls,['Wikimedia nearby','Pixabay city','Openverse city','Wikimedia city','Pixabay','Openverse','Wikimedia national']);
- assert.match(mod.exports.photoDiagnostic(snapshot),/Pixabay no qualifying photograph.*Openverse no qualifying photograph.*Wikimedia national qualified/);
+ assert.deepEqual(calls,['Pixabay city','Pixabay','Wikimedia nearby','Wikimedia city','Openverse city','Wikimedia national']);
+ assert.match(mod.exports.photoDiagnostic(snapshot),/Pixabay no qualifying photograph.*Wikimedia national qualified/);
  assert.ok(mod.exports.PHOTO_SEARCH_BUDGET_MS>=56500);
 });
 test('canceled photo searches are immediately retryable instead of cached as failures',async()=>{
@@ -267,7 +267,7 @@ test('US city cover never falls back to the Capitol outside Washington DC',async
  .replace("()=>nationalPhoto(code)","()=>mock('national Commons')");
  const mod={exports:{}};new Function('module','mock',patched)(mod,async n=>{calls.push(n);return null;});
  assert.equal(await mod.exports.selectPhoto({lat:32.7,lon:-117.1},'us','San Diego.Intl AP, CA, USA'),null);
- assert.deepEqual(calls,['nearby','Pixabay city','city index','city commons','Pixabay region','regional index','regional commons','Unsplash city','Unsplash region']);
+ assert.deepEqual(calls,['Pixabay city','Pixabay region','Unsplash city','Unsplash region','nearby','city commons','city index','regional commons','regional index']);
  assert.equal(mod.exports.photoLocality('us','San Diego.Intl AP, CA, USA').city,'San Diego');
  assert.equal(mod.exports.photoLocality('us','Washington, DC, USA').dc,true);
  assert.equal(mod.exports.photoLocality('us','Washington, WA, USA').dc,false);
@@ -308,9 +308,9 @@ test('Pixabay 429 suppresses subsequent city and national requests during cooldo
 });
 
 
-test('Unsplash is tried only after all other eligible photo searches fail',async()=>{
+test('Pixabay leads, Unsplash follows, then licensed fallback searches',async()=>{
  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
- const expected=['nearby','Pixabay city','Openverse city','Wikimedia city','Pixabay','Openverse','Wikimedia national','Unsplash city','Unsplash'];
+ const expected=['Pixabay city','Pixabay','Unsplash city','Unsplash','nearby','Wikimedia city','Openverse city','Wikimedia national','Openverse'];
  const patched=source
  .replace("const local=await localPhoto(station,code,locality)","const local=await mock('nearby')")
  .replace("()=>pixabayPhoto(code,snapshot,locality)","()=>mock('Pixabay city')")
@@ -431,4 +431,11 @@ test('offline Vietnam map preserves actual land, 1000-mile boundary and selected
    if(site.benchmarking.peers.length)assert.match(svg,/fill="#16834f"|fill="#647b91"/);
   }
  }
+});
+
+test('cover building metadata refuses jewelry even with genuine place and architectural tokens',()=>{
+ const {buildingPhotoEvidence}=require('../classic/report-cover-presentation.js');
+ for(const label of ['San Diego California USA architecture jewelry','Oslo Norway building necklace','Tokyo Japan skyline earrings','London UK cityscape product photography'])assert.equal(buildingPhotoEvidence(label),false);
+ assert.equal(buildingPhotoEvidence('Gold Coast Australia architecture skyline'),true);
+ assert.equal(buildingPhotoEvidence('San Diego California USA architecture skyline'),true);
 });
