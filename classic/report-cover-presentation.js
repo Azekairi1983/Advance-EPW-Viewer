@@ -205,7 +205,7 @@ function localityMatch(locality,value){
  const hay=' '+localityNorm(value)+' ',city=localityNorm(locality?.city);
  return Boolean(city)&&hay.includes(' '+city+' ');
 }
-function buildingPhotoEvidence(value){const v=localityNorm(value);return /\b(building|buildings|architecture|architectural|skyline|cityscape|skyscraper|skyscrapers|palace|palaces|cathedral|mosque|church|temple|museum|hotel|library|school|hospital|office|facade|castle|house|houses|residential|apartment|apartments|townhall|city hall|parliament|opera house|railway station|train station|airport terminal|terminal building|fortress|monastery|synagogue)\b/i.test(v)&&!/\b(interior|logo|illustration|ai generated|generative ai|portrait|selfie|diagram|floor plan|rendering|3d render|aerial map|construction site)\b/i.test(v);}
+function buildingPhotoEvidence(value){const v=localityNorm(value);return /\b(building|buildings|architecture|architectural|skyline|cityscape|skyscraper|skyscrapers|palace|palaces|cathedral|mosque|church|temple|museum|hotel|library|school|hospital|office|facade|castle|house|houses|residential|apartment|apartments|townhall|city hall|parliament|opera house|railway station|train station|airport terminal|terminal building|fortress|monastery|synagogue)\b/i.test(v)&&!/\b(interior|logo|illustration|ai generated|generative ai|portrait|selfie|diagram|floor plan|rendering|3d render|aerial map|construction site|jewelry|jewellery|necklace|bracelet|earrings?|pendant|gemstone|wedding ring|diamond ring|fashion accessory|product photography|studio product|macro photography|food photography|stock illustration|infographic)\b/i.test(v);}
 function photoPlaceEvidence(code,locality,value){
  const country=names.of(code.toUpperCase()),aliases={us:['USA','U.S.A.','United States of America'],gb:['UK','Great Britain'],cz:['Czech Republic'],kr:['Republic of Korea'],ru:['Russian Federation'],tr:['Turkey'],vn:['Viet Nam'],ae:['UAE']};
  if(![country,...(aliases[code]||[])].some(v=>v&&localityMatch({city:v},value)))return false;
@@ -256,32 +256,26 @@ async function selectPhoto(station,code,location,active=()=>true,snapshot,skipUn
  const candidate=verifiedDirect(code,location),review=reviewedLandmark(code,location),commons=verifiedCommonsCandidates(code,location),locality=photoLocality(code,location,snapshot?.benchmarking?.reference?.archive||'');
  const regional=locality?.region&&locality.region.length>=4?{city:'',region:locality.region}:null;
  const allowNational=code!=='us'||locality?.dc===true;
+ // Provider priority is explicit. Within each provider, prefer city, region, then permitted national.
+ // Retain the existing US national restriction to avoid unrelated federal landmarks.
  const sources=[
- ...commons.filter(p=>p.scope==='city').map(p=>['Wikimedia reviewed original',()=>directPhoto(p)]),
- ...(candidate?.scope==='city'?[['Pexels city',()=>directPhoto(candidate)]]:[]),
- ...(review?.scope==='city'?[['Wikimedia reviewed city',()=>loadReviewed(review)]]:[]),
- ['Wikimedia nearby',async()=>{const local=await localPhoto(station,code,locality);return local?{...local,scope:'local'}:null;}],
- ...(locality?[
- ['Pixabay city',()=>pixabayPhoto(code,snapshot,locality)],
- ['Openverse city',()=>openversePhoto(code,locality)],
- ['Wikimedia city',()=>cityCommonsPhoto(code,locality)]
- ]:[]),
- ...(regional?[
- ['Pixabay region',()=>pixabayPhoto(code,snapshot,regional)],
- ['Openverse region',()=>openversePhoto(code,regional)],
- ['Wikimedia region',()=>cityCommonsPhoto(code,regional)]
- ]:[]),
- ...(allowNational?[
- ...commons.filter(p=>p.scope!=='city').map(p=>['Wikimedia reviewed national',()=>directPhoto(p)]),
- ...(candidate&&candidate.scope!=='city'?[['Pexels national',()=>directPhoto(candidate)]]:[]),
- ['Pixabay',()=>pixabayPhoto(code,snapshot)],
- ['Openverse',()=>openversePhoto(code)],
- ['Wikimedia national',()=>nationalPhoto(code)]
- ]:[]),
- // Unsplash is the last resort, after all eligible Pixabay and other providers.
+ ...(locality?[['Pixabay city',()=>pixabayPhoto(code,snapshot,locality)]]:[]),
+ ...(regional?[['Pixabay region',()=>pixabayPhoto(code,snapshot,regional)]]:[]),
+ ...(allowNational?[['Pixabay',()=>pixabayPhoto(code,snapshot)]]:[]),
  ...(locality?[['Unsplash city',()=>unsplashPhoto(code,snapshot,locality)]]:[]),
  ...(regional?[['Unsplash region',()=>unsplashPhoto(code,snapshot,regional)]]:[]),
- ...(allowNational?[['Unsplash',()=>unsplashPhoto(code,snapshot)]]:[])
+ ...(allowNational?[['Unsplash',()=>unsplashPhoto(code,snapshot)]]:[]),
+ ...commons.filter(p=>p.scope==='city').map(p=>['Wikimedia reviewed original',()=>directPhoto(p)]),
+ ...(review?.scope==='city'?[['Wikimedia reviewed city',()=>loadReviewed(review)]]:[]),
+ ['Wikimedia nearby',async()=>{const local=await localPhoto(station,code,locality);return local?{...local,scope:'local'}:null;}],
+ ...(locality?[['Wikimedia city',()=>cityCommonsPhoto(code,locality)],['Openverse city',()=>openversePhoto(code,locality)]]:[]),
+ ...(regional?[['Wikimedia region',()=>cityCommonsPhoto(code,regional)],['Openverse region',()=>openversePhoto(code,regional)]]:[]),
+ ...(candidate?.scope==='city'?[['Pexels city',()=>directPhoto(candidate)]]:[]),
+ ...(allowNational?[
+ ...commons.filter(p=>p.scope!=='city').map(p=>['Wikimedia reviewed national',()=>directPhoto(p)]),
+ ['Wikimedia national',()=>nationalPhoto(code)],['Openverse',()=>openversePhoto(code)],
+ ...(candidate&&candidate.scope!=='city'?[['Pexels national',()=>directPhoto(candidate)]]:[])
+ ]:[])
  ];
  const result=await firstQualified(sources.filter(([name])=>!skipUnsplash||!name.startsWith('Unsplash')).map(([name,load])=>async()=>{
   if(!active())return null;
