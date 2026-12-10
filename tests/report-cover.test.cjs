@@ -481,3 +481,16 @@ test('selected Atlas EPW fingerprint is verified before report use',async()=>{
  await assert.rejects(verify({...report,reportSource:'other.epw'},file,{station:'030080'}),/Results withheld/);
  await assert.rejects(verify({...report,dashboard:{...report.dashboard,climateFutureSlice:{epw_sha256:'wrong'}}},file,{station:'030080'}),/Results withheld/);
 });
+
+
+test('new EPW selection discards stale report content and disables exports before analysis',()=>{
+ const fs=require('node:fs'),source=fs.readFileSync(require('node:path').join(__dirname,'../classic/original-workspace-client.js'),'utf8');
+ const start=source.indexOf('function invalidatePreviousStudy('),end=source.indexOf('function choose(',start);
+ assert.ok(start>=0&&end>start);
+ const nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,{disabled:false,textContent:'old',onclick:()=>{}});return nodes.get(id);};
+ const charts=new Map([['chart',{destroy(){}}]]),originalPanels=new Map([['climate','empty']]);
+ const run=new Function('$','charts','originalPanels','replaceWorkspacePanel','stopPDFProgress','setPDFProgress','let study={old:true},frame=null;'+source.slice(start,end)+';invalidatePreviousStudy();return study;');
+ assert.equal(run($,charts,originalPanels,(node,html)=>{node.textContent=html;},()=>{},()=>{}),null);
+ assert.equal(charts.size,0);assert.equal($('climate').textContent,'empty');assert.equal($('downloadAllCSV').disabled,true);assert.equal($('downloadPDFReport').disabled,true);
+ assert.match(source.slice(end,source.indexOf('async function loadSample(',end)),/invalidatePreviousStudy\(\)/);
+});
