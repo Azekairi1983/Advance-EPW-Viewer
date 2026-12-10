@@ -488,7 +488,7 @@ async function pollDistributedReport(id,n,uid,signal,progress){
   try{
    const token=await getAuth().getIdToken();
    if(!current())throw new DOMException('Analysis canceled','AbortError');
-   const u=new URL('/v1/climate-future-job',endpoint);u.searchParams.set('id',id);u.searchParams.set('format','refs-v2');
+   const u=new URL('/v1/climate-future-job',endpoint);u.searchParams.set('id',id);u.searchParams.set('format','refs-v1');u.searchParams.set('transport','gzip-v1');
    response=await fetch(u,{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(50000)])});
   }catch(e){if(!current())throw e;status('Reconnecting to report service…');if(progress)progressView(progress,75,'science','Reconnecting to report service','','Connection retry');delay=Math.min(15000,delay+1000);continue;}
   if(response.status===401||response.status===403)throw Error('Sign-in authorization expired.');
