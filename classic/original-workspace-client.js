@@ -472,7 +472,7 @@ async function verifyDistributedSelection(report,file,station){
  const epw=new TextDecoder(enc,{fatal:true}).decode(raw).replace(/^\uFEFF/,'').trimStart();
  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(epw))),x=>x.toString(16).padStart(2,'0')).join('');
  const header=epw.split(/\r?\n/,1)[0].split(','),coords=report.dashboard?.station;
- if(header.length!==10||header[0].trim().toUpperCase()!=='LOCATION'||String(header[5]).trim()!==String(station.station||'').trim()||!header[6].trim()||!header[7].trim()||!Number.isFinite(Number(header[6]))||!Number.isFinite(Number(header[7]))||report.dashboard?.climateFutureSlice?.epw_sha256!==digest||report.reportSource!==file.name||
+ if(header.length!==10||header[0].trim().toUpperCase()!=='LOCATION'||(station.station&&String(header[5]).trim()!==String(station.station).trim())||!header[6].trim()||!header[7].trim()||!Number.isFinite(Number(header[6]))||!Number.isFinite(Number(header[7]))||report.dashboard?.climateFutureSlice?.epw_sha256!==digest||report.reportSource!==file.name||
     !coords||!Number.isFinite(coords.lat)||!Number.isFinite(coords.lon)||
     Math.abs(coords.lat-Number(header[6]))>1e-6||Math.abs(coords.lon-Number(header[7]))>1e-6)throw Error('Report does not match the selected EPW. Results withheld.');
 }
