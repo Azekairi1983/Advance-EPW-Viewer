@@ -324,7 +324,7 @@ let loadingProgress=null;
 function endLoadingProgress(){if(loadingProgress){clearInterval(loadingProgress.timer);loadingProgress=null;}}
 function progressView(state,percent,step,title,copy,label,queue=null){
  if(loadingProgress!==state)return;
- const waiting=queue!==null;
+ const waiting=queue?.phase==='queued';
  state.percent=Math.max(state.percent,Math.min(100,Math.floor(percent)));
  const warmth=state.percent/100;for(const [id,value] of [['kq-orb-heat',warmth],['kq-cold-effects',Math.max(0,1-warmth*1.65)],['kq-warm-effects',Math.max(0,(warmth-.35)/.65)]]){const el=$(id);if(el)el.setAttribute('opacity',String(value));}
  const bar=$('kq-load-fill'),track=bar?.parentElement;
@@ -450,6 +450,32 @@ function unpackReport(packet,maxExpanded=MAX_EXPANDED_REPORT_BYTES){
 
 return unpackReport(packet);
 }
+// Lossless v2 transport uses the browser's built-in bounded gzip decoder.
+// The nested packet still uses the original exact dictionary validation.
+async function decodeDeliveredReport(packet){
+ if(packet?.format!=='kq-report-gzip-v1')return decodeDistributedWire(packet);
+ const limit=28*1024*1024;
+ if(Object.keys(packet).length!==3||!Number.isSafeInteger(packet.expandedBytes)||packet.expandedBytes<1||packet.expandedBytes>limit||
+    typeof packet.data!=='string'||packet.data.length>9934464||packet.data.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(packet.data))throw Error('Invalid compressed report packet.');
+ const compressed=Uint8Array.from(atob(packet.data),c=>c.charCodeAt(0));
+ const reader=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+ const chunks=[];let total=0;
+ try{while(true){const {value,done}=await reader.read();if(done)break;total+=value.length;if(total>packet.expandedBytes||total>limit){await reader.cancel();throw Error('Expanded report exceeds limit.');}chunks.push(value);}}finally{reader.releaseLock();}
+ if(total!==packet.expandedBytes)throw Error('Compressed report size mismatch.');
+ const bytes=new Uint8Array(total);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length;}
+ return decodeDistributedWire(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
+}
+async function verifyDistributedSelection(report,file,station){
+ if(!station||!file||!/\.epw$/i.test(file.name))return;
+ const raw=new Uint8Array(await file.arrayBuffer());
+ const enc=raw[0]===255&&raw[1]===254?'utf-16le':raw[0]===254&&raw[1]===255?'utf-16be':'utf-8';
+ const epw=new TextDecoder(enc,{fatal:true}).decode(raw).replace(/^\uFEFF/,'').trimStart();
+ const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(epw))),x=>x.toString(16).padStart(2,'0')).join('');
+ const header=epw.split(/\r?\n/,1)[0].split(','),coords=report.dashboard?.station;
+ if(report.dashboard?.climateFutureSlice?.epw_sha256!==digest||report.reportSource!==file.name||
+    !coords||!Number.isFinite(coords.lat)||!Number.isFinite(coords.lon)||
+    Math.abs(coords.lat-Number(header[6]))>1e-6||Math.abs(coords.lon-Number(header[7]))>1e-6)throw Error('Report does not match the selected EPW. Results withheld.');
+}
 async function pollDistributedReport(id,n,uid,signal,progress){
  if(!/^[a-f0-9]{32}$/.test(id||''))throw Error('Report job identifier unavailable.');
  const current=()=>!signal.aborted&&n===epoch&&getAuth()?.uid===uid;
@@ -462,15 +488,15 @@ async function pollDistributedReport(id,n,uid,signal,progress){
   try{
    const token=await getAuth().getIdToken();
    if(!current())throw new DOMException('Analysis canceled','AbortError');
-   const u=new URL('/v1/climate-future-job',endpoint);u.searchParams.set('id',id);u.searchParams.set('format','refs-v1');
-   response=await fetch(u,{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])});
-  }catch(e){if(!current())throw e;delay=Math.min(15000,delay+1000);continue;}
+   const u=new URL('/v1/climate-future-job',endpoint);u.searchParams.set('id',id);u.searchParams.set('format','refs-v2');
+   response=await fetch(u,{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(50000)])});
+  }catch(e){if(!current())throw e;status('Reconnecting to report service…');if(progress)progressView(progress,75,'science','Reconnecting to report service','','Connection retry');delay=Math.min(15000,delay+1000);continue;}
   if(response.status===401||response.status===403)throw Error('Sign-in authorization expired.');
   if(!response.ok){delay=Math.min(15000,delay+1000);continue;}
   let result;try{result=await response.json();}catch{continue;}
   if(!current())throw new DOMException('Analysis canceled','AbortError');
   if(result.status==='ready'){
-   const report=decodeDistributedWire(result.report);
+   const report=await decodeDeliveredReport(result.report);
    if(report?.originalWorkspace?.version!==1||!report.dashboard||typeof report.full!=='string')throw Error('Completed report is invalid.');
    return report;
   }
@@ -478,14 +504,14 @@ async function pollDistributedReport(id,n,uid,signal,progress){
   if(result.status==='pending'){
    const waiting=result.phase==='queued';
    status(waiting?'Waiting for your calculation…':'Calculating engineering report…');
-   if(progress)progressView(progress,waiting?55:75,'science',waiting?'Waiting for your calculation':'Analyzing engineering and climate data','',waiting?'Queued':'Server calculation in progress',result);
+   if(progress)progressView(progress,waiting?55:75,'science',waiting?'Waiting for your calculation':'Analyzing engineering and climate data','',waiting?'Queued':'Server calculation in progress',waiting?result:null);
   }
   delay=Math.min(15000,delay+1000);
  }
  if(!current())throw new DOMException('Analysis canceled','AbortError');
  throw Error('Report preparation exceeded the allowed time.');
 }
-async function analyze({quiet=false,stayOnAtlas=false}={}){const user=getAuth();if(!selectedFile||!user)return;controller?.abort();const own=new AbortController(),n=++epoch,uid=user.uid;controller=own;status(quiet?'Updating selected weather parameter…':'Analyzing selected weather…');if(activeTab==='weather-atlas')$('atlas-status').textContent='Weather received. Analyzing '+selectedFile.name+'…';if(!quiet)$('loading').style.display='flex';$('downloadPDFReport').disabled=true;const progress=quiet?null:beginLoadingProgress();try{const options={units:unit,airflow:'1000',heat:'21',cool:'24',rh:'50',...settings,...(selectedStation?{selectedStation}:{}),workspace:{...selection,tab:activeTab==='weather-atlas'?'climate':activeTab}};await selectedFile.slice(0,256).arrayBuffer();if(own.signal.aborted||n!==epoch||getAuth()?.uid!==uid)return;if(progress)progressView(progress,15,'weather','Validating weather data','Checking selected file metadata and authenticating the analysis request. Full EPW validation takes place on the server.','Request validation');const token=await user.getIdToken();if(own.signal.aborted||n!==epoch||getAuth()?.uid!==uid)return;if(progress){progress.requestStart=performance.now();progressView(progress,25,'science','Analyzing weather','Uploading weather data; the engine validates hourly records and computes the initial engineering study. Exact server completion is not reported.','Server analysis · awaiting response');}const response=await submitWeatherAnalysis(selectedFile,options,token,own.signal,publicWeather&&!!selectedStation&&!options.projectSite&&!quiet);if(n!==epoch||own.signal.aborted||getAuth()?.uid!==uid)return;if(response.ok&&progress)progressView(progress,50,'science','Preparing engineering results','Reading the engine response before checking Climate Future.','Initial analysis received');let data=await response.json();if(!response.ok)throw Error(data.message||'Private analysis HTTP '+response.status);if(n!==epoch||own.signal.aborted||getAuth()?.uid!==uid)return;if(response.status===202&&data.reportJob?.distributed){data=await pollDistributedReport(data.reportJob.id,n,uid,own.signal,progress);if(n!==epoch||own.signal.aborted||getAuth()?.uid!==uid)return;}if(data.climateFutureJob){status('Preparing Climate Future projections and resilience analysis…');if(activeTab==='weather-atlas')$('atlas-status').textContent='Preparing Climate Future projections and resilience analysis…';if(progress)progressView(progress,55,'science','Preparing Climate Future','Awaiting the selected-location CMIP6 and ERA5 retrieval, climate-zone migration and outage resilience calculations.','Climate Future · server progress not reported');await pollClimateFuture(data,n,uid,own.signal,progress);if(n!==epoch||own.signal.aborted||getAuth()?.uid!==uid)return;}if(progress)progressView(progress,90,'render','Preparing dashboard and report','Applying the completed results to your dashboard and PDF.','Results received');apply(data);if(data.dashboard?.climateFutureStatus?.status==='unavailable')status('Weather study ready; Climate Future projections unavailable.');if(activeTab==='weather-atlas'){if(stayOnAtlas)$('atlas-status').textContent=data.dashboard?.climateFutureStatus?.status==='unavailable'?'Weather study ready; Climate Future projections unavailable.':'Weather study ready. Download the climate report or view the analysis.';else switchTab('climate');}if(progress)progressView(progress,100,'render','Analysis complete',data.dashboard?.climateFutureStatus?.status==='unavailable'?'Your study is ready with Climate Future marked unavailable.':'Your study is ready in the workspace.','Complete');}catch(e){if(n===epoch){const message=e.name==='AbortError'?'Analysis canceled.':e.message;status(message);if(quiet&&study?.originalWorkspace){const dto=study.originalWorkspace;selection.parameter=dto.selection.parameter;selection.series=dto.selection.series;$('parameterSelect').value=selection.parameter;syncParameterControls();for(const [id,key] of [['downloadSelectedCSV','selected'],['downloadBinCSV','bins']])if($(id))$(id).disabled=!dto.exports?.[key];}if(activeTab==='weather-atlas')$('atlas-status').textContent=message;else if(activeTab==='windrose'&&$('windrose-chart')&&study)showWindUnavailable($('windrose-chart'),study,'The requested period could not be analyzed: '+message);}}finally{if(n===epoch){endLoadingProgress();controller=null;$('loading').style.display='none';}}}
+async function analyze({quiet=false,stayOnAtlas=false}={}){const user=getAuth();if(!selectedFile||!user)return;controller?.abort();const own=new AbortController(),n=++epoch,uid=user.uid;controller=own;status(quiet?'Updating selected weather parameter…':'Analyzing selected weather…');if(activeTab==='weather-atlas')$('atlas-status').textContent='Weather received. Analyzing '+selectedFile.name+'…';if(!quiet)$('loading').style.display='flex';$('downloadPDFReport').disabled=true;const progress=quiet?null:beginLoadingProgress();try{const options={units:unit,airflow:'1000',heat:'21',cool:'24',rh:'50',...settings,...(selectedStation?{selectedStation}:{}),workspace:{...selection,tab:activeTab==='weather-atlas'?'climate':activeTab}};await selectedFile.slice(0,256).arrayBuffer();if(own.signal.aborted||n!==epoch||getAuth()?.uid!==uid)return;if(progress)progressView(progress,15,'weather','Validating weather data','Checking selected file metadata and authenticating the analysis request. Full EPW validation takes place on the server.','Request validation');const token=await user.getIdToken();if(own.signal.aborted||n!==epoch||getAuth()?.uid!==uid)return;if(progress){progress.requestStart=performance.now();progressView(progress,25,'science','Analyzing weather','Uploading weather data; the engine validates hourly records and computes the initial engineering study. Exact server completion is not reported.','Server analysis · awaiting response');}const response=await submitWeatherAnalysis(selectedFile,options,token,own.signal,publicWeather&&!!selectedStation&&!options.projectSite&&!quiet);if(n!==epoch||own.signal.aborted||getAuth()?.uid!==uid)return;if(response.ok&&progress)progressView(progress,50,'science','Preparing engineering results','Reading the engine response before checking Climate Future.','Initial analysis received');let data=await response.json();if(!response.ok)throw Error(data.message||'Private analysis HTTP '+response.status);if(n!==epoch||own.signal.aborted||getAuth()?.uid!==uid)return;if(response.status===202&&data.reportJob?.distributed){data=await pollDistributedReport(data.reportJob.id,n,uid,own.signal,progress);if(n!==epoch||own.signal.aborted||getAuth()?.uid!==uid)return;await verifyDistributedSelection(data,selectedFile,selectedStation);if(n!==epoch||own.signal.aborted||getAuth()?.uid!==uid)return;}if(data.climateFutureJob){status('Preparing Climate Future projections and resilience analysis…');if(activeTab==='weather-atlas')$('atlas-status').textContent='Preparing Climate Future projections and resilience analysis…';if(progress)progressView(progress,55,'science','Preparing Climate Future','Awaiting the selected-location CMIP6 and ERA5 retrieval, climate-zone migration and outage resilience calculations.','Climate Future · server progress not reported');await pollClimateFuture(data,n,uid,own.signal,progress);if(n!==epoch||own.signal.aborted||getAuth()?.uid!==uid)return;}if(progress)progressView(progress,90,'render','Preparing dashboard and report','Applying the completed results to your dashboard and PDF.','Results received');apply(data);if(data.dashboard?.climateFutureStatus?.status==='unavailable')status('Weather study ready; Climate Future projections unavailable.');if(activeTab==='weather-atlas'){if(stayOnAtlas)$('atlas-status').textContent=data.dashboard?.climateFutureStatus?.status==='unavailable'?'Weather study ready; Climate Future projections unavailable.':'Weather study ready. Download the climate report or view the analysis.';else switchTab('climate');}if(progress)progressView(progress,100,'render','Analysis complete',data.dashboard?.climateFutureStatus?.status==='unavailable'?'Your study is ready with Climate Future marked unavailable.':'Your study is ready in the workspace.','Complete');}catch(e){if(n===epoch){const message=e.name==='AbortError'?'Analysis canceled.':e.message;status(message);if(quiet&&study?.originalWorkspace){const dto=study.originalWorkspace;selection.parameter=dto.selection.parameter;selection.series=dto.selection.series;$('parameterSelect').value=selection.parameter;syncParameterControls();for(const [id,key] of [['downloadSelectedCSV','selected'],['downloadBinCSV','bins']])if($(id))$(id).disabled=!dto.exports?.[key];}if(activeTab==='weather-atlas')$('atlas-status').textContent=message;else if(activeTab==='windrose'&&$('windrose-chart')&&study)showWindUnavailable($('windrose-chart'),study,'The requested period could not be analyzed: '+message);}}finally{if(n===epoch){endLoadingProgress();controller=null;$('loading').style.display='none';}}}
 function choose(file,station=null,isPublic=false,stayOnAtlas=false){if(!file||!file.size||file.size>30*1024*1024||!/\.(epw|zip)$/i.test(file.name)){status('Select a nonempty EPW or ZIP, up to 30 MiB.');return;}epoch++;controller?.abort();selectedStation=station;selectedFile=file;publicWeather=isPublic;settings={};status(file.name+' selected.');if(stayOnAtlas&&activeTab!=='weather-atlas')switchTab('weather-atlas');void analyze({stayOnAtlas});}
 async function loadSample(){
  const user=getAuth(),n=++epoch,uid=user?.uid,requestedUnit=unit;if(!uid)return;try{
