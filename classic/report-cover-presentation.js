@@ -31,7 +31,7 @@ async function localPhoto(station,code,locality){
    const description=text(m.ImageDescription?.value).slice(0,700),label=title+' '+description;
    const license=text(m.LicenseShortName?.value),artist=text(m.Artist?.value);
    if(!i||!/^image\/(?:jpeg|png|webp)$/.test(i.mime)||!usablePhotoSize(i.width,i.height)||!allowedLicense(license)||!artist||artist.length>200||m.Restrictions?.value||!p.coordinates?.length)continue;
-   if(!buildingPhotoEvidence(label)||!photoPlaceEvidence(code,locality,label))continue;
+   if(!buildingPhotoEvidence(label)||!photoPlaceEvidence(code,null,label))continue;
    const urls=[...new Set([wikiImageUrl(i.thumburl),wikiImageUrl(i.url)].filter(Boolean))],source=urlAt(i.descriptionurl,'commons.wikimedia.org');
    const licenseUrl=urlAt(m.LicenseUrl?.value,'creativecommons.org');
    if(!urls.length||!source||(/^CC /i.test(license)&&!licenseUrl))continue;
@@ -39,9 +39,9 @@ async function localPhoto(station,code,locality){
    const rad=Math.PI/180,dl=(q.lat-lat)*rad,dn=(q.lon-lon)*rad;
    if(Math.abs(q.lat)>90||Math.abs(q.lon)>180)continue;
    const hv=Math.sin(dl/2)**2+Math.cos(lat*rad)*Math.cos(q.lat*rad)*Math.sin(dn/2)**2;
-   const delta=12742*Math.asin(Math.sqrt(Math.max(0,Math.min(1,hv))));if(delta>12)continue;
-   const score=(/\b(skyline|cityscape|architecture|building|tower|skyscraper)\b/i.test(title)?5:0)+Math.min(i.width/2000,2)-delta/12;
-   candidates.push({title,artist,license,licenseUrl,source,urls,score,geography:photoGeography(code,locality)});
+   const delta=12742*Math.asin(Math.sqrt(Math.max(0,Math.min(1,hv))));if(delta>10)continue;
+   const score=(/\b(skyline|cityscape|architecture|building|tower|skyscraper)\b/i.test(title)?5:0)+Math.min(i.width/2000,2)-delta/10;
+   candidates.push({title,artist,license,licenseUrl,source,urls,score,distanceKm:delta,geography:photoGeography(code,locality)});
   }
   candidates.sort((a,b)=>b.score-a.score);
   for(const p of candidates.slice(0,5))for(const url of p.urls){if(signal.aborted)return null;try{const data=await hdImage(url,signal);if(data)return {...p,data};}catch{if(signal.aborted)return null;}}
@@ -258,27 +258,16 @@ async function selectPhoto(station,code,location,active=()=>true,snapshot,skipUn
  if(snapshot)photoDiagnostics.delete(snapshot);
  const candidate=verifiedDirect(code,location),review=reviewedLandmark(code,location),commons=verifiedCommonsCandidates(code,location),locality=photoLocality(code,location,snapshot?.benchmarking?.reference?.archive||'');
  const regional=locality?.region&&locality.region.length>=4?{city:'',region:locality.region}:null;
- const allowNational=code!=='us'||locality?.dc===true;
- // Provider priority is explicit. Within each provider, prefer city, region, then permitted national.
- // Retain the existing US national restriction to avoid unrelated federal landmarks.
+ // A report represents an EPW station, not its country. Exhaust city and
+ // coordinate-qualified providers before regional searches. An unrelated
+ // national landmark is never a report cover fallback; use the designed cover.
  const sources=[
- ...(locality?[['Pixabay city',()=>pixabayPhoto(code,snapshot,locality)]]:[]),
- ...(regional?[['Pixabay region',()=>pixabayPhoto(code,snapshot,regional)]]:[]),
- ...(allowNational?[['Pixabay',()=>pixabayPhoto(code,snapshot)]]:[]),
- ...(locality?[['Unsplash city',()=>unsplashPhoto(code,snapshot,locality)]]:[]),
- ...(regional?[['Unsplash region',()=>unsplashPhoto(code,snapshot,regional)]]:[]),
- ...(allowNational?[['Unsplash',()=>unsplashPhoto(code,snapshot)]]:[]),
  ...commons.filter(p=>p.scope==='city').map(p=>['Wikimedia reviewed original',()=>directPhoto(p)]),
  ...(review?.scope==='city'?[['Wikimedia reviewed city',()=>loadReviewed(review)]]:[]),
  ['Wikimedia nearby',async()=>{const local=await localPhoto(station,code,locality);return local?{...local,scope:'local'}:null;}],
- ...(locality?[['Wikimedia city',()=>cityCommonsPhoto(code,locality)],['Openverse city',()=>openversePhoto(code,locality)]]:[]),
- ...(regional?[['Wikimedia region',()=>cityCommonsPhoto(code,regional)],['Openverse region',()=>openversePhoto(code,regional)]]:[]),
+ ...(locality?[['Pixabay city',()=>pixabayPhoto(code,snapshot,locality)],['Unsplash city',()=>unsplashPhoto(code,snapshot,locality)],['Wikimedia city',()=>cityCommonsPhoto(code,locality)],['Openverse city',()=>openversePhoto(code,locality)]]:[]),
  ...(candidate?.scope==='city'?[['Pexels city',()=>directPhoto(candidate)]]:[]),
- ...(allowNational?[
- ...commons.filter(p=>p.scope!=='city').map(p=>['Wikimedia reviewed national',()=>directPhoto(p)]),
- ['Wikimedia national',()=>nationalPhoto(code)],['Openverse',()=>openversePhoto(code)],
- ...(candidate&&candidate.scope!=='city'?[['Pexels national',()=>directPhoto(candidate)]]:[])
- ]:[])
+ ...(regional?[['Pixabay region',()=>pixabayPhoto(code,snapshot,regional)],['Unsplash region',()=>unsplashPhoto(code,snapshot,regional)],['Wikimedia region',()=>cityCommonsPhoto(code,regional)],['Openverse region',()=>openversePhoto(code,regional)]]:[])
  ];
  const result=await firstQualified(sources.filter(([name])=>!skipUnsplash||!name.startsWith('Unsplash')).map(([name,load])=>async()=>{
   if(!active())return null;
@@ -394,6 +383,7 @@ function makeCover(d,snapshot,flag,photo,loadedImage=null){
  const summary=originalMeta.find(x=>/\b(?:hourly records|weather records|hours|records)\b/i.test(x));
  if(summary){const concise=summary.split(' · ').filter(x=>!source||!x.includes(source)).filter(x=>!/^(?:source archive|generated|weather file):/i.test(x)).join(' · ');if(concise)meta.append(node(d,'p',null,concise));}
  if(photo&&photo.scope==='national')meta.append(node(d,'div','kq-cover-hero-note',(photo.geography||countryName||photo.title)+' · National building reference (not necessarily the project locality)'));
+ if(photo&&photo.scope==='local'&&Number.isFinite(photo.distanceKm))meta.append(node(d,'div','kq-cover-hero-note','Photograph within '+photo.distanceKm.toFixed(1)+' km of the EPW station'));
  if(photo&&photo.scope==='region')meta.append(node(d,'div','kq-cover-hero-note',(photo.geography||photo.title)+' · Regional building reference'));
  title.append(meta);cover.append(title);
  const details=node(d,'div','kq-cover-study-details');
