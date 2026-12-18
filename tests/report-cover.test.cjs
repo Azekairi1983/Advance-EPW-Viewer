@@ -197,7 +197,7 @@ test('PDF export names are concise and distinguish editions while preserving sou
 
 test('quality-rejected Pixabay and Unsplash advance to Wikimedia',async()=>{
  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
- const calls=[],photo={title:'Qualified Commons photo',data:'data:image/jpeg;base64,AA==',scope:'national'};
+ const calls=[],photo={title:'Qualified Commons photo',data:'data:image/jpeg;base64,AA==',scope:'city'};
  // Inject provider outcomes at the actual selector boundary without live network or credentials.
  const patched=source
  .replace("()=>pixabayPhoto(code,snapshot)","()=>mock('Pixabay')")
@@ -207,10 +207,10 @@ test('quality-rejected Pixabay and Unsplash advance to Wikimedia',async()=>{
  .replace("()=>cityCommonsPhoto(code,locality)","()=>mock('Wikimedia city')")
  .replace("const local=await localPhoto(station,code,locality)","const local=await mock('Wikimedia nearby')")
  .replace("()=>nationalPhoto(code)","()=>mock('Wikimedia national')");
- const mod={exports:{}};new Function('module','mock',patched)(mod,async name=>{calls.push(name);return name==='Wikimedia national'?photo:null;});
+ const mod={exports:{}};new Function('module','mock',patched)(mod,async name=>{calls.push(name);return name==='Wikimedia city'?photo:null;});
  const snapshot={};assert.equal(await mod.exports.selectPhoto(null,'ca','Vancouver, CAN',()=>true,snapshot),photo);
- assert.deepEqual(calls,['Pixabay city','Pixabay','Wikimedia nearby','Wikimedia city','Openverse city','Wikimedia national']);
- assert.match(mod.exports.photoDiagnostic(snapshot),/Pixabay no qualifying photograph.*Wikimedia national qualified/);
+ assert.deepEqual(calls,['Wikimedia nearby','Pixabay city','Wikimedia city']);
+ assert.match(mod.exports.photoDiagnostic(snapshot),/Pixabay city no qualifying photograph.*Wikimedia city qualified/);
  assert.ok(mod.exports.PHOTO_SEARCH_BUDGET_MS>=56500);
 });
 test('canceled photo searches are immediately retryable instead of cached as failures',async()=>{
@@ -267,7 +267,7 @@ test('US city cover never falls back to the Capitol outside Washington DC',async
  .replace("()=>nationalPhoto(code)","()=>mock('national Commons')");
  const mod={exports:{}};new Function('module','mock',patched)(mod,async n=>{calls.push(n);return null;});
  assert.equal(await mod.exports.selectPhoto({lat:32.7,lon:-117.1},'us','San Diego.Intl AP, CA, USA'),null);
- assert.deepEqual(calls,['Pixabay city','Pixabay region','Unsplash city','Unsplash region','nearby','city commons','city index','regional commons','regional index']);
+ assert.deepEqual(calls,['nearby','Pixabay city','Unsplash city','city commons','city index','Pixabay region','Unsplash region','regional commons','regional index']);
  assert.equal(mod.exports.photoLocality('us','San Diego.Intl AP, CA, USA').city,'San Diego');
  assert.equal(mod.exports.photoLocality('us','Washington, DC, USA').dc,true);
  assert.equal(mod.exports.photoLocality('us','Washington, WA, USA').dc,false);
@@ -310,7 +310,7 @@ test('Pixabay 429 suppresses subsequent city and national requests during cooldo
 
 test('Pixabay leads, Unsplash follows, then licensed fallback searches',async()=>{
  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
- const expected=['Pixabay city','Pixabay','Unsplash city','Unsplash','nearby','Wikimedia city','Openverse city','Wikimedia national','Openverse'];
+ const expected=['nearby','Pixabay city','Unsplash city','Wikimedia city','Openverse city'];
  const patched=source
  .replace("const local=await localPhoto(station,code,locality)","const local=await mock('nearby')")
  .replace("()=>pixabayPhoto(code,snapshot,locality)","()=>mock('Pixabay city')")
@@ -321,7 +321,7 @@ test('Pixabay leads, Unsplash follows, then licensed fallback searches',async()=
  .replace("()=>nationalPhoto(code)","()=>mock('Wikimedia national')")
  .replace("()=>unsplashPhoto(code,snapshot,locality)","()=>mock('Unsplash city')")
  .replace("()=>unsplashPhoto(code,snapshot)","()=>mock('Unsplash')");
- for(const winner of ['Pixabay','Unsplash city','Unsplash']){
+ for(const winner of ['Pixabay city','Unsplash city','Openverse city']){
   const calls=[],photo={title:winner},mod={exports:{}};
   new Function('module','mock',patched)(mod,async name=>{calls.push(name);return name===winner?photo:null;});
   const snap={};assert.equal(await mod.exports.selectPhoto(null,'ca','Vancouver, CAN',()=>true,snap),photo);
@@ -489,8 +489,39 @@ test('new EPW selection discards stale report content and disables exports befor
  assert.ok(start>=0&&end>start);
  const nodes=new Map(),$=id=>{if(!nodes.has(id))nodes.set(id,{disabled:false,textContent:'old',onclick:()=>{}});return nodes.get(id);};
  const charts=new Map([['chart',{destroy(){}}]]),originalPanels=new Map([['climate','empty']]);
- const run=new Function('$','charts','originalPanels','replaceWorkspacePanel','stopPDFProgress','setPDFProgress','let study={old:true},frame=null;'+source.slice(start,end)+';invalidatePreviousStudy();return study;');
+ const run=new Function('$','charts','originalPanels','replaceWorkspacePanel','stopPDFProgress','setPDFProgress','let study={old:true},frame=null;const unitEditions=new Map();'+source.slice(start,end)+';invalidatePreviousStudy();return study;');
  assert.equal(run($,charts,originalPanels,(node,html)=>{node.textContent=html;},()=>{},()=>{}),null);
  assert.equal(charts.size,0);assert.equal($('climate').textContent,'empty');assert.equal($('downloadAllCSV').disabled,true);assert.equal($('downloadPDFReport').disabled,true);
  assert.match(source.slice(end,source.indexOf('async function loadSample(',end)),/invalidatePreviousStudy\(\)/);
+});
+
+test('SI/IP switches preserve operating inputs and reuse exact cached editions',async()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const raw=fs.readFileSync(path.join(__dirname,'../classic/original-workspace-client.js'),'utf8');
+ const code=raw.slice(raw.indexOf('const unitEditions=new Map'),raw.indexOf('function bindControls()'));
+ // Evaluate in an isolated frontend scope with no network.
+ const api=new Function('structuredClone','localStorage',`
+ let unit='SI',controller=null,requests=0,applied=null,selectedFile={name:'project.epw'},sample='sample.epw',publicWeather=false;
+ let settings={workspaceLimitUnit:'SI',workspaceLimits:{indoorHeatC:21,designDeltaC:3,envelopeU:.4,fanAirSpeedMS:1,evapMaxSupplyW:10,electricPrice:null,heatingCOP:3}};
+ const selection={tab:'climate',parameter:'dryBulbTemp',series:'hourly',bins:20};
+ const $=()=>({classList:{toggle(){}}}),status=()=>{},apply=data=>{applied=data;},analyze=async()=>{requests++;},loadSample=async()=>{requests++;};
+ `+code+`
+ return {convertWorkspaceLimits,requestSettings,rememberUnitEdition,unitEditionKey,changeUnits,get:()=>({unit,requests,applied,settings}),selection};`)(structuredClone,{setItem(){}});
+ const original=api.get().settings.workspaceLimits;
+ const ip=api.convertWorkspaceLimits(original,'SI','IP');
+ assert.ok(Math.abs(ip.indoorHeatC-69.8)<1e-10);
+ assert.equal(ip.designDeltaC,5.4);
+ assert.equal(ip.evapMaxSupplyW,70);
+ assert.equal(ip.electricPrice,null);
+ const restored=api.convertWorkspaceLimits(ip,'IP','SI');
+ for(const k of Object.keys(original))if(original[k]!==null)assert.ok(Math.abs(restored[k]-original[k])<1e-10);
+ const key=api.unitEditionKey();
+ api.rememberUnitEdition({originalWorkspace:{units:'SI'},full:'SI'},key,'SI');
+ api.rememberUnitEdition({originalWorkspace:{units:'IP'},full:'IP'},key,'IP');
+ await api.changeUnits('IP');
+ assert.equal(api.get().requests,0);assert.equal(api.get().applied.full,'IP');
+ assert.deepEqual(api.get().settings.workspaceLimits,original);
+ assert.equal(api.requestSettings().workspaceLimits.evapMaxSupplyW,70);
+ await api.changeUnits('SI');assert.equal(api.get().requests,0);assert.equal(api.get().applied.full,'SI');
+ api.selection.bins=40;await api.changeUnits('IP');assert.equal(api.get().requests,1);
 });
