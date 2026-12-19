@@ -525,3 +525,44 @@ test('SI/IP switches preserve operating inputs and reuse exact cached editions',
  await api.changeUnits('SI');assert.equal(api.get().requests,0);assert.equal(api.get().applied.full,'SI');
  api.selection.bins=40;await api.changeUnits('IP');assert.equal(api.get().requests,1);
 });
+test('imported TAS and HK EPWs retain regional photo search without an unrelated national fallback',async()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const src=fs.readFileSync(path.join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
+ const api=require('../classic/report-cover-presentation.js');
+ const fixtures=[
+  {name:'Luncheon Hill Forestry, TAS, AUS',file:'AUS_TAS_Luncheon.Hill.Forestry.959560_TMYx.2011-2025.epw',country:'au',region:'Tasmania',evidence:'Hobart Tasmania Australia historic building',wrong:'Sydney New South Wales Australia building'},
+  {name:'Nemuro, HK, JPN',file:'JPN_HK_Nemuro.474200_TMYx.2011-2025.epw',country:'jp',region:'Hokkaido',evidence:'Sapporo Hokkaido Japan historic building',wrong:'Tokyo Japan historic building'}
+ ];
+ const patched=src
+ .replace('const local=await localPhoto(station,code,locality)',"const local=await mock('nearby',locality)")
+ .replace("()=>pixabayPhoto(code,snapshot,locality)","()=>mock('Pixabay city',locality)")
+ .replace("()=>unsplashPhoto(code,snapshot,locality)","()=>mock('Unsplash city',locality)")
+ .replace("()=>cityCommonsPhoto(code,locality)","()=>mock('city Commons',locality)")
+ .replace("()=>openversePhoto(code,locality)","()=>mock('city Openverse',locality)")
+ .replace("()=>pixabayPhoto(code,snapshot,regional)","()=>mock('Pixabay region',regional)")
+ .replace("()=>unsplashPhoto(code,snapshot,regional)","()=>mock('Unsplash region',regional)")
+ .replace("()=>cityCommonsPhoto(code,regional)","()=>mock('regional Commons',regional)")
+ .replace("()=>openversePhoto(code,regional)","()=>mock('regional Openverse',regional)")
+ .replace("()=>nationalPhoto(code)","()=>mock('national',null)");
+ for(const fixture of fixtures){
+  assert.equal(api.countryCode(fixture.name,fixture.file),fixture.country);
+  assert.equal(api.photoLocality(fixture.country,fixture.name).region,fixture.region);
+  assert.equal(api.photoPlaceEvidence(fixture.country,{region:fixture.region},fixture.evidence),true);
+  assert.equal(api.photoPlaceEvidence(fixture.country,{region:fixture.region},fixture.wrong),false);
+  const calls=[],expected={data:'data:image/jpeg;base64,AA==',scope:'region',title:fixture.evidence};
+  const mod={exports:{}};
+  new Function('module','mock',patched)(mod,async(name,l)=>{
+   calls.push({name,region:l?.region});
+   if(name==='regional Commons'&&l.region===fixture.region)return expected;
+   return null;
+  });
+  // A ZIP import has no trusted catalogue directory to expand from.
+  const snapshot={location:fixture.name,reportSource:fixture.file,benchmarking:{reference:null}};
+  assert.equal(await mod.exports.selectPhoto(null,fixture.country,fixture.name,()=>true,snapshot),expected);
+  assert.deepEqual(calls.map(x=>x.name),['nearby','Pixabay city','Unsplash city','city Commons','city Openverse','Pixabay region','Unsplash region','regional Commons']);
+  assert.ok(calls.every(x=>x.region===fixture.region));
+ }
+ assert.equal(api.photoLocality('au','Perth, WA, AUS').region,'Western Australia');
+ assert.equal(api.photoLocality('us','Seattle, WA, USA').region,'Washington');
+ assert.equal(api.photoLocality('jp','Unknown, XX, JPN').region,'XX');
+});
