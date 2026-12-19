@@ -55,8 +55,9 @@ function distance(a,b){return 2*KM*Math.asin(Math.min(1,Math.hypot(...a.map((x,i
 function cell(p){return p.map(x=>Math.floor(x/CELL));}
 function key(p){return p.join(':');}
 function validEntry(p){
- const safeURL=(v,host)=>{try{const u=new URL(v);return u.protocol==='https:'&&u.hostname===host&&!u.username&&!u.password;}catch{return false;}};
- return Boolean(p&&typeof p.id==='string'&&p.id&&/^[a-z]{2}$/.test(p.country)&&p.region&&p.city&&p.title&&point(p.lat,p.lon)&&Array.isArray(p.station_ids)&&p.station_ids.every(x=>/^\d{6}$/.test(x))&&/^[a-z0-9-]+\.jpg$/.test(p.asset)&&Number.isInteger(p.width)&&Number.isInteger(p.height)&&Math.min(p.width,p.height)>=720&&Math.max(p.width,p.height)>=1200&&p.width/p.height>=0.5&&p.width/p.height<=3&&/^[a-f0-9]{64}$/.test(p.sha256)&&String(p.attribution_text||'').trim()&&p.license==='CC0 1.0'&&safeURL(p.source_url,'commons.wikimedia.org')&&p.license_url==='https://creativecommons.org/publicdomain/zero/1.0/');
+ const nonempty=v=>typeof v==='string'&&v.trim().length>0;
+ const safeURL=(v,host)=>{if(!nonempty(v))return false;try{const u=new URL(v);return u.protocol==='https:'&&u.hostname===host&&!u.username&&!u.password&&u.pathname.startsWith('/wiki/File:');}catch{return false;}};
+ return Boolean(p&&nonempty(p.id)&&nonempty(p.country)&&/^[a-z]{2}$/.test(p.country)&&nonempty(p.region)&&nonempty(p.city)&&nonempty(p.title)&&point(p.lat,p.lon)&&Array.isArray(p.station_ids)&&p.station_ids.every(x=>typeof x==='string'&&/^\d{6}$/.test(x))&&nonempty(p.asset)&&/^[a-z0-9-]+\.jpg$/.test(p.asset)&&Number.isInteger(p.width)&&Number.isInteger(p.height)&&Math.min(p.width,p.height)>=720&&Math.max(p.width,p.height)>=1200&&p.width/p.height>=0.5&&p.width/p.height<=3&&nonempty(p.sha256)&&/^[a-f0-9]{64}$/.test(p.sha256)&&nonempty(p.attribution_text)&&p.license==='CC0 1.0'&&safeURL(p.source_url,'commons.wikimedia.org')&&p.license_url==='https://creativecommons.org/publicdomain/zero/1.0/');
 }
 function buildIndex(records){
  const byStation=new Map(),byCell=new Map(),entries=records.filter(validEntry);

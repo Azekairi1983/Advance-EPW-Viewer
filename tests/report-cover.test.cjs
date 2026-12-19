@@ -574,6 +574,7 @@ test('offline manifest is complete, attributed, licensed, hashed and HD; incompa
  function jpegSize(b){let i=2;assert.equal(b.readUInt16BE(0),0xffd8);while(i<b.length){while(b[i]===0xff)i++;const marker=b[i++],n=b.readUInt16BE(i);if([0xc0,0xc1,0xc2].includes(marker))return [b.readUInt16BE(i+5),b.readUInt16BE(i+3)];i+=n;}throw Error('Missing JPEG SOF');}
  for(const p of manifest.images){assert.ok(index.validEntry(p));const b=fs.readFileSync(path.join(dir,p.asset));assert.equal(crypto.createHash('sha256').update(b).digest('hex'),p.sha256);assert.deepEqual(jpegSize(b),[p.width,p.height]);for(const field of ['license','attribution_text','source_url','sha256'])assert.equal(index.validEntry({...p,[field]:''}),false);assert.equal(index.validEntry({...p,width:800,height:3000}),false);}
  assert.equal(index.buildIndex([{...manifest.images[0],license:''}]).entries.length,0);
+ for(const bad of [{attribution_text:42},{sha256:null},{city:'   '},{title:[]},{station_ids:[474200]},{source_url:'https://commons.wikimedia.org/'}])assert.equal(index.validEntry({...manifest.images[0],...bad}),false);
 });
 test('spatial index verifies exact station and region, bounds generic neighbors, and handles international date line',()=>{
  const index=require('../classic/report-cover-index.js');
