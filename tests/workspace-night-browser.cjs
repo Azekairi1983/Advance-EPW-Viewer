@@ -36,7 +36,7 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
     const root=document.querySelector('#mainApp');root.style.display='block';root.style.visibility='visible';
     document.documentElement.classList.remove('kq-booting');
     for(const t of document.querySelectorAll('.tab-content'))t.classList.toggle('active',t.id==='weather-atlas');
-    window.layoutNodes=['fileInput','parameterSelect','downloadPDFReport','atlas-map','atlas-query','atlas-load'].map(id=>document.getElementById(id));
+    window.layoutNodes=['fileInput','parameterSelect','downloadPDFReport','atlas-map','atlas-query','atlas-load','atlas-mode','atlas-station-mode'].map(id=>document.getElementById(id));
    });
    const geometry=()=>page.evaluate(()=>{
     const rect=s=>{const r=document.querySelector(s).getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom};};
@@ -46,6 +46,8 @@ const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
     await page.evaluate(theme=>document.documentElement.dataset.kqTheme=theme,theme);
     if(viewport.width>=1050)await page.waitForFunction(()=>document.querySelector('#weather-atlas').classList.contains('kq-compact-atlas'));const g=await geometry();
     assert.ok(g.exports.w>0&&g.map.w>0&&g.search.w>0,'Existing controls remain visible');
+    assert.equal(await page.evaluate(()=>{const head=document.querySelector('#weather-atlas .atlas-head');return ['atlas-mode','atlas-station-mode'].every(id=>{const b=document.getElementById(id),r=b.getBoundingClientRect(),h=head.getBoundingClientRect();return head.contains(b)&&r.width>0&&r.left>=h.left-1&&r.right<=h.right+1&&r.bottom<=h.bottom+1;});}),true,'Map mode buttons remain visible within the map heading');
+    if(viewport.width>=1050)assert.equal(await page.locator('.kq-atlas-right #atlas-mode,.kq-atlas-right #atlas-station-mode').count(),0,'Map controls must not appear in report/search column');
     if(viewport.width>=1050){
      assert.equal(g.layout,'grid');assert.equal(g.atlas,'grid');
      assert.ok(g.heading.y-g.upload.bottom>=0&&g.heading.y-g.upload.bottom<=16,'No gap between upload and Atlas heading: '+JSON.stringify(g));
