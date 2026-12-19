@@ -137,3 +137,31 @@ test('actual licensed index files and worldwide offline vector survive Chromium 
   }
  }finally{await browser.close();fs.rmSync(temp,{recursive:true,force:true});}
 });
+
+test('offline geographic cover prints pixel-identically regardless of external network availability',async()=>{
+ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'kq-vector-parity-'));
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/google-chrome',args:['--no-sandbox']});
+ const snapshot={location:'Remote station, NOR',reportSource:'NOR_Unknown.123456_TMYx.epw',dashboard:{station:{lat:78.21,lon:15.64}}};
+ const outputs=[];
+ try{
+  for(const blocked of [false,true]){
+   const page=await browser.newPage({viewport:{width:800,height:1050}}); const attempted=[];
+   await page.route('**/*',route=>{attempted.push(route.request().url());return blocked?route.abort():route.fulfill({status:200,contentType:'text/plain',body:'network available'});});
+   await page.setContent('<!doctype html><html><head></head><body><header><h1>Full Report</h1></header><section><h2>Evidence</h2></section></body></html>');
+   await page.addScriptTag({path:path.join(dir,'report-cover-presentation.js')});
+   await page.addScriptTag({content:formatter});
+   const result=await page.evaluate(async snap=>{
+    const r=await KQReportCover.prepare({isConnected:true,contentDocument:document},snap,{photo:false,waitMs:0});prepareReportPrint(document,snap);
+    const svg=document.querySelector('.kq-cover-geographic-vector');
+    return {provenance:r.provenance,svg:svg.outerHTML,viewBox:svg.getAttribute('viewBox')};
+   },snapshot);
+   assert.equal(result.provenance,'procedural_geographic_svg');assert.equal(result.viewBox,'0 0 1600 1022');assert.equal(attempted.length,0);
+   const file=path.join(temp,String(blocked)+'.pdf'),raster=path.join(temp,String(blocked));
+   await page.emulateMedia({media:'print'});await page.pdf({path:file,preferCSSPageSize:true,printBackground:true});
+   execFileSync('pdftoppm',['-f','1','-l','1','-r','96','-png','-singlefile',file,raster]);
+   outputs.push({svg:result.svg,raster:fs.readFileSync(raster+'.png')});
+   await page.close();
+  }
+  assert.equal(outputs[0].svg,outputs[1].svg);assert.deepEqual(outputs[0].raster,outputs[1].raster);
+ }finally{await browser.close();fs.rmSync(temp,{recursive:true,force:true});}
+});

@@ -605,3 +605,16 @@ test('geographic vector is deterministic, self-contained, country-specific and n
   assert.ok(d.querySelector('.kq-cover-geographic-vector'));assert.match(d.querySelector('.kq-cover-hero-note').textContent,/not a photograph/);assert.match(d.body.textContent,/Cover provenance: procedural_geographic_svg/);
  }
 });
+
+test('geographic world outline is built offline and current with Natural Earth source',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const src=fs.readFileSync(path.join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
+ const generated=require('../tools/build-cover-geography.cjs');
+ assert.ok(src.includes(generated.generatedLine()));
+ assert.ok(generated.worldPath().length>10000);
+ const cover=require('../classic/report-cover-presentation.js');
+ const svg=decodeURIComponent(cover.geographicFallback({dashboard:{station:{lat:43.33,lon:145.58}}},'jp').data.split(',')[1]);
+ assert.ok(svg.includes(generated.worldPath()));
+ assert.match(svg,/Natural Earth 1:110m/);
+ assert.doesNotMatch(svg,/<(?:image|script|foreignObject)\b|href=|@font-face/i);
+});
