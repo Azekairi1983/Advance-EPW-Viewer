@@ -208,10 +208,10 @@ test('quality-rejected Pixabay and Unsplash advance to Wikimedia',async()=>{
  .replace("const local=await localPhoto(station,code,locality)","const local=await mock('Wikimedia nearby')")
  .replace("()=>nationalPhoto(code)","()=>mock('Wikimedia national')");
  const mod={exports:{}};new Function('module','mock',patched)(mod,async name=>{calls.push(name);return name==='Wikimedia city'?photo:null;});
- const snapshot={};assert.equal(await mod.exports.selectPhoto(null,'ca','Vancouver, CAN',()=>true,snapshot),photo);
+ const snapshot={};assert.equal(await mod.exports.discoverPhoto(null,'ca','Vancouver, CAN',()=>true,snapshot),photo);
  assert.deepEqual(calls,['Wikimedia nearby','Pixabay city','Wikimedia city']);
  assert.match(mod.exports.photoDiagnostic(snapshot),/Pixabay city no qualifying photograph.*Wikimedia city qualified/);
- assert.ok(mod.exports.PHOTO_SEARCH_BUDGET_MS>=56500);
+ assert.ok(mod.exports.PHOTO_SEARCH_BUDGET_MS===1500);
 });
 test('canceled photo searches are immediately retryable instead of cached as failures',async()=>{
  const snapshot={},photo={title:'HD'};let active=true;
@@ -221,7 +221,7 @@ test('canceled photo searches are immediately retryable instead of cached as fai
 });
 test('a timed-out print does not permanently cache a missing photograph',async()=>{
  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
- const patched=source.replace("flagForStudy(snapshot,code),900","Promise.resolve(null),900")
+ const patched=source.replace("flagForStudy(snapshot,code),350","Promise.resolve(null),350")
  .replace("()=>selectPhoto(snapshot.dashboard?.station,code,location,active,snapshot)","()=>mock()");
  let finish;const photo={title:'Qualified later',data:'data:image/jpeg;base64,AA==',scope:'national',artist:'Test',license:'Public domain',source:'https://commons.wikimedia.org/wiki/File:Test.jpg'};
  const mod={exports:{}};new Function('module','mock',patched)(mod,()=>new Promise(resolve=>{finish=resolve;}));
@@ -245,7 +245,7 @@ test('reviewed Yemen images use original licensed files with city versus nationa
  const calls=[],photo={data:'data:image/jpeg;base64,AA==',title:'Qualified second original'};
  const patched=source.replace("()=>directPhoto(p)","()=>mock(p)");
  const mod={exports:{}};new Function('module','mock',patched)(mod,async p=>{calls.push(p.artist);return calls.length===2?photo:null;});
- assert.equal(await mod.exports.selectPhoto(null,'ye','Sanaa Intl AP, SH, YEM',()=>true,{}),photo);
+ assert.equal(await mod.exports.discoverPhoto(null,'ye','Sanaa Intl AP, SH, YEM',()=>true,{}),photo);
  assert.deepEqual(calls,['stepnout','Matt May']);
 });
 
@@ -266,7 +266,7 @@ test('US city cover never falls back to the Capitol outside Washington DC',async
  .replace("()=>pixabayPhoto(code,snapshot)","()=>mock('national Pixabay')")
  .replace("()=>nationalPhoto(code)","()=>mock('national Commons')");
  const mod={exports:{}};new Function('module','mock',patched)(mod,async n=>{calls.push(n);return null;});
- assert.equal(await mod.exports.selectPhoto({lat:32.7,lon:-117.1},'us','San Diego.Intl AP, CA, USA'),null);
+ assert.equal(await mod.exports.discoverPhoto({lat:32.7,lon:-117.1},'us','San Diego.Intl AP, CA, USA'),null);
  assert.deepEqual(calls,['nearby','Pixabay city','Unsplash city','city commons','city index','Pixabay region','Unsplash region','regional commons','regional index']);
  assert.equal(mod.exports.photoLocality('us','San Diego.Intl AP, CA, USA').city,'San Diego');
  assert.equal(mod.exports.photoLocality('us','Washington, DC, USA').dc,true);
@@ -324,7 +324,7 @@ test('Pixabay leads, Unsplash follows, then licensed fallback searches',async()=
  for(const winner of ['Pixabay city','Unsplash city','Openverse city']){
   const calls=[],photo={title:winner},mod={exports:{}};
   new Function('module','mock',patched)(mod,async name=>{calls.push(name);return name===winner?photo:null;});
-  const snap={};assert.equal(await mod.exports.selectPhoto(null,'ca','Vancouver, CAN',()=>true,snap),photo);
+  const snap={};assert.equal(await mod.exports.discoverPhoto(null,'ca','Vancouver, CAN',()=>true,snap),photo);
   assert.deepEqual(calls,expected.slice(0,expected.indexOf(winner)+1));
   assert.ok(mod.exports.photoDiagnostic(snap).includes(winner+' qualified'));
  }
@@ -340,12 +340,12 @@ test('Unsplash uses authenticated provider route and direct attributed image URL
 
 test('selected but blocked image never produces a verified photograph or credit',async()=>{
  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
- const patched=source.replace("flagForStudy(snapshot,code),900","Promise.resolve(null),900").replace("()=>selectPhoto(snapshot.dashboard?.station,code,location,active,snapshot)","()=>mock()");
+ const patched=source.replace("flagForStudy(snapshot,code),350","Promise.resolve(null),350").replace("()=>selectPhoto(snapshot.dashboard?.station,code,location,active,snapshot)","()=>mock()");
  const mod={exports:{}};new Function('module','mock',patched)(mod,async()=>({provider:'Pixabay',data:'data:image/jpeg;base64,AA==',title:'Broken',artist:'Test',license:'Test',source:'https://pixabay.com/photos/test'}));
  const w=new JSDOM('<html><head></head><body><header><h1>Engineering Report</h1></header></body></html>').window;
  Object.defineProperty(w.HTMLImageElement.prototype,'decode',{value:async()=>{throw Error('blocked');}});
  const result=await mod.exports.prepare({isConnected:true,contentDocument:w.document},{location:'Vancouver, CAN',reportSource:'CAN_station.epw'},{photo:true,waitMs:50});
- assert.equal(result.photo,false);assert.equal(result.state,'render_failed');assert.equal(w.document.querySelector('.kq-cover-photo-main'),null);assert.equal(w.document.querySelector('.kq-cover-no-photo')!==null,true);assert.doesNotMatch(w.document.body.textContent,/Photo: Broken/);
+ assert.equal(result.photo,false);assert.equal(result.state,'render_failed');assert.equal(w.document.querySelector('.kq-cover-photo-main'),null);assert.ok(w.document.querySelector('.kq-cover-geographic-vector'));assert.equal(result.graphic,true);assert.equal(result.provenance,'procedural_geographic_svg');assert.doesNotMatch(w.document.body.textContent,/Photo: Broken/);
 });
 
 
@@ -558,11 +558,50 @@ test('imported TAS and HK EPWs retain regional photo search without an unrelated
   });
   // A ZIP import has no trusted catalogue directory to expand from.
   const snapshot={location:fixture.name,reportSource:fixture.file,benchmarking:{reference:null}};
-  assert.equal(await mod.exports.selectPhoto(null,fixture.country,fixture.name,()=>true,snapshot),expected);
+  assert.equal(await mod.exports.discoverPhoto(null,fixture.country,fixture.name,()=>true,snapshot),expected);
   assert.deepEqual(calls.map(x=>x.name),['nearby','Pixabay city','Unsplash city','city Commons','city Openverse','Pixabay region','Unsplash region','regional Commons']);
   assert.ok(calls.every(x=>x.region===fixture.region));
  }
  assert.equal(api.photoLocality('au','Perth, WA, AUS').region,'Western Australia');
  assert.equal(api.photoLocality('us','Seattle, WA, USA').region,'Washington');
  assert.equal(api.photoLocality('jp','Unknown, XX, JPN').region,'XX');
+});
+
+test('offline manifest is complete, attributed, licensed, hashed and HD; incompatible entries are dropped',()=>{
+ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+ const index=require('../classic/report-cover-index.js'),dir=path.join(__dirname,'../classic/report-cover-assets');
+ const manifest=JSON.parse(fs.readFileSync(path.join(dir,'station_covers.json'),'utf8'));assert.deepEqual(index.manifest,manifest);
+ function jpegSize(b){let i=2;assert.equal(b.readUInt16BE(0),0xffd8);while(i<b.length){while(b[i]===0xff)i++;const marker=b[i++],n=b.readUInt16BE(i);if([0xc0,0xc1,0xc2].includes(marker))return [b.readUInt16BE(i+5),b.readUInt16BE(i+3)];i+=n;}throw Error('Missing JPEG SOF');}
+ for(const p of manifest.images){assert.ok(index.validEntry(p));const b=fs.readFileSync(path.join(dir,p.asset));assert.equal(crypto.createHash('sha256').update(b).digest('hex'),p.sha256);assert.deepEqual(jpegSize(b),[p.width,p.height]);for(const field of ['license','attribution_text','source_url','sha256'])assert.equal(index.validEntry({...p,[field]:''}),false);assert.equal(index.validEntry({...p,width:800,height:3000}),false);}
+ assert.equal(index.buildIndex([{...manifest.images[0],license:''}]).entries.length,0);
+});
+test('spatial index verifies exact station and region, bounds generic neighbors, and handles international date line',()=>{
+ const index=require('../classic/report-cover-index.js');
+ const sm=index.lookup({lat:-41.149,lon:145.152},'au',{city:'Luncheon Hill Forestry',region:'Tasmania'},'AUS_TAS_Luncheon.Hill.Forestry.959560_TMYx.2011-2025.epw');
+ assert.equal(sm[0].scope,'region');assert.ok(sm[0].distanceKm>34&&sm[0].distanceKm<35);
+ const nm=index.lookup({lat:43.3306,lon:145.5856},'jp',{city:'Nemuro',region:'Hokkaido'},'JPN_HK_Nemuro.474200_TMYx.2011-2025.epw');
+ assert.equal(nm[0].scope,'city');assert.ok(nm[0].distanceKm<1);
+ assert.deepEqual(index.lookup({lat:-41.149,lon:145.152},'au',{city:'Luncheon Hill Forestry',region:'Tasmania'},'AUS_TAS_Unknown.123456.epw'),[]);
+ assert.deepEqual(index.lookup({lat:-41.149,lon:145.152},'us',{city:'Smithton',region:'Tasmania'},'USA_959560.epw'),[]);
+ assert.deepEqual(index.lookup({lat:35,lon:140},'jp',{city:'Nemuro',region:'Hokkaido'},'JPN_X.474200.epw'),[]);
+ assert.ok(index.distance(index.point(0,179.99),index.point(0,-179.99))<3);
+});
+test('bounded export uses no commercial stock lookup and never waits over the shared deadline',async()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8'),mod={exports:{}},seen=[];
+ const patched=source.replace("Wikimedia:async signal=>{for(const p of direct.slice(0,1)){const photo=await directPhoto(p,signal);if(photo)return photo;}return signal.aborted?null:nationalPhoto(code,signal);}","Wikimedia:signal=>mock('Wikimedia',signal)").replace("Wikidata:signal=>wikidataCountryPhoto(code,signal)","Wikidata:signal=>mock('Wikidata',signal)").replace("Openverse:signal=>openversePhoto(code,null,signal)","Openverse:signal=>mock('Openverse',signal)");
+ new Function('module','window','mock',patched)(mod,{performance},(name,signal)=>new Promise(resolve=>{seen.push({name,signal});signal.addEventListener('abort',()=>resolve(null),{once:true});}));
+ const start=performance.now(),snapshot={reportSource:'CAN_X.123456.epw'};
+ assert.equal(await mod.exports.selectPhoto({lat:50,lon:-100},'ca','Unknown, MB, CAN',()=>true,snapshot),null);
+ assert.ok(performance.now()-start<1500);assert.ok(seen.length<=3);assert.ok(seen.every(x=>x.signal.aborted));assert.ok(seen.every(x=>!['Pixabay','Unsplash'].includes(x.name)));
+ const n=seen.length;await mod.exports.selectPhoto({lat:50,lon:-100},'ca','Unknown, MB, CAN',()=>true,{});assert.equal(seen.length,n);
+});
+test('geographic vector is deterministic, self-contained, country-specific and not marked as photo',()=>{
+ const cover=require('../classic/report-cover-presentation.js');
+ for(const [code,lat,lon] of [['au',-41.149,145.152],['jp',43.33,145.58],['aq',-78,12],['no',78,15],['ki',1,179.9],['us',32.7,-117.1]]){
+  const snap={dashboard:{station:{lat,lon}}},a=cover.geographicFallback(snap,code),b=cover.geographicFallback(snap,code);assert.equal(a.data,b.data);
+  const svg=decodeURIComponent(a.data.split(',')[1]);assert.match(svg,/viewBox="0 0 1600 1022"/);assert.doesNotMatch(svg,/<(?:image|script|foreignObject)\b|href=|https?:\/\/[^"]+(?:jpg|png|woff)/i);assert.equal(a.provenance,'procedural_geographic_svg');assert.equal(a.scope,'geographic');
+  const d=new JSDOM('<html><head></head><body><header><h1>Full Report</h1></header></body></html>').window.document;
+  cover.makeCover(d,{...snap,location:'Weather station',reportSource:'weather.epw'},null,a);
+  assert.ok(d.querySelector('.kq-cover-geographic-vector'));assert.match(d.querySelector('.kq-cover-hero-note').textContent,/not a photograph/);assert.match(d.body.textContent,/Cover provenance: procedural_geographic_svg/);
+ }
 });

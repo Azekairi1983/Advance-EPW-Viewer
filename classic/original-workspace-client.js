@@ -570,7 +570,7 @@ document.addEventListener('DOMContentLoaded',()=>{document.addEventListener('cli
  const deadline=performance.now()+PDF_PHOTO_WAIT;
  const [n,cover]=await Promise.all([boundedReportMaps(pdfFrame,snapshot,hasMaps),window.KQReportCover?.prepare(pdfFrame,snapshot,{photo:wantPhoto,signal:ctl.signal,active:()=>active()&&performance.now()<deadline,waitMs:wantPhoto?PDF_PHOTO_WAIT:0})]);
  if(!active())return;stopPDFProgress();setPDFProgress(95,'Finalizing report…');
- const message=wantPhoto&&!cover?.photo?'Report ready without photograph. '+(cover?.state==='render_failed'?'Selected photograph could not render in the print preview. ':cover?.state==='unavailable'?'No qualifying photograph across available providers. ':'Photo search did not finish within the preparation limit. ')+(window.KQReportCover?.photoDiagnostic(snapshot)||''): 'Report ready'+(cover?.photo?' with verified cover photograph.':'.');
+ const message=cover?.photo?'Report ready with verified cover photograph. '+(cover.provenance||''):cover?.graphic?'Report ready with geographic cover illustration (not a photograph). '+(cover.provenance||'')+(wantPhoto?' · No indexed or bounded country photograph available.':''):wantPhoto?'Report ready without cover image; image decoding failed. '+(window.KQReportCover?.photoDiagnostic(snapshot)||''):'Report ready.';
  setPDFProgress(100,message);status(message);
  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
  if(active())printWeatherReport(pdfFrame,snapshot);
