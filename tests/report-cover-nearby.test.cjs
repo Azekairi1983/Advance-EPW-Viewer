@@ -23,3 +23,25 @@ test('distance and subject gates still apply',async()=>{
  assert.equal(await nearby({title:'DSC 0042.jpg',categories:'House sparrows'}),null);
  assert.equal(await nearby({title:'Museum interior.jpg'}),null);
 });
+
+// Real selection order for the Davao station label, with every provider stubbed.
+async function order(location,code){
+ const calls=[],patched=source
+  .replace('const local=await localPhoto(station,code,locality)',"const local=await mock('nearby')")
+  .replaceAll('()=>pixabayPhoto(code,snapshot,','()=>mock(').replaceAll('()=>unsplashPhoto(code,snapshot,','()=>mock(')
+  .replaceAll('()=>cityCommonsPhoto(code,','()=>mock(').replaceAll('()=>openversePhoto(code,','()=>mock(')
+  .replace('()=>loadReviewed(review)',"()=>mock('reviewed:'+review.file)");
+ const module={exports:{}};
+ new Function('module','mock',patched.replace('async function selectPhoto(','module.exports.selectPhoto=selectPhoto;async function selectPhoto('))(module,async v=>{calls.push(v?.city===undefined?v:v.city+'|'+v.region);return null;});
+ await module.exports.selectPhoto({lat:7.126,lon:125.646},code,location,()=>true,{});
+ return calls;
+}
+test('Davao airport label tries the reviewed photo first and then the city name',async()=>{
+ const calls=await order('Davao-Bangoy.Intl.AP, DAV, PHL','ph');
+ assert.match(calls[0],/^reviewed:Davao /);
+ assert.equal(calls.filter(c=>c==='Davao-Bangoy|DAV').length,4);
+ assert.equal(calls.filter(c=>c==='Davao|').length,4);
+});
+test('hyphenated names that are not airports are not shortened',async()=>{
+ assert.ok(!(await order('Winston-Salem, NC, USA','us')).some(c=>String(c).startsWith('Winston|')));
+});

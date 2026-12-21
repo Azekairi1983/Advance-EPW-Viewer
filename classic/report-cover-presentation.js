@@ -67,6 +67,7 @@ const landmarks={
 };
 // Source-page candidates only. Actual photographer and licence are read from Commons.
 const reviewed={
+ davao:{country:'ph',scope:'city',title:'Davao City skyline, Philippines',file:'Davao Bajada-Claveria skyline Shrine Hills (Davao City; 04-19-2024).jpg'},
  surabaya:{country:'id',scope:'city',title:'Heroes Monument, Surabaya, Indonesia',file:'Surabaya - Heroes Monument, or Tugu Pahlawan.jpg'},
  es:{country:'es',scope:'national',title:'Royal Palace of Madrid, Spain',file:'Royal Palace of Madrid, facade principal 01.JPG'},
  us:{country:'us',scope:'national',title:'United States Capitol, Washington, D.C.',file:'United States Capitol - west front.jpg'},
@@ -95,7 +96,7 @@ function verifiedDirect(code,location){let p;if(code==='id'&&/\bsurabaya\b/i.tes
 async function directPhoto(p){if(!p||!buildingPhotoEvidence(p.title))return null;const url=urlAt(p.url,'images.pexels.com')||wikiImageUrl(p.url);if(!url)return null;
  const data=await timed(signal=>hdImage(url,signal),4500);return data?{...p,data}:null;
 }
-function reviewedLandmark(code,location){const s=String(location||'');if(code==='id'&&/\bsurabaya\b/i.test(s))return reviewed.surabaya;if(code==='es'&&/\bmadrid\b/i.test(s))return {...reviewed.es,scope:'city'};return reviewed[code]||null;}
+function reviewedLandmark(code,location){const s=String(location||'');if(code==='ph'&&/\bdavao\b/i.test(s))return reviewed.davao;if(code==='id'&&/\bsurabaya\b/i.test(s))return reviewed.surabaya;if(code==='es'&&/\bmadrid\b/i.test(s))return {...reviewed.es,scope:'city'};return reviewed[code]||null;}
 async function jsonAPI(host,params,signal){const query=new URLSearchParams({action:'query',format:'json',origin:'*',...params});const res=await fetch('https://'+host+'/w/api.php?'+query,{signal,credentials:'omit',referrerPolicy:'no-referrer'});if(!res.ok)return null;return res.json();}
 // Accept useful native-resolution portrait or landscape photos; never upscale.
 function usablePhotoSize(w,h){return Number.isFinite(w)&&Number.isFinite(h)&&Math.min(w,h)>=720&&Math.max(w,h)>=1200;}
@@ -209,6 +210,14 @@ function photoLocality(code,location,archive=''){
  const dc=code==='us'&&/^(?:DC|D\.C\.|District of Columbia)$/i.test(region)&&/^washington\b/i.test(city);
  return {city,region,dc,allowNational:code!=='us'||dc};
 }
+// "Davao-Bangoy Intl AP" names an airport: the city is the part before the hyphen.
+// Tried only after the full name, and only for labels marked as airports.
+function airportCity(location,locality){
+ const label=String(location||'').split(',')[0].replace(/[._]+/g,' ');
+ if(!locality?.city||!/\b(?:intl|international|airport|airfield|ap)\b/i.test(label))return null;
+ const city=locality.city.split('-')[0].trim();
+ return city.length>=4&&city!==locality.city?{...locality,city}:null;
+}
 function localityMatch(locality,value){
  const hay=' '+localityNorm(value)+' ',city=localityNorm(locality?.city);
  return Boolean(city)&&hay.includes(' '+city+' ');
@@ -268,6 +277,10 @@ async function selectPhoto(station,code,location,active=()=>true,snapshot,skipUn
  if(snapshot)photoDiagnostics.delete(snapshot);
  const candidate=verifiedDirect(code,location),review=reviewedLandmark(code,location),commons=verifiedCommonsCandidates(code,location),locality=photoLocality(code,location,snapshot?.benchmarking?.reference?.archive||'');
  const regional=locality?.region&&locality.region.length>=4?{city:'',region:locality.region}:null;
+ // Runs only in place of the regional steps, so the search time budget holds.
+ // A short code such as DAV is not searchable text, so it is not required.
+ const airport=regional?null:airportCity(location,locality);
+ const shortCity=airport?{...airport,region:''}:null;
  // A report represents an EPW station, not its country. Exhaust city and
  // coordinate-qualified providers before regional searches. An unrelated
  // national landmark is never a report cover fallback; use the designed cover.
@@ -276,6 +289,7 @@ async function selectPhoto(station,code,location,active=()=>true,snapshot,skipUn
  ...(review?.scope==='city'?[['Wikimedia reviewed city',()=>loadReviewed(review)]]:[]),
  ['Wikimedia nearby',async()=>{const local=await localPhoto(station,code,locality);return local?{...local,scope:'local'}:null;}],
  ...(locality?[['Pixabay city',()=>pixabayPhoto(code,snapshot,locality)],['Unsplash city',()=>unsplashPhoto(code,snapshot,locality)],['Wikimedia city',()=>cityCommonsPhoto(code,locality)],['Openverse city',()=>openversePhoto(code,locality)]]:[]),
+ ...(shortCity?[['Pixabay airport city',()=>pixabayPhoto(code,snapshot,shortCity)],['Unsplash airport city',()=>unsplashPhoto(code,snapshot,shortCity)],['Wikimedia airport city',()=>cityCommonsPhoto(code,shortCity)],['Openverse airport city',()=>openversePhoto(code,shortCity)]]:[]),
  ...(candidate?.scope==='city'?[['Pexels city',()=>directPhoto(candidate)]]:[]),
  ...(regional?[['Pixabay region',()=>pixabayPhoto(code,snapshot,regional)],['Unsplash region',()=>unsplashPhoto(code,snapshot,regional)],['Wikimedia region',()=>cityCommonsPhoto(code,regional)],['Openverse region',()=>openversePhoto(code,regional)]]:[])
  ];
