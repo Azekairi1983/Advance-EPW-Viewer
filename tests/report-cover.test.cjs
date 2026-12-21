@@ -566,3 +566,31 @@ test('imported TAS and HK EPWs retain regional photo search without an unrelated
  assert.equal(api.photoLocality('us','Seattle, WA, USA').region,'Washington');
  assert.equal(api.photoLocality('jp','Unknown, XX, JPN').region,'XX');
 });
+
+test('Aleppo airport 400070 searches city without HL before the governorate',async()=>{
+ const file='SYR_HL_Aleppo.Intl.AP.400070_TMYx.2011-2025.epw';
+ const source=require('node:fs').readFileSync(require.resolve('../classic/report-cover-presentation.js'),'utf8');
+ const requests=[],mod={exports:{}};
+ const fetch=async url=>{
+  const q=new URL(url).searchParams;
+  requests.push(q.get('srsearch')||q.get('q')||[q.get('city'),q.get('region')]);
+  return Response.json({results:[],query:{search:[]}});
+ };
+ new Function('module','window','fetch',source)(mod,{firebaseAuth:{currentUser:{getIdToken:async()=>'test'}}},fetch);
+ const api=mod.exports;
+ for(const location of ['Aleppo.Intl.AP, HL, SYR','Aleppo Intl AP, Syria','Aleppo, Halab, SYR']){
+  requests.length=0;
+  await api.selectPhoto(null,api.countryCode(location,file),location,()=>true,{location,reportSource:file});
+  assert.deepEqual(requests.slice(0,2),[['Aleppo',null],['Aleppo',null]]);
+  assert.match(requests[2],/^"Aleppo" "Syria" /);
+  assert.equal(requests[3],'Aleppo Syria architecture');
+  assert.deepEqual(requests.slice(4,6),[[null,'Aleppo Governorate'],[null,'Aleppo Governorate']]);
+  assert.match(requests[6],/^"Aleppo Governorate" "Syria" /);
+  assert.equal(requests[7],'Aleppo Governorate Syria architecture');
+ }
+ assert.equal(api.photoPlaceEvidence('sy',{city:'Aleppo'},'Aleppo, Syria architecture'),true);
+ assert.equal(api.photoPlaceEvidence('sy',{city:'Aleppo'},'Damascus, Syria architecture'),false);
+ assert.equal(api.photoPlaceEvidence('sy',{region:'Aleppo Governorate'},'Aleppo, Syria architecture'),false);
+ assert.equal(api.photoLocality('sy','Azaz, HL, SYR').region,'Aleppo Governorate');
+ assert.equal(api.photoLocality('jp','Other, HL, JPN').region,'HL');
+});
