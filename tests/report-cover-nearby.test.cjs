@@ -56,3 +56,24 @@ test('Davao station matches the EPW alone and excludes other stations',()=>{
  const jpg=fs.readFileSync(path.join(__dirname,'../classic/davao-987530.jpg'));
  assert.equal(require('node:crypto').createHash('sha256').update(jpg).digest('hex'),'d6d8b4b74dd5973783906b3656cf62b606b52e4cdb87866d5802d47b28e2e3da');
 });
+
+test('print uses labeled national then bundled global photography when providers fail',async()=>{
+ const {JSDOM}=require('jsdom');
+ const bytes=fs.readFileSync(path.join(__dirname,'../classic/apollo17.jpg'));
+ assert.equal(require('node:crypto').createHash('sha256').update(bytes).digest('hex'),'1d2aef7d3984e4cbeb5fef1bb3a512930162b687a7262b1f0f1eca602669e614');
+ const data='data:image/jpeg;base64,'+bytes.toString('base64');
+ for(const scope of ['national','global']){
+  const mod={exports:{}},requests=[];
+  const patched=source.replace('async function nationalPhoto(code){','async function nationalPhoto(code){return countryFixture;')
+   .replace('async function hdImage(url,signal){','async function hdImage(url,signal){requests.push(url);return jpegFixture;');
+  new Function('module','countryFixture','jpegFixture','requests','fetch',patched)(mod,scope==='national'?{data,title:'National example',artist:'Test',license:'CC0'}:null,data,requests,async()=>{throw Error('offline')});
+  const w=new JSDOM('<header><h1>Full Report</h1></header>').window;
+  Object.defineProperties(w.HTMLImageElement.prototype,{complete:{get:()=>true},naturalWidth:{get:()=>1800},naturalHeight:{get:()=>1800},decode:{value:async()=>{}}});
+  const frame={isConnected:true,contentDocument:w.document};
+  const result=await mod.exports.prepare(frame,{location:'Nemuro, HK, JPN'},{photo:true});
+  assert.equal(result.photo,true);assert.equal(result.scope,scope);
+  assert.deepEqual(requests,scope==='global'?['apollo17.jpg']:[]);
+  assert.match(w.document.querySelector('.kq-cover-hero-note').textContent,scope==='global'?/Global view of Earth/:/Japan · National building reference/);
+  w.close();
+ }
+});
