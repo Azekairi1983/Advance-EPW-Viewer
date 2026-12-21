@@ -358,10 +358,10 @@ const css=[
 '.kq-cover-study-details p{margin:3pt 0}',
 '.kq-report-contents{break-after:page;page-break-after:always;padding:16px 10px 12px;border-top:6px solid #0d7779}',
 '.kq-report-contents h2{font-size:25pt;margin:14px 0 16px}',
-'.kq-report-contents ol{list-style:none;margin:0;padding:0;counter-reset:kqcontents}',
-'.kq-report-contents li{counter-increment:kqcontents;border-bottom:1px solid #d8e4e6;padding:8px 0;break-inside:avoid;display:flex;gap:12px;align-items:baseline}',
-'.kq-report-contents li:before{content:counter(kqcontents,decimal-leading-zero);font-size:9pt;font-weight:bold;color:#087b77;min-width:22px}',
-'.kq-report-contents a{color:#143b4c;text-decoration:none;font-size:10pt;font-weight:bold;line-height:1.25}',
+'.kq-report-contents ol{list-style:none;margin:0;padding:0;}',
+'.kq-report-contents li{border-bottom:1px solid #d8e4e6;padding:8px 0;break-inside:avoid;display:flex;gap:12px;align-items:baseline}',
+'.kq-report-contents .kq-toc-discipline a{border-left:2px solid #087b77;padding-left:7px;font-weight:normal}',
+'.kq-report-contents a{overflow-wrap:anywhere;color:#143b4c;text-decoration:none;font-size:10pt;font-weight:bold;line-height:1.25}',
 '.kq-report-contents .kq-toc-dense{columns:2;column-gap:22px}',
 '.kq-report-contents .kq-toc-dense li{padding:5px 0}',
 '@page kqCover{size:letter;margin:0}',
@@ -400,6 +400,33 @@ function coverArt(d,hasPhoto){
  path('M535 1294 C720 1229 870 1180 1000 1156 V1294Z','url(#kq-blue)');
  path('M430 1294 Q597 1261 694 1234 L549 1294Z','#a4d5e7');
  return svg;
+}
+// Match the report renderer's print exclusions even while the iframe uses screen media.
+function printContents(d){
+ const entries=[];
+ for(const heading of d.querySelectorAll('section h2')){
+  const section=heading.closest('section');
+  if(heading.closest('.digital-evidence,.no-print,[hidden],#technical-appendices ~ .kq-component-performance'))continue;
+  const discipline=section.matches('.discipline-section,[data-editorial-discipline]');
+  const future=section.hasAttribute('data-climate-future-slice');
+  if(section.parentElement.closest('section')&&!discipline&&!future)continue;
+  if(section.querySelector('h2')!==heading)continue;
+  let hidden=false;
+  for(let el=heading;el;el=el.parentElement){
+   if(el.style?.display==='none'||el.style?.visibility==='hidden'){hidden=true;break;}
+  }
+  if(hidden)continue;
+  let label=heading.textContent.trim();
+  if(!label)continue;
+  if(future){
+   const period=heading.nextElementSibling?.textContent.match(/\bFuture\s+(\d{4})\s*[-–—]\s*(\d{4})\b/i);
+   if(period)label='Climate Future — '+period[1]+'–'+period[2];
+  }
+  const kicker=discipline?section.querySelector('.kicker')?.textContent.trim():'';
+  if(kicker&&/^discipline\s+\d+$/i.test(kicker))label=kicker.replace(/^discipline/i,'Discipline')+' · '+label;
+  entries.push({heading,label,discipline});
+ }
+ return entries;
 }
 function makeCover(d,snapshot,flag,photo,loadedImage=null){
  if(d.querySelector('.kq-report-cover'))return;
@@ -455,9 +482,18 @@ function makeCover(d,snapshot,flag,photo,loadedImage=null){
   credit.append(d.createTextNode((photo?'  ':'')+'Flag: '),source);
  }
  const toc=node(d,'div','kq-report-contents');toc.append(node(d,'div','kicker','REPORT NAVIGATION'),node(d,'h2',null,'Table of contents'));
- const list=node(d,'ol');const sections=[...d.querySelectorAll('section')].filter(s=>!s.parentElement?.closest('section')).map(s=>({s,heading:s.querySelector('h2')})).filter(x=>x.heading);
+ const list=node(d,'ol'),sections=printContents(d);
  const used=new Set([...d.querySelectorAll('[id]')].map(x=>x.id));
- sections.forEach(({s,heading},i)=>{let id=heading.id||s.id;if(!id){id='kq-report-section-'+(i+1);while(used.has(id))id+='x';used.add(id);heading.id=id;}const li=node(d,'li'),a=node(d,'a',null,heading.textContent.trim());a.href='#'+encodeURIComponent(id);li.append(a);list.append(li);});
+ sections.forEach(({heading,label,discipline},i)=>{
+  let id=heading.id;
+  if(!id||d.getElementById(id)!==heading){
+   id='kq-report-section-'+(i+1);
+   while(used.has(id))id+='x';
+   used.add(id);heading.id=id;
+  }
+  const li=node(d,'li',discipline?'kq-toc-discipline':null),a=node(d,'a',null,label);
+  a.href='#'+encodeURIComponent(id);li.append(a);list.append(li);
+ });
  if(sections.length>14)list.className='kq-toc-dense';
  toc.append(details,list);if(photo||flag){credit.classList.add('kq-contents-credit');toc.append(credit);}
  const st=node(d,'style');st.textContent=css;d.head.append(st);h.classList.add('kq-report-original-header');// The cover and contents must be top-level siblings for every edition; nested

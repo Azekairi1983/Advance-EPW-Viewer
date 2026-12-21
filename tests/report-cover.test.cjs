@@ -594,3 +594,23 @@ test('Aleppo airport 400070 searches city without HL before the governorate',asy
  assert.equal(api.photoLocality('sy','Azaz, HL, SYR').region,'Aleppo Governorate');
  assert.equal(api.photoLocality('jp','Other, HL, JPN').region,'HL');
 });
+
+test('printed contents follow visible headings, discipline order and actual future windows',()=>{
+ const d=new JSDOM('<header><h1>Full Report</h1></header>'+
+  '<section><h2>Climate overview</h2></section>'+
+  [2020,2060].map(y=>'<section data-climate-future-slice="true"><div><h2>Climate Future — Station</h2><p>Baseline 2000–2014 · Future '+y+'–'+(y+19)+'</p></div></section>').join('')+
+  '<section><h2>Discipline design brief</h2>'+Array.from({length:9},(_,i)=>'<section class="discipline-section"><div class="kicker">DISCIPLINE 0'+(i+1)+'</div><h2>Topic '+i+'</h2></section>').join('')+'</section>'+
+  '<section id="technical-appendices"><h2>Appendices</h2></section>'+
+  '<section class="kq-component-performance"><h2>Screen component</h2></section>'+
+  '<div class="digital-evidence"><section><h2>Digital register</h2></section></div>'+
+  '<section hidden><h2>Hidden</h2></section><section class="no-print"><h2>Controls</h2></section>'+
+  '<section><h2>References</h2></section>').window.document;
+ makeCover(d,{location:'Station'},null,null);
+ const links=[...d.querySelectorAll('.kq-report-contents li a')];
+ assert.deepEqual(links.map(a=>a.textContent),['Climate overview','Climate Future — 2020–2039','Climate Future — 2060–2079','Discipline design brief',
+  ...Array.from({length:9},(_,i)=>'Discipline 0'+(i+1)+' · Topic '+i),'Appendices','References']);
+ const targets=links.map(a=>d.getElementById(a.hash.slice(1)));
+ assert.equal(new Set(targets).size,links.length);
+ assert.ok(targets.every(h=>h?.tagName==='H2'));
+ assert.ok(d.querySelector('.digital-evidence h2'));
+});
