@@ -202,7 +202,7 @@ function photoLocality(code,location,archive=''){
  // EPW station labels can retain provider subdivision abbreviations even
  // when a user imports only the ZIP/EPW and there is no catalogue directory.
  // Expand only country-specific, known aliases; never broaden to national imagery.
- const provinces={au:{ACT:'Australian Capital Territory',NSW:'New South Wales',NT:'Northern Territory',QLD:'Queensland',SA:'South Australia',TAS:'Tasmania',VIC:'Victoria',WA:'Western Australia'},jp:{HK:'Hokkaido'},ca:{AB:'Alberta',BC:'British Columbia',MB:'Manitoba',NB:'New Brunswick',NL:'Newfoundland and Labrador',NS:'Nova Scotia',NT:'Northwest Territories',NU:'Nunavut',ON:'Ontario',PE:'Prince Edward Island',QC:'Quebec',SK:'Saskatchewan',YT:'Yukon'},kz:{AKM:'Akmola',AKT:'Aktobe',ALA:'Almaty',ATY:'Atyrau',KAR:'Karaganda',KUS:'Kostanay',KZY:'Kyzylorda',MAN:'Mangystau',PAV:'Pavlodar',SEV:'North Kazakhstan',VOS:'East Kazakhstan',ZAP:'West Kazakhstan',ZHA:'Jambyl'}};
+ const provinces={sy:{HL:'Aleppo Governorate'},au:{ACT:'Australian Capital Territory',NSW:'New South Wales',NT:'Northern Territory',QLD:'Queensland',SA:'South Australia',TAS:'Tasmania',VIC:'Victoria',WA:'Western Australia'},jp:{HK:'Hokkaido'},ca:{AB:'Alberta',BC:'British Columbia',MB:'Manitoba',NB:'New Brunswick',NL:'Newfoundland and Labrador',NS:'Nova Scotia',NT:'Northwest Territories',NU:'Nunavut',ON:'Ontario',PE:'Prince Edward Island',QC:'Quebec',SK:'Saskatchewan',YT:'Yukon'},kz:{AKM:'Akmola',AKT:'Aktobe',ALA:'Almaty',ATY:'Atyrau',KAR:'Karaganda',KUS:'Kostanay',KZY:'Kyzylorda',MAN:'Mangystau',PAV:'Pavlodar',SEV:'North Kazakhstan',VOS:'East Kazakhstan',ZAP:'West Kazakhstan',ZHA:'Jambyl'}};
  region=provinces[code]?.[region.toUpperCase()]||region;
  // A selected catalogue archive can expand a short subdivision code from its directory name.
  if(/^[A-Z0-9]{2,4}$/i.test(region)&&archive){const folder=String(archive).split('/').find(v=>v.startsWith(region.toUpperCase()+'_'));if(folder){const expanded=folder.slice(region.length+1).replace(/_/g,' ').trim();if(expanded.length>=4&&expanded.length<=60)region=expanded;}}
@@ -291,8 +291,14 @@ async function davaoPhoto(){
 async function selectPhoto(station,code,location,active=()=>true,snapshot,skipUnsplash=false,source=snapshot?.reportSource){
  if(!code)return null;
  if(snapshot)photoDiagnostics.delete(snapshot);
- const candidate=verifiedDirect(code,location),review=reviewedLandmark(code,location),commons=verifiedCommonsCandidates(code,location),locality=photoLocality(code,location,snapshot?.benchmarking?.reference?.archive||'');
- const regional=locality?.region&&locality.region.length>=4?{city:'',region:locality.region}:null;
+ const candidate=verifiedDirect(code,location),review=reviewedLandmark(code,location),commons=verifiedCommonsCandidates(code,location),place=photoLocality(code,location,snapshot?.benchmarking?.reference?.archive||'');
+ // City photos usually say "Aleppo, Syria". Require the governorate only on the wider pass.
+ const aleppo=code==='sy'&&localityNorm(place?.city)==='aleppo'&&(
+  /^(?:aleppo(?: governorate)?|halab)$/i.test(place.region)||
+  (!place.region&&/(?:^|[\\/])SYR_HL_Aleppo\.Intl\.AP\.400070(?:[._]|$)/i.test(source||'')));
+ const locality=aleppo?{...place,region:''}:place;
+ const region=aleppo?'Aleppo Governorate':place?.region;
+ const regional=region&&region.length>=4?{city:'',region}:null;
  // Runs only in place of the regional steps, so the search time budget holds.
  // A short code such as DAV is not searchable text, so it is not required.
  const airport=regional?null:airportCity(location,locality);
