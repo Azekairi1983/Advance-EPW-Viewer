@@ -311,7 +311,7 @@ async function selectPhoto(station,code,location,active=()=>true,snapshot,skipUn
  const result=await firstQualified(sources.filter(([name])=>!skipUnsplash||!name.startsWith('Unsplash')).map(([name,load])=>async()=>{
   if(!active())return null;
   photoNote(snapshot,name+' search');
-  try{const photo=await load();if(photo){photoNote(snapshot,name+' qualified');return photo;}photoNote(snapshot,name+' no qualifying photograph');}
+  try{const photo=await boundedResult(Promise.resolve().then(load),name==='Davao station skyline'?10000:4500);if(photo){photoNote(snapshot,name+' qualified');return photo;}photoNote(snapshot,name+' no qualifying photograph');}
   catch{photoNote(snapshot,name+' unavailable');}
   return null;
  }),active);
@@ -421,7 +421,6 @@ function makeCover(d,snapshot,flag,photo,loadedImage=null){
  // on the cover; complete study identification stays on the contents page.
  const summary=originalMeta.find(x=>/\b(?:hourly records|weather records|hours|records)\b/i.test(x));
  if(summary){const concise=summary.split(' · ').filter(x=>!source||!x.includes(source)).filter(x=>!/^(?:source archive|generated|weather file):/i.test(x)).join(' · ');if(concise)meta.append(node(d,'p',null,concise));}
- if(photo?.scope==='global')meta.append(node(d,'div','kq-cover-hero-note','Global view of Earth · Apollo 17, NASA'));
  if(photo&&photo.scope==='national')meta.append(node(d,'div','kq-cover-hero-note',(photo.geography||countryName||photo.title)+' · National building reference (not necessarily the project locality)'));
  if(photo&&photo.scope==='local'&&Number.isFinite(photo.distanceKm))meta.append(node(d,'div','kq-cover-hero-note','Photograph within '+photo.distanceKm.toFixed(1)+' km of the EPW station'));
  if(photo&&photo.scope==='region')meta.append(node(d,'div','kq-cover-hero-note',(photo.geography||photo.title)+' · Regional building reference'));
@@ -505,53 +504,63 @@ async function loadPrintPhoto(d,photo,ms=8000){
  const decoded=await boundedResult(Promise.resolve().then(()=>img.decode()).then(()=>true),ms);
  return decoded&&img.complete&&usablePhotoSize(img.naturalWidth,img.naturalHeight)?img:null;
 }
-async function globalPhoto(){
- const url=coverScript?new URL('apollo17.jpg',coverScript).href:'apollo17.jpg';
- const data=await timed(signal=>hdImage(url,signal),4000);
- return data?{scope:'global',title:'The Blue Marble, AS17-148-22727',artist:'NASA / Apollo 17 crew',
-  source:'https://commons.wikimedia.org/wiki/File:The_Blue_Marble,_AS17-148-22727.jpg',
-  license:'Public domain',data}:null;
+// Only country-level queries here. Never promote a national result to city scope.
+async function nationalCover(d,code,snapshot,active,deadline){
+ const direct=verifiedDirect(code,'');
+ const providers=[
+  ['Wikimedia',()=>nationalPhoto(code)],
+  ['Pixabay',()=>pixabayPhoto(code,snapshot)],
+  ['Unsplash',()=>unsplashPhoto(code,snapshot)],
+  ['Openverse',()=>openversePhoto(code)],
+  ...verifiedCommonsCandidates(code,'').map(p=>['Wikimedia original',()=>directPhoto(p)]),
+  ...(direct?.scope==='national'?[['Pexels',()=>directPhoto(direct)]]:[])
+ ];
+ const running=()=>active()&&Date.now()<deadline;
+ return firstQualified(providers.map(([name,load],i)=>async()=>{
+  const label=name+' national';
+  photoNote(snapshot,label+' search');
+  // Reserve a turn for each remaining provider even on a slow connection.
+  const ms=Math.min(8000,Math.ceil((deadline-Date.now())/(providers.length-i)));
+  const candidate=await boundedResult(Promise.resolve().then(load),Math.max(1,ms));
+  if(!candidate||candidate.scope!=='national'||!running()){
+   photoNote(snapshot,label+' unavailable');
+   return null;
+  }
+  const image=await loadPrintPhoto(d,candidate,Math.min(3000,deadline-Date.now()));
+  if(!image){photoNote(snapshot,label+' failed print verification');return null;}
+  photoNote(snapshot,label+' verified');
+  return {image,photo:{...candidate,geography:names.of(code.toUpperCase())}};
+ }),running);
 }
 async function prepare(frame,snapshot,options={}){
  const d=frame.contentDocument,h=d?.querySelector('header');if(!h)return {photo:false};
  const {code,location}=reportIdentity(snapshot,d);
  const started=Date.now(),budget=options.waitMs??PHOTO_SEARCH_BUDGET_MS;
- const localUntil=started+Math.min(budget,18000);
+ const localUntil=started+Math.min(budget,54000);
  const active=()=>frame.isConnected&&frame.contentDocument===d&&!options.signal?.aborted&&(!options.active||options.active());
  const photoTask=options.photo?preparePhoto(snapshot,{doc:d,active:()=>active()&&Date.now()<localUntil}):null;
  const flagTask=boundedResult(flagForStudy(snapshot,code),5500);
  // Never cache a timed-out print result. A later export can reuse a qualified photo or retry.
- let [flag,photo]=await Promise.all([flagTask,options.photo?boundedResult(photoTask,Math.min(budget,18000)):null]);
+ let [flag,photo]=await Promise.all([flagTask,options.photo?boundedResult(photoTask,Math.min(budget,54000)):null]);
  if(!frame.isConnected||frame.contentDocument!==d||options.signal?.aborted)return {photo:false};
  let loaded=photo?await loadPrintPhoto(d,photo):null,renderFailed=Boolean(photo&&!loaded);
  if(renderFailed){
   const failedProvider=photo.provider;
   studyPhotos.delete(snapshot);
-  const remaining=Math.min(8000,budget-(Date.now()-started)-12000);
+  const remaining=Math.min(8000,budget-(Date.now()-started)-32000);
+  const retryUntil=Date.now()+remaining;
   // A blocked or broken Unsplash image must not prevent another provider from being tried.
   if(failedProvider==='Unsplash'&&remaining>1000&&(!options.active||options.active())){
-   photo=await boundedResult(selectPhoto(snapshot.dashboard?.station,code,location,()=>active()&&Date.now()<started+36000,snapshot,true),remaining);
+   photo=await boundedResult(selectPhoto(snapshot.dashboard?.station,code,location,()=>active()&&Date.now()<retryUntil,snapshot,true),remaining);
    loaded=photo?await loadPrintPhoto(d,photo):null;
    if(loaded)studyPhotos.set(snapshot,photo);
   }
   if(!loaded)photoNote(snapshot,'Selected photograph failed print-frame image verification');
  }
  // Never cache a fallback as a local match. Retry local discovery on later exports.
- if(options.photo&&!loaded&&active()&&budget>=1000){
-  if(code){
-   photoNote(snapshot,'Wikimedia national search');
-   const candidate=await boundedResult(nationalPhoto(code),Math.min(8000,Math.max(0,started+budget-Date.now()-4000)));
-   if(candidate&&active()){
-    loaded=await loadPrintPhoto(d,candidate,2500);
-    if(loaded)photo={...candidate,scope:'national',geography:names.of(code.toUpperCase())};
-   }
-  }
-  if(!loaded&&active()){
-   const fallback=await globalPhoto();
-   loaded=await loadPrintPhoto(d,fallback);
-   if(loaded)photo=fallback;
-  }
-  photoNote(snapshot,loaded?photo.scope+' photograph verified':'Fallback photograph unavailable');
+ if(options.photo&&!loaded&&code&&active()&&budget>=1000){
+  const fallback=await nationalCover(d,code,snapshot,active,started+budget);
+  if(fallback){loaded=fallback.image;photo=fallback.photo;}
  }
  if(!frame.isConnected||frame.contentDocument!==d||options.signal?.aborted)return {photo:false};
  makeCover(d,snapshot,flag,loaded?photo:null,loaded);

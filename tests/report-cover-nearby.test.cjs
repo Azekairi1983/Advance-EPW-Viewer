@@ -57,23 +57,40 @@ test('Davao station matches the EPW alone and excludes other stations',()=>{
  assert.equal(require('node:crypto').createHash('sha256').update(jpg).digest('hex'),'d6d8b4b74dd5973783906b3656cf62b606b52e4cdb87866d5802d47b28e2e3da');
 });
 
-test('print uses labeled national then bundled global photography when providers fail',async()=>{
+test('country APIs after local misses respect cooldown, print decode and attribution',async()=>{
  const {JSDOM}=require('jsdom');
- const bytes=fs.readFileSync(path.join(__dirname,'../classic/apollo17.jpg'));
- assert.equal(require('node:crypto').createHash('sha256').update(bytes).digest('hex'),'1d2aef7d3984e4cbeb5fef1bb3a512930162b687a7262b1f0f1eca602669e614');
- const data='data:image/jpeg;base64,'+bytes.toString('base64');
- for(const scope of ['national','global']){
-  const mod={exports:{}},requests=[];
-  const patched=source.replace('async function nationalPhoto(code){','async function nationalPhoto(code){return countryFixture;')
-   .replace('async function hdImage(url,signal){','async function hdImage(url,signal){requests.push(url);return jpegFixture;');
-  new Function('module','countryFixture','jpegFixture','requests','fetch',patched)(mod,scope==='national'?{data,title:'National example',artist:'Test',license:'CC0'}:null,data,requests,async()=>{throw Error('offline')});
+ for(const winner of ['Pixabay','Unsplash','Openverse',null]){
+  const calls=[],mod={exports:{}};
+  const fetch=async url=>{
+   const u=new URL(url),q=u.searchParams;
+   if(u.hostname==='api.openverse.org'){
+    if(!q.get('q').includes('Nemuro')&&!q.get('q').includes('Hokkaido'))calls.push('Openverse');
+    return Response.json({results:[]});
+   }
+   if(u.pathname!=='/v1/report-photo')return Response.json({});
+   const provider=q.has('provider')?'Unsplash':'Pixabay';
+   const national=!q.has('city')&&!q.has('region');
+   if(national)calls.push(provider);
+   if(provider==='Pixabay'&&winner!=='Pixabay')return Response.json({reason:'rate_limit'},{status:429});
+   if(!national||provider!==winner)return Response.json({reason:'no_matching_metadata'},{status:404});
+   return Response.json({scope:'national',provider,title:'Tokyo skyline',artist:'Test',license:provider+' License',licenseUrl:'https://unsplash.com/license',
+    source:provider==='Pixabay'?'https://pixabay.com/photos/test':'https://unsplash.com/photos/test',
+    artistUrl:'https://unsplash.com/@test',url:'https://images.unsplash.com/photo-fixture?ixid=abc',data:'data:image/jpeg;base64,AA=='});
+  };
+  const patched=source.replace('async function nationalPhoto(code){','async function nationalPhoto(code){calls.push("Wikimedia");return null;')
+   .replace('async function openversePhoto(code,locality=null){','async function openversePhoto(code,locality=null){if(!locality&&winner==="Openverse"){calls.push("Openverse");return {scope:"national",data:"data:image/jpeg;base64,AA==",artist:"Test",title:"Tokyo skyline",license:"CC0",source:"https://commons.wikimedia.org/wiki/File:Test.jpg"};}');
   const w=new JSDOM('<header><h1>Full Report</h1></header>').window;
   Object.defineProperties(w.HTMLImageElement.prototype,{complete:{get:()=>true},naturalWidth:{get:()=>1800},naturalHeight:{get:()=>1800},decode:{value:async()=>{}}});
-  const frame={isConnected:true,contentDocument:w.document};
-  const result=await mod.exports.prepare(frame,{location:'Nemuro, HK, JPN'},{photo:true});
-  assert.equal(result.photo,true);assert.equal(result.scope,scope);
-  assert.deepEqual(requests,scope==='global'?['apollo17.jpg']:[]);
-  assert.match(w.document.querySelector('.kq-cover-hero-note').textContent,scope==='global'?/Global view of Earth/:/Japan · National building reference/);
+  new Function('module','window','fetch','Image','calls','winner',patched)(mod,{firebaseAuth:{currentUser:{getIdToken:async()=>'token'}}},fetch,w.Image,calls,winner);
+  const snapshot={location:'Nemuro, HK, JPN'};
+  const result=await mod.exports.prepare({isConnected:true,contentDocument:w.document},snapshot,{photo:true});
+  assert.deepEqual(calls,winner==='Pixabay'?['Wikimedia','Pixabay']:winner==='Unsplash'?['Wikimedia','Unsplash']:['Wikimedia','Unsplash','Openverse']);
+  assert.equal(result.photo,!!winner);
+  if(winner){
+   assert.equal(result.scope,'national');
+   assert.match(w.document.querySelector('.kq-cover-hero-note').textContent,/Japan · National building reference/);
+   assert.match(w.document.querySelector('.kq-cover-credit').textContent,/Test/);
+  }else assert.equal(w.document.querySelector('.kq-cover-photo-main'),null);
   w.close();
  }
 });
