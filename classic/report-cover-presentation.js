@@ -272,7 +272,23 @@ async function openversePhoto(code,locality=null){
  return null;
  },8000);
 }
-async function selectPhoto(station,code,location,active=()=>true,snapshot,skipUnsplash=false){
+// Resolve against this script even when the print document is about:blank.
+const coverScript=typeof document!=='undefined'&&document.currentScript?.src;
+function davaoStation(code,location,source){
+ return code==='ph'&&(/(?:^|[\\/])PHL_DAV_Davao-Bangoy\.Intl\.AP\.987530(?:[._]|$)/i.test(source||'')||
+  /^\s*Davao[ ._-]+Bangoy\b/i.test(location||''));
+}
+async function davaoPhoto(){
+ const file=encodeURIComponent(reviewed.davao.file.replaceAll(' ','_'));
+ const credit={...reviewed.davao,provider:'Wikimedia Commons',artist:'Patrickroque01',
+  license:'CC BY-SA 4.0',licenseUrl:'https://creativecommons.org/licenses/by-sa/4.0/',
+  source:'https://commons.wikimedia.org/wiki/File:'+file};
+ const url=coverScript?new URL('davao-987530.jpg',coverScript).href:'davao-987530.jpg';
+ const data=await timed(signal=>hdImage(url,signal),5000);
+ if(data)return {...credit,data};
+ return directPhoto({...credit,url:'https://upload.wikimedia.org/wikipedia/commons/b/b5/'+file});
+}
+async function selectPhoto(station,code,location,active=()=>true,snapshot,skipUnsplash=false,source=snapshot?.reportSource){
  if(!code)return null;
  if(snapshot)photoDiagnostics.delete(snapshot);
  const candidate=verifiedDirect(code,location),review=reviewedLandmark(code,location),commons=verifiedCommonsCandidates(code,location),locality=photoLocality(code,location,snapshot?.benchmarking?.reference?.archive||'');
@@ -285,6 +301,7 @@ async function selectPhoto(station,code,location,active=()=>true,snapshot,skipUn
  // coordinate-qualified providers before regional searches. An unrelated
  // national landmark is never a report cover fallback; use the designed cover.
  const sources=[
+ ...(davaoStation(code,location,source)?[['Davao station skyline',davaoPhoto]]:[]),
  ...commons.filter(p=>p.scope==='city').map(p=>['Wikimedia reviewed original',()=>directPhoto(p)]),
  ...(review?.scope==='city'?[['Wikimedia reviewed city',()=>loadReviewed(review)]]:[]),
  ['Wikimedia nearby',async()=>{const local=await localPhoto(station,code,locality);return local?{...local,scope:'local'}:null;}],
@@ -451,7 +468,7 @@ function reportIdentity(snapshot,doc){
  const h=doc?.querySelector('header');
  const location=typeof snapshot.location==='string'?snapshot.location:h?.querySelector('.location')?.textContent;
  const source=typeof snapshot.reportSource==='string'?snapshot.reportSource:h?.querySelector('.source-file')?.textContent?.replace(/^Weather file:\s*/i,'')?.trim()||h?.querySelector('p.meta')?.textContent?.split(' · ')[0]?.trim();
- return {location,code:countryCode(location,source)};
+ return {location,source,code:countryCode(location,source)};
 }
 function pendingPhoto(snapshot,load,active=()=>true){
  if(studyPhotos.has(snapshot))return Promise.resolve(studyPhotos.get(snapshot));
@@ -466,10 +483,10 @@ function boundedResult(task,ms){
 function photoState(snapshot){return studyPhotos.has(snapshot)?'ready':pendingStudyPhotos.has(snapshot)?'preparing':(failedStudyPhotos.get(snapshot)||0)>Date.now()?'unavailable':'idle';}
 function preparePhoto(snapshot,options={}){
  if(!snapshot)return Promise.resolve(null);
- const {location,code}=reportIdentity(snapshot,options.doc);
+ const {location,code,source}=reportIdentity(snapshot,options.doc);
  if(!code)return Promise.resolve(null);
  const active=options.active||(()=>true);
- return pendingPhoto(snapshot,()=>selectPhoto(snapshot.dashboard?.station,code,location,active,snapshot),active);
+ return pendingPhoto(snapshot,()=>selectPhoto(snapshot.dashboard?.station,code,location,active,snapshot,false,source),active);
 }
 function flagForStudy(snapshot,code){
  if(!code||!validCodes.has(code))return Promise.resolve(null);
@@ -519,5 +536,5 @@ async function prepare(frame,snapshot,options={}){
  await boundedResult(Promise.allSettled([...d.querySelectorAll('.kq-cover-flag')].map(img=>img.decode?.())),500);
  return {photo:verified,state:verified?'ready':renderFailed?'render_failed':photoState(snapshot)};
 }
-const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect,firstQualified,reuseStudyPhoto,preparePhoto,photoState,pendingPhoto,boundedResult,photoDiagnostic,coverArt,PHOTO_SEARCH_BUDGET_MS,selectPhoto,verifiedCommonsCandidates,photoLocality,localityMatch,usablePhotoSize,unsplashPhoto,loadPrintPhoto,buildingPhotoEvidence,photoPlaceEvidence,flagForStudy};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
+const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect,firstQualified,reuseStudyPhoto,preparePhoto,photoState,pendingPhoto,boundedResult,photoDiagnostic,coverArt,PHOTO_SEARCH_BUDGET_MS,davaoStation,selectPhoto,verifiedCommonsCandidates,photoLocality,localityMatch,usablePhotoSize,unsplashPhoto,loadPrintPhoto,buildingPhotoEvidence,photoPlaceEvidence,flagForStudy};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
 })(typeof window!=='undefined'?window:globalThis);

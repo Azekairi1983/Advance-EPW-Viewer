@@ -26,7 +26,7 @@ test('distance and subject gates still apply',async()=>{
 
 // Real selection order for the Davao station label, with every provider stubbed.
 async function order(location,code){
- const calls=[],patched=source
+ const calls=[],patched=source.replace("'Davao station skyline',davaoPhoto","'Davao station skyline',()=>mock('bundled')")
   .replace('const local=await localPhoto(station,code,locality)',"const local=await mock('nearby')")
   .replaceAll('()=>pixabayPhoto(code,snapshot,','()=>mock(').replaceAll('()=>unsplashPhoto(code,snapshot,','()=>mock(')
   .replaceAll('()=>cityCommonsPhoto(code,','()=>mock(').replaceAll('()=>openversePhoto(code,','()=>mock(')
@@ -38,10 +38,21 @@ async function order(location,code){
 }
 test('Davao airport label tries the reviewed photo first and then the city name',async()=>{
  const calls=await order('Davao-Bangoy.Intl.AP, DAV, PHL','ph');
- assert.match(calls[0],/^reviewed:Davao /);
+ assert.equal(calls[0],'bundled');assert.match(calls[1],/^reviewed:Davao /);
  assert.equal(calls.filter(c=>c==='Davao-Bangoy|DAV').length,4);
  assert.equal(calls.filter(c=>c==='Davao|').length,4);
 });
 test('hyphenated names that are not airports are not shortened',async()=>{
  assert.ok(!(await order('Winston-Salem, NC, USA','us')).some(c=>String(c).startsWith('Winston|')));
+});
+
+test('Davao station matches the EPW alone and excludes other stations',()=>{
+ const {davaoStation}=require('../classic/report-cover-presentation.js');
+ const file='PHL_DAV_Davao-Bangoy.Intl.AP.987530_TMYx.2011-2025.epw';
+ assert.ok(davaoStation('ph','Weather station',file));
+ assert.ok(davaoStation('ph','Davao-Bangoy.Intl.AP, DAV, PHL'));
+ assert.ok(!davaoStation('ph','Tagum, Davao del Norte, PHL'));
+ assert.ok(!davaoStation('us','Davao-Bangoy',file));
+ const jpg=fs.readFileSync(path.join(__dirname,'../classic/davao-987530.jpg'));
+ assert.equal(require('node:crypto').createHash('sha256').update(jpg).digest('hex'),'d6d8b4b74dd5973783906b3656cf62b606b52e4cdb87866d5802d47b28e2e3da');
 });
