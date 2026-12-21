@@ -221,8 +221,8 @@ test('canceled photo searches are immediately retryable instead of cached as fai
 });
 test('a timed-out print does not permanently cache a missing photograph',async()=>{
  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
- const patched=source.replace("flagForStudy(snapshot,code),900","Promise.resolve(null),900")
- .replace("()=>selectPhoto(snapshot.dashboard?.station,code,location,active,snapshot)","()=>mock()");
+ const patched=source.replace("flagForStudy(snapshot,code),5500","Promise.resolve(null),5500")
+ .replace("()=>selectPhoto(snapshot.dashboard?.station,code,location,active,snapshot,false,source)","()=>mock()");
  let finish;const photo={title:'Qualified later',data:'data:image/jpeg;base64,AA==',scope:'national',artist:'Test',license:'Public domain',source:'https://commons.wikimedia.org/wiki/File:Test.jpg'};
  const mod={exports:{}};new Function('module','mock',patched)(mod,()=>new Promise(resolve=>{finish=resolve;}));
  const snap={location:'Vancouver, CAN',reportSource:'CAN_station.epw'};
@@ -340,7 +340,7 @@ test('Unsplash uses authenticated provider route and direct attributed image URL
 
 test('selected but blocked image never produces a verified photograph or credit',async()=>{
  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../classic/report-cover-presentation.js'),'utf8');
- const patched=source.replace("flagForStudy(snapshot,code),900","Promise.resolve(null),900").replace("()=>selectPhoto(snapshot.dashboard?.station,code,location,active,snapshot)","()=>mock()");
+ const patched=source.replace("flagForStudy(snapshot,code),5500","Promise.resolve(null),5500").replace("()=>selectPhoto(snapshot.dashboard?.station,code,location,active,snapshot,false,source)","()=>mock()");
  const mod={exports:{}};new Function('module','mock',patched)(mod,async()=>({provider:'Pixabay',data:'data:image/jpeg;base64,AA==',title:'Broken',artist:'Test',license:'Test',source:'https://pixabay.com/photos/test'}));
  const w=new JSDOM('<html><head></head><body><header><h1>Engineering Report</h1></header></body></html>').window;
  Object.defineProperty(w.HTMLImageElement.prototype,'decode',{value:async()=>{throw Error('blocked');}});

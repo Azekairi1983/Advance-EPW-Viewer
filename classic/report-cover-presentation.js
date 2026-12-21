@@ -23,7 +23,7 @@ async function localPhoto(station,code,locality){
  const {lat,lon}=station||{};if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return null;
  return timed(async signal=>{
   // Approximate weather station position only; no filename, account, or EPW content is transmitted.
-  const query=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'geosearch',ggsprimary:'all',ggsnamespace:'6',ggscoord:lat.toFixed(2)+'|'+lon.toFixed(2),ggsradius:'10000',ggslimit:'50',prop:'imageinfo|coordinates',iiprop:'url|mime|size|extmetadata',iiurlwidth:'1920',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl|Restrictions|ImageDescription'});
+  const query=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'geosearch',ggsprimary:'all',ggsnamespace:'6',ggscoord:lat.toFixed(2)+'|'+lon.toFixed(2),ggsradius:'10000',ggslimit:'50',prop:'imageinfo|coordinates',iiprop:'url|mime|size|extmetadata',iiurlwidth:'1920',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl|Restrictions|ImageDescription|Categories'});
   const res=await fetch('https://commons.wikimedia.org/w/api.php?'+query,{signal,credentials:'omit',referrerPolicy:'no-referrer'});if(!res.ok)return null;
   const payload=await res.json(),candidates=[];
   for(const p of Object.values(payload.query?.pages||{})){
@@ -31,7 +31,9 @@ async function localPhoto(station,code,locality){
    const description=text(m.ImageDescription?.value).slice(0,700),label=title+' '+description;
    const license=text(m.LicenseShortName?.value),artist=text(m.Artist?.value);
    if(!i||!/^image\/(?:jpeg|png|webp)$/.test(i.mime)||!usablePhotoSize(i.width,i.height)||!allowedLicense(license)||!artist||artist.length>200||m.Restrictions?.value||!p.coordinates?.length)continue;
-   if(!buildingPhotoEvidence(label)||!photoPlaceEvidence(code,null,label))continue;
+   // The coordinates (checked below, at most 10 km) are the location evidence here,
+   // so the text need not name the country. It must still show a building subject.
+   if(!nearbyBuildingEvidence(label,text(m.Categories?.value)))continue;
    const urls=[...new Set([wikiImageUrl(i.thumburl),wikiImageUrl(i.url)].filter(Boolean))],source=urlAt(i.descriptionurl,'commons.wikimedia.org');
    const licenseUrl=urlAt(m.LicenseUrl?.value,'creativecommons.org');
    if(!urls.length||!source||(/^CC /i.test(license)&&!licenseUrl))continue;
@@ -65,6 +67,7 @@ const landmarks={
 };
 // Source-page candidates only. Actual photographer and licence are read from Commons.
 const reviewed={
+ davao:{country:'ph',scope:'city',title:'Davao City skyline, Philippines',file:'Davao Bajada-Claveria skyline Shrine Hills (Davao City; 04-19-2024).jpg'},
  surabaya:{country:'id',scope:'city',title:'Heroes Monument, Surabaya, Indonesia',file:'Surabaya - Heroes Monument, or Tugu Pahlawan.jpg'},
  es:{country:'es',scope:'national',title:'Royal Palace of Madrid, Spain',file:'Royal Palace of Madrid, facade principal 01.JPG'},
  us:{country:'us',scope:'national',title:'United States Capitol, Washington, D.C.',file:'United States Capitol - west front.jpg'},
@@ -93,7 +96,7 @@ function verifiedDirect(code,location){let p;if(code==='id'&&/\bsurabaya\b/i.tes
 async function directPhoto(p){if(!p||!buildingPhotoEvidence(p.title))return null;const url=urlAt(p.url,'images.pexels.com')||wikiImageUrl(p.url);if(!url)return null;
  const data=await timed(signal=>hdImage(url,signal),4500);return data?{...p,data}:null;
 }
-function reviewedLandmark(code,location){const s=String(location||'');if(code==='id'&&/\bsurabaya\b/i.test(s))return reviewed.surabaya;if(code==='es'&&/\bmadrid\b/i.test(s))return {...reviewed.es,scope:'city'};return reviewed[code]||null;}
+function reviewedLandmark(code,location){const s=String(location||'');if(code==='ph'&&/\bdavao\b/i.test(s))return reviewed.davao;if(code==='id'&&/\bsurabaya\b/i.test(s))return reviewed.surabaya;if(code==='es'&&/\bmadrid\b/i.test(s))return {...reviewed.es,scope:'city'};return reviewed[code]||null;}
 async function jsonAPI(host,params,signal){const query=new URLSearchParams({action:'query',format:'json',origin:'*',...params});const res=await fetch('https://'+host+'/w/api.php?'+query,{signal,credentials:'omit',referrerPolicy:'no-referrer'});if(!res.ok)return null;return res.json();}
 // Accept useful native-resolution portrait or landscape photos; never upscale.
 function usablePhotoSize(w,h){return Number.isFinite(w)&&Number.isFinite(h)&&Math.min(w,h)>=720&&Math.max(w,h)>=1200;}
@@ -207,11 +210,24 @@ function photoLocality(code,location,archive=''){
  const dc=code==='us'&&/^(?:DC|D\.C\.|District of Columbia)$/i.test(region)&&/^washington\b/i.test(city);
  return {city,region,dc,allowNational:code!=='us'||dc};
 }
+// "Davao-Bangoy Intl AP" names an airport: the city is the part before the hyphen.
+// Tried only after the full name, and only for labels marked as airports.
+function airportCity(location,locality){
+ const label=String(location||'').split(',')[0].replace(/[._]+/g,' ');
+ if(!locality?.city||!/\b(?:intl|international|airport|airfield|ap)\b/i.test(label))return null;
+ const city=locality.city.split('-')[0].trim();
+ return city.length>=4&&city!==locality.city?{...locality,city}:null;
+}
 function localityMatch(locality,value){
  const hay=' '+localityNorm(value)+' ',city=localityNorm(locality?.city);
  return Boolean(city)&&hay.includes(' '+city+' ');
 }
 function buildingPhotoEvidence(value){const v=localityNorm(value);return /\b(building|buildings|architecture|architectural|skyline|cityscape|skyscraper|skyscrapers|palace|palaces|cathedral|mosque|church|temple|museum|hotel|library|school|hospital|office|facade|castle|house|houses|residential|apartment|apartments|townhall|city hall|parliament|opera house|railway station|train station|airport terminal|terminal building|fortress|monastery|synagogue)\b/i.test(v)&&!/\b(interior|logo|illustration|ai generated|generative ai|portrait|selfie|diagram|floor plan|rendering|3d render|aerial map|construction site|jewelry|jewellery|necklace|bracelet|earrings?|pendant|gemstone|wedding ring|diamond ring|fashion accessory|product photography|studio product|macro photography|food photography|stock illustration|infographic)\b/i.test(v);}
+// Commons categories such as "Buildings in X" identify the subject when a title
+// does not. Loose category words ("House sparrows") are not enough.
+function nearbyBuildingEvidence(label,categories){
+ return buildingPhotoEvidence(label)||/\b(?:buildings|architecture|skylines?|cityscapes?|churches|mosques|temples) (?:in|of)\b/i.test(categories||'')&&buildingPhotoEvidence(label+' '+categories);
+}
 function photoPlaceEvidence(code,locality,value){
  const country=names.of(code.toUpperCase()),aliases={us:['USA','U.S.A.','United States of America'],gb:['UK','Great Britain'],cz:['Czech Republic'],kr:['Republic of Korea'],ru:['Russian Federation'],tr:['Turkey'],vn:['Viet Nam'],ae:['UAE']};
  if(![country,...(aliases[code]||[])].some(v=>v&&localityMatch({city:v},value)))return false;
@@ -256,26 +272,46 @@ async function openversePhoto(code,locality=null){
  return null;
  },8000);
 }
-async function selectPhoto(station,code,location,active=()=>true,snapshot,skipUnsplash=false){
+// Resolve against this script even when the print document is about:blank.
+const coverScript=typeof document!=='undefined'&&document.currentScript?.src;
+function davaoStation(code,location,source){
+ return code==='ph'&&(/(?:^|[\\/])PHL_DAV_Davao-Bangoy\.Intl\.AP\.987530(?:[._]|$)/i.test(source||'')||
+  /^\s*Davao[ ._-]+Bangoy\b/i.test(location||''));
+}
+async function davaoPhoto(){
+ const file=encodeURIComponent(reviewed.davao.file.replaceAll(' ','_'));
+ const credit={...reviewed.davao,provider:'Wikimedia Commons',artist:'Patrickroque01',
+  license:'CC BY-SA 4.0',licenseUrl:'https://creativecommons.org/licenses/by-sa/4.0/',
+  source:'https://commons.wikimedia.org/wiki/File:'+file};
+ const url=coverScript?new URL('davao-987530.jpg',coverScript).href:'davao-987530.jpg';
+ const data=await timed(signal=>hdImage(url,signal),5000);
+ if(data)return {...credit,data};
+ return directPhoto({...credit,url:'https://upload.wikimedia.org/wikipedia/commons/b/b5/'+file});
+}
+async function selectPhoto(station,code,location,active=()=>true,snapshot,skipUnsplash=false,source=snapshot?.reportSource){
  if(!code)return null;
  if(snapshot)photoDiagnostics.delete(snapshot);
  const candidate=verifiedDirect(code,location),review=reviewedLandmark(code,location),commons=verifiedCommonsCandidates(code,location),locality=photoLocality(code,location,snapshot?.benchmarking?.reference?.archive||'');
  const regional=locality?.region&&locality.region.length>=4?{city:'',region:locality.region}:null;
- // A report represents an EPW station, not its country. Exhaust city and
- // coordinate-qualified providers before regional searches. An unrelated
- // national landmark is never a report cover fallback; use the designed cover.
+ // Runs only in place of the regional steps, so the search time budget holds.
+ // A short code such as DAV is not searchable text, so it is not required.
+ const airport=regional?null:airportCity(location,locality);
+ const shortCity=airport?{...airport,region:''}:null;
+ // Keep station selection local. The print stage labels wider fallbacks separately.
  const sources=[
+ ...(davaoStation(code,location,source)?[['Davao station skyline',davaoPhoto]]:[]),
  ...commons.filter(p=>p.scope==='city').map(p=>['Wikimedia reviewed original',()=>directPhoto(p)]),
  ...(review?.scope==='city'?[['Wikimedia reviewed city',()=>loadReviewed(review)]]:[]),
  ['Wikimedia nearby',async()=>{const local=await localPhoto(station,code,locality);return local?{...local,scope:'local'}:null;}],
  ...(locality?[['Pixabay city',()=>pixabayPhoto(code,snapshot,locality)],['Unsplash city',()=>unsplashPhoto(code,snapshot,locality)],['Wikimedia city',()=>cityCommonsPhoto(code,locality)],['Openverse city',()=>openversePhoto(code,locality)]]:[]),
+ ...(shortCity?[['Pixabay airport city',()=>pixabayPhoto(code,snapshot,shortCity)],['Unsplash airport city',()=>unsplashPhoto(code,snapshot,shortCity)],['Wikimedia airport city',()=>cityCommonsPhoto(code,shortCity)],['Openverse airport city',()=>openversePhoto(code,shortCity)]]:[]),
  ...(candidate?.scope==='city'?[['Pexels city',()=>directPhoto(candidate)]]:[]),
  ...(regional?[['Pixabay region',()=>pixabayPhoto(code,snapshot,regional)],['Unsplash region',()=>unsplashPhoto(code,snapshot,regional)],['Wikimedia region',()=>cityCommonsPhoto(code,regional)],['Openverse region',()=>openversePhoto(code,regional)]]:[])
  ];
  const result=await firstQualified(sources.filter(([name])=>!skipUnsplash||!name.startsWith('Unsplash')).map(([name,load])=>async()=>{
   if(!active())return null;
   photoNote(snapshot,name+' search');
-  try{const photo=await load();if(photo){photoNote(snapshot,name+' qualified');return photo;}photoNote(snapshot,name+' no qualifying photograph');}
+  try{const photo=await boundedResult(Promise.resolve().then(load),name==='Davao station skyline'?10000:4500);if(photo){photoNote(snapshot,name+' qualified');return photo;}photoNote(snapshot,name+' no qualifying photograph');}
   catch{photoNote(snapshot,name+' unavailable');}
   return null;
  }),active);
@@ -430,7 +466,7 @@ function reportIdentity(snapshot,doc){
  const h=doc?.querySelector('header');
  const location=typeof snapshot.location==='string'?snapshot.location:h?.querySelector('.location')?.textContent;
  const source=typeof snapshot.reportSource==='string'?snapshot.reportSource:h?.querySelector('.source-file')?.textContent?.replace(/^Weather file:\s*/i,'')?.trim()||h?.querySelector('p.meta')?.textContent?.split(' · ')[0]?.trim();
- return {location,code:countryCode(location,source)};
+ return {location,source,code:countryCode(location,source)};
 }
 function pendingPhoto(snapshot,load,active=()=>true){
  if(studyPhotos.has(snapshot))return Promise.resolve(studyPhotos.get(snapshot));
@@ -445,10 +481,10 @@ function boundedResult(task,ms){
 function photoState(snapshot){return studyPhotos.has(snapshot)?'ready':pendingStudyPhotos.has(snapshot)?'preparing':(failedStudyPhotos.get(snapshot)||0)>Date.now()?'unavailable':'idle';}
 function preparePhoto(snapshot,options={}){
  if(!snapshot)return Promise.resolve(null);
- const {location,code}=reportIdentity(snapshot,options.doc);
+ const {location,code,source}=reportIdentity(snapshot,options.doc);
  if(!code)return Promise.resolve(null);
  const active=options.active||(()=>true);
- return pendingPhoto(snapshot,()=>selectPhoto(snapshot.dashboard?.station,code,location,active,snapshot),active);
+ return pendingPhoto(snapshot,()=>selectPhoto(snapshot.dashboard?.station,code,location,active,snapshot,false,source),active);
 }
 function flagForStudy(snapshot,code){
  if(!code||!validCodes.has(code))return Promise.resolve(null);
@@ -468,27 +504,63 @@ async function loadPrintPhoto(d,photo,ms=8000){
  const decoded=await boundedResult(Promise.resolve().then(()=>img.decode()).then(()=>true),ms);
  return decoded&&img.complete&&usablePhotoSize(img.naturalWidth,img.naturalHeight)?img:null;
 }
+// Only country-level queries here. Never promote a national result to city scope.
+async function nationalCover(d,code,snapshot,active,deadline){
+ const direct=verifiedDirect(code,'');
+ const providers=[
+  ['Wikimedia',()=>nationalPhoto(code)],
+  ['Pixabay',()=>pixabayPhoto(code,snapshot)],
+  ['Unsplash',()=>unsplashPhoto(code,snapshot)],
+  ['Openverse',()=>openversePhoto(code)],
+  ...verifiedCommonsCandidates(code,'').map(p=>['Wikimedia original',()=>directPhoto(p)]),
+  ...(direct?.scope==='national'?[['Pexels',()=>directPhoto(direct)]]:[])
+ ];
+ const running=()=>active()&&Date.now()<deadline;
+ return firstQualified(providers.map(([name,load],i)=>async()=>{
+  const label=name+' national';
+  photoNote(snapshot,label+' search');
+  // Reserve a turn for each remaining provider even on a slow connection.
+  const ms=Math.min(8000,Math.ceil((deadline-Date.now())/(providers.length-i)));
+  const candidate=await boundedResult(Promise.resolve().then(load),Math.max(1,ms));
+  if(!candidate||candidate.scope!=='national'||!running()){
+   photoNote(snapshot,label+' unavailable');
+   return null;
+  }
+  const image=await loadPrintPhoto(d,candidate,Math.min(3000,deadline-Date.now()));
+  if(!image){photoNote(snapshot,label+' failed print verification');return null;}
+  photoNote(snapshot,label+' verified');
+  return {image,photo:{...candidate,geography:names.of(code.toUpperCase())}};
+ }),running);
+}
 async function prepare(frame,snapshot,options={}){
  const d=frame.contentDocument,h=d?.querySelector('header');if(!h)return {photo:false};
  const {code,location}=reportIdentity(snapshot,d);
  const started=Date.now(),budget=options.waitMs??PHOTO_SEARCH_BUDGET_MS;
- const photoTask=options.photo?preparePhoto(snapshot,{doc:d,active:options.active}):null;
+ const localUntil=started+Math.min(budget,54000);
+ const active=()=>frame.isConnected&&frame.contentDocument===d&&!options.signal?.aborted&&(!options.active||options.active());
+ const photoTask=options.photo?preparePhoto(snapshot,{doc:d,active:()=>active()&&Date.now()<localUntil}):null;
  const flagTask=boundedResult(flagForStudy(snapshot,code),5500);
  // Never cache a timed-out print result. A later export can reuse a qualified photo or retry.
- let [flag,photo]=await Promise.all([flagTask,options.photo?boundedResult(photoTask,budget):null]);
+ let [flag,photo]=await Promise.all([flagTask,options.photo?boundedResult(photoTask,Math.min(budget,54000)):null]);
  if(!frame.isConnected||frame.contentDocument!==d||options.signal?.aborted)return {photo:false};
  let loaded=photo?await loadPrintPhoto(d,photo):null,renderFailed=Boolean(photo&&!loaded);
  if(renderFailed){
   const failedProvider=photo.provider;
   studyPhotos.delete(snapshot);
-  const remaining=budget-(Date.now()-started);
+  const remaining=Math.min(8000,budget-(Date.now()-started)-32000);
+  const retryUntil=Date.now()+remaining;
   // A blocked or broken Unsplash image must not prevent another provider from being tried.
   if(failedProvider==='Unsplash'&&remaining>1000&&(!options.active||options.active())){
-   photo=await boundedResult(selectPhoto(snapshot.dashboard?.station,code,location,()=>!options.signal?.aborted&&(!options.active||options.active()),snapshot,true),remaining);
+   photo=await boundedResult(selectPhoto(snapshot.dashboard?.station,code,location,()=>active()&&Date.now()<retryUntil,snapshot,true),remaining);
    loaded=photo?await loadPrintPhoto(d,photo):null;
    if(loaded)studyPhotos.set(snapshot,photo);
   }
   if(!loaded)photoNote(snapshot,'Selected photograph failed print-frame image verification');
+ }
+ // Never cache a fallback as a local match. Retry local discovery on later exports.
+ if(options.photo&&!loaded&&code&&active()&&budget>=1000){
+  const fallback=await nationalCover(d,code,snapshot,active,started+budget);
+  if(fallback){loaded=fallback.image;photo=fallback.photo;}
  }
  if(!frame.isConnected||frame.contentDocument!==d||options.signal?.aborted)return {photo:false};
  makeCover(d,snapshot,flag,loaded?photo:null,loaded);
@@ -496,7 +568,7 @@ async function prepare(frame,snapshot,options={}){
  const hero=d.querySelector('.kq-cover-photo-main');
  const verified=Boolean(loaded&&hero===loaded&&hero.complete&&usablePhotoSize(hero.naturalWidth,hero.naturalHeight));
  await boundedResult(Promise.allSettled([...d.querySelectorAll('.kq-cover-flag')].map(img=>img.decode?.())),500);
- return {photo:verified,state:verified?'ready':renderFailed?'render_failed':photoState(snapshot)};
+ return {photo:verified,scope:verified?photo.scope:null,state:verified?'ready':renderFailed?'render_failed':photoState(snapshot)};
 }
-const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect,firstQualified,reuseStudyPhoto,preparePhoto,photoState,pendingPhoto,boundedResult,photoDiagnostic,coverArt,PHOTO_SEARCH_BUDGET_MS,selectPhoto,verifiedCommonsCandidates,photoLocality,localityMatch,usablePhotoSize,unsplashPhoto,loadPrintPhoto,buildingPhotoEvidence,photoPlaceEvidence,flagForStudy};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
+const api={prepare,makeCover,countryCode,allowedLicense,reviewedLandmark,wikiImageUrl,landmarks,verifiedDirect,firstQualified,reuseStudyPhoto,preparePhoto,photoState,pendingPhoto,boundedResult,photoDiagnostic,coverArt,PHOTO_SEARCH_BUDGET_MS,davaoStation,selectPhoto,verifiedCommonsCandidates,photoLocality,localityMatch,usablePhotoSize,unsplashPhoto,loadPrintPhoto,buildingPhotoEvidence,photoPlaceEvidence,flagForStudy};if(typeof module==='object'&&module.exports)module.exports=api;else root.KQReportCover=api;
 })(typeof window!=='undefined'?window:globalThis);
