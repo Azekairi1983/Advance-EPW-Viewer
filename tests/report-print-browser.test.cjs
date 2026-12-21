@@ -91,3 +91,31 @@ test('real sandboxed report frame permits only Unsplash CDN and decodes the phot
   assert.equal(result.blocked,true);assert.equal(result.loaded,true);assert.match(result.csp,/img-src data: https:\/\/images\.unsplash\.com;/);assert.match(result.csp,/default-src 'none'/);assert.doesNotMatch(result.csp,/img-src[^;]*\*/);
  }finally{await browser.close();}
 });
+
+test('printed Full Report has a PDF destination for every contents entry',async()=>{
+ const temp=fs.mkdtempSync(path.join(os.tmpdir(),'kq-contents-'));
+ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/usr/bin/google-chrome',args:['--no-sandbox']});
+ try{
+  const page=await browser.newPage();
+  await page.setContent('<!doctype html><style>@media print{.digital-evidence{display:none}}body{font:10pt Arial}</style>'+
+   '<header><h1>Full Report</h1></header>'+
+   Array.from({length:18},(_,i)=>'<section><h2>Engineering section '+i+'</h2></section>').join('')+
+   '<section><h2>Design brief</h2>'+Array.from({length:9},(_,i)=>'<section class="discipline-section"><div class="kicker">DISCIPLINE 0'+(i+1)+'</div><h2>Topic '+i+'</h2></section>').join('')+'</section>'+
+   '<div class="digital-evidence"><section><h2>Digital register</h2></section></div>');
+  await page.addScriptTag({path:path.join(dir,'report-cover-presentation.js')});
+  await page.addScriptTag({content:formatter});
+  await page.emulateMedia({media:'print'});
+  const ids=await page.evaluate(s=>{
+   window.KQReportCover.makeCover(document,s,null,null);prepareReportPrint(document,s);
+   return [...document.querySelectorAll('.kq-report-contents li a')].map(a=>a.hash.slice(1));
+  },sample);
+  assert.equal(ids.length,28);
+  const file=path.join(temp,'contents.pdf');
+  await page.pdf({path:file,preferCSSPageSize:true,printBackground:true});
+  const contents=execFileSync('pdftotext',['-f','2','-l','2',file,'-'],{encoding:'utf8'});
+  assert.match(contents,/Topic 8/);
+  assert.doesNotMatch(contents,/Digital register/);
+  const destinations=execFileSync('pdfinfo',['-dests',file],{encoding:'utf8'}).split('\n');
+  for(const id of ids)assert.ok(destinations.some(line=>line.includes('"'+id+'"')&&parseInt(line,10)>=3),id);
+ }finally{await browser.close();fs.rmSync(temp,{recursive:true,force:true});}
+});
