@@ -23,7 +23,7 @@ async function localPhoto(station,code,locality){
  const {lat,lon}=station||{};if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return null;
  return timed(async signal=>{
   // Approximate weather station position only; no filename, account, or EPW content is transmitted.
-  const query=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'geosearch',ggsprimary:'all',ggsnamespace:'6',ggscoord:lat.toFixed(2)+'|'+lon.toFixed(2),ggsradius:'10000',ggslimit:'50',prop:'imageinfo|coordinates',iiprop:'url|mime|size|extmetadata',iiurlwidth:'1920',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl|Restrictions|ImageDescription'});
+  const query=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'geosearch',ggsprimary:'all',ggsnamespace:'6',ggscoord:lat.toFixed(2)+'|'+lon.toFixed(2),ggsradius:'10000',ggslimit:'50',prop:'imageinfo|coordinates',iiprop:'url|mime|size|extmetadata',iiurlwidth:'1920',iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl|Restrictions|ImageDescription|Categories'});
   const res=await fetch('https://commons.wikimedia.org/w/api.php?'+query,{signal,credentials:'omit',referrerPolicy:'no-referrer'});if(!res.ok)return null;
   const payload=await res.json(),candidates=[];
   for(const p of Object.values(payload.query?.pages||{})){
@@ -31,7 +31,9 @@ async function localPhoto(station,code,locality){
    const description=text(m.ImageDescription?.value).slice(0,700),label=title+' '+description;
    const license=text(m.LicenseShortName?.value),artist=text(m.Artist?.value);
    if(!i||!/^image\/(?:jpeg|png|webp)$/.test(i.mime)||!usablePhotoSize(i.width,i.height)||!allowedLicense(license)||!artist||artist.length>200||m.Restrictions?.value||!p.coordinates?.length)continue;
-   if(!buildingPhotoEvidence(label)||!photoPlaceEvidence(code,null,label))continue;
+   // The coordinates (checked below, at most 10 km) are the location evidence here,
+   // so the text need not name the country. It must still show a building subject.
+   if(!nearbyBuildingEvidence(label,text(m.Categories?.value)))continue;
    const urls=[...new Set([wikiImageUrl(i.thumburl),wikiImageUrl(i.url)].filter(Boolean))],source=urlAt(i.descriptionurl,'commons.wikimedia.org');
    const licenseUrl=urlAt(m.LicenseUrl?.value,'creativecommons.org');
    if(!urls.length||!source||(/^CC /i.test(license)&&!licenseUrl))continue;
@@ -212,6 +214,11 @@ function localityMatch(locality,value){
  return Boolean(city)&&hay.includes(' '+city+' ');
 }
 function buildingPhotoEvidence(value){const v=localityNorm(value);return /\b(building|buildings|architecture|architectural|skyline|cityscape|skyscraper|skyscrapers|palace|palaces|cathedral|mosque|church|temple|museum|hotel|library|school|hospital|office|facade|castle|house|houses|residential|apartment|apartments|townhall|city hall|parliament|opera house|railway station|train station|airport terminal|terminal building|fortress|monastery|synagogue)\b/i.test(v)&&!/\b(interior|logo|illustration|ai generated|generative ai|portrait|selfie|diagram|floor plan|rendering|3d render|aerial map|construction site|jewelry|jewellery|necklace|bracelet|earrings?|pendant|gemstone|wedding ring|diamond ring|fashion accessory|product photography|studio product|macro photography|food photography|stock illustration|infographic)\b/i.test(v);}
+// Commons categories such as "Buildings in X" identify the subject when a title
+// does not. Loose category words ("House sparrows") are not enough.
+function nearbyBuildingEvidence(label,categories){
+ return buildingPhotoEvidence(label)||/\b(?:buildings|architecture|skylines?|cityscapes?|churches|mosques|temples) (?:in|of)\b/i.test(categories||'')&&buildingPhotoEvidence(label+' '+categories);
+}
 function photoPlaceEvidence(code,locality,value){
  const country=names.of(code.toUpperCase()),aliases={us:['USA','U.S.A.','United States of America'],gb:['UK','Great Britain'],cz:['Czech Republic'],kr:['Republic of Korea'],ru:['Russian Federation'],tr:['Turkey'],vn:['Viet Nam'],ae:['UAE']};
  if(![country,...(aliases[code]||[])].some(v=>v&&localityMatch({city:v},value)))return false;
